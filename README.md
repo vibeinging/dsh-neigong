@@ -377,16 +377,9 @@ curl -sSL http://<server>/setup.sh | sh
 
 ---
 
-## 命名、兼容与隐私安全说明
-
-- **对外品牌与分发**：中文界面与文档展示为「内功台」，英文界面展示为 `DSH Neigong`，二进制与仓库标识为 `dsh-neigong`，官方对外扩展 npm 作用域为 `@dsh-neigong/*`。
-- **内部中性层与上游兼容**：核心目录（`platform/`、`agent/`、`platform/connect-plugin/`）与内部协议（`/api/agent/*`、`ent_*` 工具、`ent_at_` / `sk-ent-` / `ent_npm_` 令牌、`X-Ent-*` 请求头、`ent-*` 系统技能、`.ent-app.json` 与 `DSH_NEIGONG_*` 环境变量）已做中性解耦；同时为保持与上游 DSH 插件生态及既有配置的完全兼容，保留 `@deepseek-ai/*` 内部包名、`dsh` 命令、`engines.dsh`、`~/.dsh` 数据目录、`/index/dsh-index.json` 与 `dsh-extension.json` 清单协议（详见 [platform/docs/naming.md](platform/docs/naming.md)）。
-- **隐私默认安全**：客户端默认不连接任何企业服务器，遥测与外部反馈默认关闭（仅在显式配置后启用）。安全漏洞上报与生产加固建议见 [SECURITY.md](SECURITY.md)。
-
----
-
 ## 开源协议与致谢
 
+- **隐私默认安全**：默认不连接外部云端或预设企业服务器，遥测与外部反馈默认关闭（仅在显式配置后启用）；安全漏洞上报与生产加固建议见 [SECURITY.md](SECURITY.md)。
 - 参与贡献与开发规范见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 - 本项目整体（含根目录、`platform/`、`neigong-market/`、`integrations/`、官方扩展及企业集成层）采用 [DSH Neigong Open Source License](LICENSE)（基于 Apache-2.0 附加商业限制条款）：**个人与企业内部自用完全免费**，且不传染企业自研扩展与微应用；未经书面商业授权，禁止对外提供商业多租户 / SaaS 代托管服务，以及去除/替换版权与「内功台 / DSH Neigong」品牌标识进行白标贴牌或换皮转售。
 - 上游开源合规归属：`agent/` 上游基础代码保留 [MIT 许可证](agent/LICENSE) 与 [第三方声明](agent/THIRD_PARTY_NOTICES.md)；`platform/` 上游 `dsh-ee` 基础归属与修改说明保留于 [platform/NOTICE](platform/NOTICE)。

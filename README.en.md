@@ -377,16 +377,9 @@ Replace `<server>` with your intranet URL. Automatically completes device-code s
 
 ---
 
-## Naming, Compatibility & Privacy
-
-- **Display names & distribution**: Chinese UI and docs display `内功台`; English and other locales display `DSH Neigong`; the repository and CLI binary slug is `dsh-neigong`, and official extensions use the `@dsh-neigong/*` npm scope.
-- **Internal neutral layer & upstream compatibility**: Core directories (`platform/`, `agent/`, `platform/connect-plugin/`) and internal protocols (`/api/agent/*`, `ent_*` tools, `ent_at_` / `sk-ent-` / `ent_npm_` tokens, `X-Ent-*` headers, `ent-*` system skills, `.ent-app.json`, and `DSH_NEIGONG_*` env vars) are kept brand-neutral, while `@deepseek-ai/*` internal package names, the `dsh` CLI alias, `engines.dsh`, `~/.dsh`, `/index/dsh-index.json`, and the `dsh-extension.json` manifest protocol are preserved for compatibility with the DSH plugin ecosystem (see [platform/docs/naming.md](platform/docs/naming.md)).
-- **Privacy by default**: No preset enterprise server URL, and telemetry/external feedback remain disabled unless explicitly configured. See [SECURITY.md](SECURITY.md) for vulnerability reporting and hardening notes.
-
----
-
 ## License & Acknowledgments
 
+- **Privacy by default**: No preset external cloud or enterprise server URL, and telemetry/external feedback remain disabled unless explicitly configured; see [SECURITY.md](SECURITY.md) for vulnerability reporting and hardening notes.
 - Contribution guidelines: [CONTRIBUTING.md](CONTRIBUTING.md).
 - This project as a whole (root, `platform/`, `neigong-market/`, `integrations/`, official extensions, and enterprise integration layers) is licensed under the [DSH Neigong Open Source License](LICENSE) (Apache License 2.0 with Additional Conditions): **free for individual and internal enterprise use**, with no copyleft restriction on enterprise-built extensions or micro-apps; commercial multi-tenant/managed SaaS hosting and white-label/rebranded commercial resale require a separate Commercial License.
 - Upstream compliance & attribution: upstream DSH code in `agent/` retains its [MIT License](agent/LICENSE) and [third-party notices](agent/THIRD_PARTY_NOTICES.md); upstream `dsh-ee` (Apache-2.0) attribution and modification disclosures are preserved in [platform/NOTICE](platform/NOTICE).
