@@ -340,13 +340,17 @@ async function main() {
   const demoRes = await client.req('POST', '/api/admin/demo');
   console.log(`[seed] 星河科技基础数据已就绪 (items=${(demoRes.json?.items || []).length})`);
 
-  // 2. 给 admin 配置主岗部门与审核权，以便创建并全员上架工作台微应用
+  // 2. 给 admin 配置部门（供国密 SM3 x-dept 隔离属性）与主岗审核权（供创建并上架工作台微应用）
   const me = await client.req('GET', '/api/auth/me');
-  const adminId = me.json?.user?.id;
+  const adminId = me.json?.id ?? me.json?.user?.id;
   const dir = await client.req('GET', '/api/org/directory');
   const depts = dir.json?.departments || [];
   if (adminId && depts.length > 0) {
     const itDept = depts.find((d) => String(d.name || '').includes('IT')) || depts[0];
+    await client.req('PATCH', `/api/admin/users/${adminId}`, {
+      department: itDept.name,
+      display_name: '平台体验管理员',
+    });
     await client.req('PUT', `/api/admin/org/users/${adminId}/appointments`, {
       appointments: [
         {
@@ -358,7 +362,7 @@ async function main() {
         },
       ],
     });
-    console.log(`[seed] 已绑定管理员主岗与审核权: ${itDept.name} (dept_id=${itDept.id})`);
+    console.log(`[seed] 已绑定管理员部门与审核权: ${itDept.name} (user_id=${adminId}, dept_id=${itDept.id})`);
   }
 
   // 3. 初始化 Gitea 1.22 仓库与工单
