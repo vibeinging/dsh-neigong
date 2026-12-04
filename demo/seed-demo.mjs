@@ -1148,8 +1148,8 @@ async function main() {
           description: '直连官方原版开源 Gitea 1.22 企业内网代码库，演示「代码零泄密检索 + PR 评审联查 + 故障单溯源 + 写前人工确认提单」全套研发治理场景。',
           highlights: [
             '零改 Gitea 1.22 源码，服务端加密托管 PAT，员工电脑零密钥落地',
-            '实时聚合 3 个业务代码库、待评审 PR（含代码 Diff）、提交历史与 P0/P1 故障单',
-            '直达 /demo-gitea/xinghe-dev/erp-procurement-service 浏览真实源码、PR 与排障手册',
+            '实时聚合 3 个业务代码库、待评审 PR（含代码 Diff）、提交历史与 P0 故障单',
+            '直达 Gitea 核心项目页浏览真实源码、PR Diff 与值班排障手册',
           ],
           icon: '🦊',
           persona: '你是星河科技研发效能与值班排障助理，直连企业内部 Gitea 1.22（含采购风控 Go 服务、财务对账 Python 任务与 IT 运维手册）。回答研发排障与周报前，先查实时仓库、待评审 PR、提交记录与故障工单；新建工单（create_issue）前必须由用户确认。',
