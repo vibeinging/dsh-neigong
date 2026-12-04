@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
-import { ArrowRight, CircleAlert, ExternalLink, Info, ShieldCheck, Sparkles, Terminal } from "lucide-react";
+import { ArrowRight, CircleAlert, Download, ExternalLink, Info, ShieldCheck, Sparkles, Terminal } from "lucide-react";
 import { EntMark } from "../components/ent-mark";
 import { useAuth } from "../lib/auth";
 import { isEmployeeAuthNext, safeAuthNext } from "../lib/auth-next";
@@ -108,19 +108,19 @@ export default function Login() {
 
               <div className="space-y-3">
                 <h1 className="text-[clamp(1.85rem,3.1vw,2.75rem)] leading-[1.18] font-bold tracking-tight text-[#f3f6f4]">
-                  {isZh ? "不做浮在表面的聊天框，\n亲手验证老系统如何零改造接进 AI" : "Real legacy systems, governed live"}
+                  {isZh ? "不做浮在表面的聊天框，\n亲手验证老系统如何零改造接进 AI" : "Real systems, governed live"}
                 </h1>
                 <p className="max-w-xl text-[15px] leading-relaxed text-[#9aa6a0]">
                   {isZh
-                    ? "当前体验站已真实接入两套独立运行的老系统，所有密钥与国密 SM3 签名全部锁在服务端，并内置零成本演示 AI 助手与只增不改审计日志，可直接点开两边对照验真。"
-                    : "Two real standalone legacy systems are wired live into this sandbox with server-held SM3 signing, write confirmation locks, append-only audit logs, and a zero-cost streaming demo assistant."}
+                    ? "当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），所有令牌锁在服务端、写前强制人工确认，内置零成本流式演示模型与只增不改审计日志。"
+                    : "Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live into this sandbox with server-held tokens, write confirmation locks, append-only audit logs, and a zero-cost streaming demo assistant."}
                 </p>
               </div>
 
               {systems.length > 0 && (
                 <div className="space-y-2.5">
                   <div className="text-xs font-medium tracking-wider text-[#6c7872] uppercase">
-                    {isZh ? "已真实对接的老系统（点击新窗口打开对照）" : "Connected Live Legacy Systems (Open Side by Side)"}
+                    {isZh ? "已真实对接的业务系统（点击新窗口打开对照）" : "Connected Live Systems (Open Side by Side)"}
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {systems.map((sys) => (
@@ -140,6 +140,55 @@ export default function Login() {
                   </div>
                 </div>
               )}
+
+              <div className="space-y-2.5">
+                <div className="text-xs font-medium tracking-wider text-[#6c7872] uppercase">
+                  {isZh ? "下载桌面客户端（已预置本站连接与全部微应用 · 一键登录即用）" : "Desktop App (Pre-connected to This Sandbox & All Apps)"}
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  <a
+                    href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-arm64.dmg"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="demo-sys-card !py-3 !px-3.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#f3f6f4]">macOS Apple Silicon</div>
+                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">M1–M4 · .dmg</div>
+                    </div>
+                    <Download size={14} className="mt-0.5 shrink-0 text-[#2fd4a8]" />
+                  </a>
+                  <a
+                    href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-x64.dmg"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="demo-sys-card !py-3 !px-3.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#f3f6f4]">macOS Intel</div>
+                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">x86_64 · .dmg</div>
+                    </div>
+                    <Download size={14} className="mt-0.5 shrink-0 text-[#2fd4a8]" />
+                  </a>
+                  <a
+                    href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-win-x64-setup.exe"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="demo-sys-card !py-3 !px-3.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#f3f6f4]">Windows</div>
+                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">x64 安装包 · .exe</div>
+                    </div>
+                    <Download size={14} className="mt-0.5 shrink-0 text-[#2fd4a8]" />
+                  </a>
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#6c7872]">
+                  {isZh
+                    ? "开源未公证构建：macOS 首次打开请右键应用选「打开」；Windows 选「更多信息 → 仍要运行」。随时可在「设置 → 企业连接」切到自部署内网地址。"
+                    : "Unsigned community build: on macOS right-click → Open; on Windows choose More info → Run anyway. Switch to your own server anytime under Settings → Enterprise Connection."}
+                </p>
+              </div>
 
               <div className="flex flex-wrap gap-4 pt-1 text-xs text-[#9aa6a0]">
                 <span className="inline-flex items-center gap-1.5">
@@ -180,9 +229,9 @@ export default function Login() {
                   <span>{isZh ? "推荐 1 分钟体验路线" : "1-Minute Walkthrough"}</span>
                 </div>
                 <ol className="list-inside list-decimal space-y-1">
-                  <li>{isZh ? "打开「企业连接」查看星河 ERP V4.2 与 Gitea 1.22，点「回放」实时调老系统" : "Open Connections → replay live calls against Legacy ERP V4.2 & Gitea 1.22"}</li>
-                  <li>{isZh ? "切回左侧老系统页面刷新，实时看到国密 SM3 验签流水与工单数据" : "Refresh the legacy system portals to see verified SM3 audit trails live"}</li>
-                  <li>{isZh ? "按 ⌘J 唤出 AI 管理助手，输入「查看当前企业连接与部门」体验流式调工具" : "Press ⌘J to ask the AI assistant to inspect live connections & departments"}</li>
+                  <li>{isZh ? "下载左侧 macOS / Windows 客户端，打开点击「一键进入在线体验工作台」直接用全部微应用" : "Download the macOS or Windows desktop app and click 1-Click Demo Sign-In to run all apps"}</li>
+                  <li>{isZh ? "进管理后台打开「企业连接」查看 NocoDB 与 Gitea 1.22，点「回放」实时拉取业务数据与 PR" : "Open Connections in the console to replay live NocoDB & Gitea 1.22 API calls"}</li>
+                  <li>{isZh ? "按 ⌘J 唤出 AI 管理助手，输入「查看当前企业连接与部门」体验流式调真实工具" : "Press ⌘J to ask the AI assistant to inspect live connections & departments"}</li>
                 </ol>
               </div>
 

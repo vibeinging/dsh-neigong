@@ -1,0 +1,180 @@
+name: Release Desktop Apps (macOS & Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - 'desktop-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Target GitHub Release tag (e.g. v0.1.2)'
+        required: true
+        type: string
+      server_url:
+        description: 'Pre-configured default enterprise server URL (leave empty for unconfigured build)'
+        required: false
+        default: 'https://neigong.mediaprogram.cn'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: mac-arm64
+            label: macOS Apple Silicon (arm64)
+            os: macos-14
+            script: package:desktop:mac:arm64:unsigned
+            ext: dmg
+            asset_name: DSH-Neigong-mac-arm64.dmg
+          - target: mac-x64
+            label: macOS Intel (x64)
+            os: macos-15-intel
+            script: package:desktop:mac:x64:unsigned
+            ext: dmg
+            asset_name: DSH-Neigong-mac-x64.dmg
+          - target: win-x64
+            label: Windows (x64)
+            os: windows-latest
+            script: package:desktop:win:x64:unsigned
+            ext: exe
+            asset_name: DSH-Neigong-win-x64-setup.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      DSH_TELEMETRY_DISABLED: '1'
+      DSH_DESKTOP_ENT_SERVER_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.server_url || 'https://neigong.mediaprogram.cn' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+
+      - name: Install dependencies
+        working-directory: agent
+        run: pnpm install --frozen-lockfile
+
+      - name: Preflight desktop packaging configuration
+        working-directory: agent
+        run: pnpm --filter @deepseek-ai/dsh-desktop run check:package -- ${{ matrix.target }} --unsigned
+
+      - name: Package ${{ matrix.label }}
+        working-directory: agent
+        run: pnpm run ${{ matrix.script }}
+
+      - name: Stage & verify release installer
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          EXT: ${{ matrix.ext }}
+          ASSET_NAME: ${{ matrix.asset_name }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="$PWD/desktop-release-out"
+          mkdir -p "$OUT_DIR"
+          ARTIFACT_DIR="$PWD/agent/apps/desktop/.desktop-build/targets/${TARGET}/unsigned-artifacts"
+          ls -la "$ARTIFACT_DIR"
+          SRC_FILE="$(find "$ARTIFACT_DIR" -maxdepth 1 -type f -name "*.${EXT}" | head -n 1)"
+          if [ -z "$SRC_FILE" ] || [ ! -f "$SRC_FILE" ]; then
+            echo "ERROR: Expected *.${EXT} installer in ${ARTIFACT_DIR}" >&2
+            exit 1
+          fi
+          cp "$SRC_FILE" "$OUT_DIR/$ASSET_NAME"
+          ls -lh "$OUT_DIR/$ASSET_NAME"
+          # Verify packaged app.asar carries the expected dshEnterpriseServerUrl when configured
+          if [ -n "${DSH_DESKTOP_ENT_SERVER_URL:-}" ]; then
+            if [ "$TARGET" = "win-x64" ]; then
+              ASAR_PATH="$ARTIFACT_DIR/win-unpacked/resources/app.asar"
+            elif [ "$TARGET" = "mac-arm64" ]; then
+              ASAR_PATH="$ARTIFACT_DIR/mac-arm64/DSH-Neigong.app/Contents/Resources/app.asar"
+            else
+              ASAR_PATH="$ARTIFACT_DIR/mac/DSH-Neigong.app/Contents/Resources/app.asar"
+            fi
+            node -e "
+              const fs = require('fs');
+              const buf = fs.readFileSync(process.argv[1]);
+              const expected = process.argv[2];
+              if (!buf.includes(Buffer.from('dshEnterpriseServerUrl')) || !buf.includes(Buffer.from(expected))) {
+                console.error('ERROR: packaged app.asar missing dshEnterpriseServerUrl=' + expected);
+                process.exit(1);
+              }
+              console.log('Verified embedded dshEnterpriseServerUrl=' + expected + ' in ' + process.argv[1]);
+            " "$ASAR_PATH" "$DSH_DESKTOP_ENT_SERVER_URL"
+          fi
+
+      - name: Upload ${{ matrix.target }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: desktop-release-out/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish Desktop Installers to GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="${{ inputs.tag }}"
+          else
+            tag="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      - name: Download all desktop artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: desktop-assets
+
+      - name: Generate SHA-256 checksums
+        working-directory: desktop-assets
+        run: |
+          set -euo pipefail
+          sha256sum DSH-Neigong-* > SHA256SUMS-desktop.txt
+          ls -lh
+          cat SHA256SUMS-desktop.txt
+
+      - name: Upload desktop installers to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          SERVER_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.server_url || 'https://neigong.mediaprogram.cn' }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" desktop-assets/* --clobber
+          else
+            cat > desktop-notes.md <<EOF
+          # 内功台 DSH Neigong 桌面客户端 (${TAG})
+
+          开箱预置连接 \`${SERVER_URL:-（未预设，首次打开自行填写服务端地址）}\`，内置全部已发布企业微应用（NocoDB 采购与供应商实景工作台、Gitea 研发效能与值班排障台、差旅报销、IT 服务台、客户拜访简报、新人入职助手），并可随时在「设置 → 企业连接」切换为企业自部署服务端。
+
+          - **macOS (Apple Silicon M1–M4)**: \`DSH-Neigong-mac-arm64.dmg\`
+          - **macOS (Intel)**: \`DSH-Neigong-mac-x64.dmg\`
+          - **Windows (x64)**: \`DSH-Neigong-win-x64-setup.exe\`
+          - **校验文件**: \`SHA256SUMS-desktop.txt\`
+
+          > 首次打开提示（社区开源未公证构建）：macOS 如提示「无法验证开发者」，请右键应用图标点击「打开」（或执行 \`xattr -cr /Applications/DSH-Neigong.app\`）；Windows SmartScreen 提示时请点击「更多信息 → 仍要运行」。
+          EOF
+            gh release create "$TAG" desktop-assets/* \
+              --title "DSH Neigong ${TAG}" \
+              --notes-file desktop-notes.md
+          fi

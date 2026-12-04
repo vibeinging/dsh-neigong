@@ -532,10 +532,19 @@ async function main(): Promise<void> {
   const platformView = new DesktopPlatformView(join(app.getAppPath(), 'lib', 'preload-platform-account.cjs'),
     () => locale.id === 'zh-CN' ? 'zh_CN' : 'en_US', process.platform === 'win32' ? 'win32' : 'darwin',
     owner => isMandatory() || updateOverlays.input(owner).blocked)
+  const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
+  const packagedEnterpriseServerUrl = typeof manifest === 'object' && manifest !== null
+    && 'dshEnterpriseServerUrl' in manifest && typeof manifest.dshEnterpriseServerUrl === 'string'
+    ? manifest.dshEnterpriseServerUrl.trim().replace(/\/+$/u, '') || undefined
+    : undefined
   const backend = new DesktopBackendController((onFailure) => {
     const hostInspectPort = developmentHostInspectPort(development)
+    const hostEnv: NodeJS.ProcessEnv = { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() }
+    if (packagedEnterpriseServerUrl !== undefined && (hostEnv.ENT_SERVER_URL?.trim() ?? '') === '') {
+      hostEnv.ENT_SERVER_URL = packagedEnterpriseServerUrl
+    }
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject,
-      hostInspectPort, { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() }, onFailure,
+      hostInspectPort, hostEnv, onFailure,
       primaryRuntime,
       resources, (next) => { platformView.setSession(next) }, (record) => {
         operationJournal ??= new OperationJournal(join(app.getPath('userData'), 'plugin-operations'), {
@@ -691,7 +700,6 @@ async function main(): Promise<void> {
     return startup
   }
 
-  const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
   const packagedChannel = desktopUpdateChannel(manifest)
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'), packagedChannel)
   const initialChannel = await channelSettings.load()

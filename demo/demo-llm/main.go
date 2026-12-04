@@ -76,6 +76,57 @@ func pickDemoTool(userPrompt string, tools []openAITool) (string, string) {
 		}
 		return false
 	}
+	findTool := func(substr string) string {
+		for _, t := range tools {
+			if strings.Contains(t.Function.Name, substr) {
+				return t.Function.Name
+			}
+		}
+		return ""
+	}
+
+	// 员工桌面端 / 微应用实景 MCP 工具（NocoDB / Gitea / 差旅 / ITSM / CRM）
+	switch {
+	case strings.Contains(q, "比价") || strings.Contains(q, "供应商") || strings.Contains(q, "涨价") || strings.Contains(q, "报价"):
+		if name := findTool("nocodb-erp__list_supplier_quotes"); name != "" {
+			return name, `{}`
+		}
+	case strings.Contains(q, "请购") || strings.Contains(q, "采购申请"):
+		if name := findTool("nocodb-erp__list_purchase_requests"); name != "" {
+			return name, `{}`
+		}
+	case strings.Contains(q, "库存") || strings.Contains(q, "缺货") || strings.Contains(q, "补货") || strings.Contains(q, "预警") || strings.Contains(q, "nocodb") || strings.Contains(q, "采购"):
+		if name := findTool("nocodb-erp__list_inventory_alerts"); name != "" {
+			return name, `{}`
+		}
+	case strings.Contains(q, "pr") || strings.Contains(q, "pull") || strings.Contains(q, "合入") || strings.Contains(q, "评审") || strings.Contains(q, "diff"):
+		if name := findTool("gitea-rd__list_pulls"); name != "" {
+			return name, `{"repo":"erp-procurement-service"}`
+		}
+	case strings.Contains(q, "提交") || strings.Contains(q, "commit") || strings.Contains(q, "发布"):
+		if name := findTool("gitea-rd__list_commits"); name != "" {
+			return name, `{"repo":"erp-procurement-service"}`
+		}
+	case strings.Contains(q, "gitea") || strings.Contains(q, "issue") || strings.Contains(q, "故障") || strings.Contains(q, "值班") || strings.Contains(q, "排障") || strings.Contains(q, "仓库"):
+		if name := findTool("gitea-rd__list_issues"); name != "" {
+			return name, `{"repo":"erp-procurement-service"}`
+		}
+		if name := findTool("gitea-rd__list_repos"); name != "" {
+			return name, `{}`
+		}
+	case strings.Contains(q, "报销") || strings.Contains(q, "出差") || strings.Contains(q, "差旅"):
+		if name := findTool("demo-travel__list_claims"); name != "" {
+			return name, `{}`
+		}
+	case strings.Contains(q, "vpn") || strings.Contains(q, "工单") || strings.Contains(q, "it"):
+		if name := findTool("demo-itsm__list_tickets"); name != "" {
+			return name, `{}`
+		}
+	case strings.Contains(q, "客户") || strings.Contains(q, "拜访") || strings.Contains(q, "续费"):
+		if name := findTool("demo-crm__list_customers"); name != "" {
+			return name, `{}`
+		}
+	}
 
 	switch {
 	case strings.Contains(q, "nocodb") || strings.Contains(q, "gitea") || strings.Contains(q, "erp") || strings.Contains(q, "连接") || strings.Contains(q, "老系统") || strings.Contains(q, "工单") || strings.Contains(q, "仓库") || strings.Contains(q, "采购"):
@@ -117,15 +168,71 @@ func pickDemoTool(userPrompt string, tools []openAITool) (string, string) {
 	if hasTool("ent_stats") {
 		return "ent_stats", `{"action":"attention"}`
 	}
+	if name := findTool("nocodb-erp__list_inventory_alerts"); name != "" {
+		return name, `{}`
+	}
+	if name := findTool("gitea-rd__list_issues"); name != "" {
+		return name, `{"repo":"erp-procurement-service"}`
+	}
 	return "", ""
 }
 
+func renderRowSummary(row map[string]any) string {
+	var parts []string
+	preferred := []string{"title", "name", "display_name", "username", "slug", "action", "target", "department", "status", "state", "number", "物料编号", "物料名称", "供应商", "状态", "库存状态", "涨跌幅", "风险级别", "申请人", "申请物料", "applicant", "city", "amount", "subject", "company"}
+	seen := map[string]bool{}
+	for _, fld := range preferred {
+		if fv, exists := row[fld]; exists && fv != nil {
+			s := fmt.Sprint(fv)
+			if s != "" && s != "<nil>" && len(s) < 80 {
+				parts = append(parts, fmt.Sprintf("%s=%s", fld, s))
+				seen[fld] = true
+			}
+		}
+	}
+	if len(parts) == 0 {
+		keys := make([]string, 0, len(row))
+		for k := range row {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if seen[k] || strings.HasPrefix(k, "nc_") || k == "CreatedAt" || k == "UpdatedAt" {
+				continue
+			}
+			if fv := row[k]; fv != nil {
+				s := fmt.Sprint(fv)
+				if s != "" && len(s) < 60 {
+					parts = append(parts, fmt.Sprintf("%s=%s", k, s))
+				}
+			}
+			if len(parts) >= 5 {
+				break
+			}
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
 func renderJSONSummary(v any) string {
+	if arr, ok := v.([]any); ok {
+		var lines []string
+		lines = append(lines, fmt.Sprintf("### 实时返回（共 %d 条）", len(arr)))
+		limit := len(arr)
+		if limit > 8 {
+			limit = 8
+		}
+		for i := 0; i < limit; i++ {
+			if row, ok := arr[i].(map[string]any); ok {
+				if line := renderRowSummary(row); line != "" {
+					lines = append(lines, "- "+line)
+				}
+			}
+		}
+		return strings.Join(lines, "\n") + "\n"
+	}
 	m, ok := v.(map[string]any)
 	if !ok {
-		if arr, ok := v.([]any); ok {
-			return fmt.Sprintf("- 共返回 **%d** 条实时记录。\n", len(arr))
-		}
 		return ""
 	}
 	var lines []string
@@ -144,14 +251,8 @@ func renderJSONSummary(v any) string {
 			}
 			for i := 0; i < limit; i++ {
 				if row, ok := arr[i].(map[string]any); ok {
-					var parts []string
-					for _, fld := range []string{"title", "name", "display_name", "username", "slug", "action", "target", "department", "status"} {
-						if fv, exists := row[fld]; exists && fv != nil && fmt.Sprint(fv) != "" {
-							parts = append(parts, fmt.Sprintf("%s=%v", fld, fv))
-						}
-					}
-					if len(parts) > 0 {
-						lines = append(lines, "- "+strings.Join(parts, " · "))
+					if line := renderRowSummary(row); line != "" {
+						lines = append(lines, "- "+line)
 					}
 				}
 			}
@@ -191,10 +292,11 @@ func streamToolCall(w http.ResponseWriter, model, toolName, toolArgs string) {
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	flusher, _ := w.(http.Flusher)
-	chunk := map[string]any{
+	now := time.Now().Unix()
+	deltaChunk := map[string]any{
 		"id":      "chatcmpl-demo-tool",
 		"object":  "chat.completion.chunk",
-		"created": time.Now().Unix(),
+		"created": now,
 		"model":   model,
 		"choices": []map[string]any{{
 			"index": 0,
@@ -210,12 +312,24 @@ func streamToolCall(w http.ResponseWriter, model, toolName, toolArgs string) {
 					},
 				}},
 			},
+			"finish_reason": nil,
+		}},
+	}
+	doneChunk := map[string]any{
+		"id":      "chatcmpl-demo-tool",
+		"object":  "chat.completion.chunk",
+		"created": now,
+		"model":   model,
+		"choices": []map[string]any{{
+			"index":         0,
+			"delta":         map[string]any{},
 			"finish_reason": "tool_calls",
 		}},
 		"usage": map[string]int{"prompt_tokens": 120, "completion_tokens": 24, "total_tokens": 144},
 	}
-	b, _ := json.Marshal(chunk)
-	_, _ = fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", b)
+	b1, _ := json.Marshal(deltaChunk)
+	b2, _ := json.Marshal(doneChunk)
+	_, _ = fmt.Fprintf(w, "data: %s\n\ndata: %s\n\ndata: [DONE]\n\n", b1, b2)
 	if flusher != nil {
 		flusher.Flush()
 	}

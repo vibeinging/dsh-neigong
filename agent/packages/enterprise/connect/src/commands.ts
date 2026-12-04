@@ -90,17 +90,29 @@ export function registerCommands(
 
   const authMethods = async (): Promise<AuthMethodsInfo> => {
     const base = config.base
-    if (!base) return { ldap: false, oidc: null }
+    if (!base) return { ldap: false, oidc: null, demo: null }
     try {
       const response = await fetch(`${base}/api/auth/methods`, { signal: AbortSignal.timeout(10_000) })
-      if (!response.ok) return { ldap: false, oidc: null }
-      const body = await response.json().catch(() => null) as { ldap?: boolean; oidc?: { name?: string } | null } | null
+      if (!response.ok) return { ldap: false, oidc: null, demo: null }
+      const body = await response.json().catch(() => null) as {
+        ldap?: boolean
+        oidc?: { name?: string } | null
+        demo?: { username?: string; password?: string; reset?: string } | null
+      } | null
+      const demo = body?.demo?.username && body?.demo?.password
+        ? {
+            username: body.demo.username,
+            password: body.demo.password,
+            ...(body.demo.reset ? { reset: body.demo.reset } : {}),
+          }
+        : null
       return {
         ldap: body?.ldap === true,
         oidc: body?.oidc?.name ? { name: body.oidc.name } : null,
+        demo,
       }
     } catch {
-      return { ldap: false, oidc: null }
+      return { ldap: false, oidc: null, demo: null }
     }
   }
 

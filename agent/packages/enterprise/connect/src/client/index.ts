@@ -207,9 +207,12 @@ export async function apply(ctx: any): Promise<void> {
     }
     const browserLogin: BrowserLoginActions = {
       readAuthMethods: async () => {
-        if (typeof remote.authMethods !== 'function') return { ldap: false, oidc: null }
+        if (typeof remote.authMethods !== 'function') return { ldap: false, oidc: null, demo: null }
         const data = unwrapRemote(await remote.authMethods()) as Partial<AuthMethodsInfo> | null
-        return { ldap: data?.ldap === true, oidc: data?.oidc?.name ? { name: data.oidc.name } : null }
+        const demo = data?.demo?.username && data?.demo?.password
+          ? { username: data.demo.username, password: data.demo.password, ...(data.demo.reset ? { reset: data.demo.reset } : {}) }
+          : null
+        return { ldap: data?.ldap === true, oidc: data?.oidc?.name ? { name: data.oidc.name } : null, demo }
       },
       startBrowserLogin: async () => unwrapRemote(await remote.startBrowserLogin()) as BrowserLoginStart,
       waitBrowserLogin: async (id: string) => {

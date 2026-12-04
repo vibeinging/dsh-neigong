@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { loadDesktopPackageEnvironment, localMacOSPackageEnvironment, validateDesktopPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
+import { loadDesktopPackageEnvironment, localMacOSPackageEnvironment, localWindowsPackageEnvironment, validateDesktopPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
+import { resolveDesktopEnterpriseServerUrl } from '../scripts/desktop-release-environment.mjs'
 import { resolveWindowsPackageSettings } from '../scripts/windows-package-settings.mjs'
 
 const WINDOWS = { platform: 'win32', arch: 'x64' } as const
@@ -262,6 +263,17 @@ describe('Desktop local packaging configuration', () => {
     expect(() => { validateDesktopPackageEnvironment(local, MACOS) })
       .toThrow('DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN')
     expect(() => { validateDesktopPackageEnvironment(RELEASE, MACOS) }).toThrow('DSH_DESKTOP_MACOS_SIGNING_IDENTITY')
+  })
+
+  it('accepts unsigned Windows local defaults and validates optional build-time enterprise server URLs', () => {
+    const localWin = localWindowsPackageEnvironment({ DSH_DESKTOP_ENT_SERVER_URL: 'https://demo.example.com/' })
+    expect(localWin.DSH_DESKTOP_APP_ID).toBe('com.deepseek.harness')
+    expect(localWin.DSH_DESKTOP_UNSIGNED).toBe('1')
+    expect(resolveDesktopEnterpriseServerUrl(localWin)).toBe('https://demo.example.com')
+    expect(resolveDesktopEnterpriseServerUrl({})).toBeUndefined()
+    expect(() => { validateDesktopPackageEnvironment(localWin, WINDOWS, { unsigned: true }) }).not.toThrow()
+    expect(() => resolveDesktopEnterpriseServerUrl({ DSH_DESKTOP_ENT_SERVER_URL: 'ftp://bad.example' }))
+      .toThrow(/DSH_DESKTOP_ENT_SERVER_URL/u)
   })
 
   it('accepts one local npm registry mirror and rejects other registry forms', () => {

@@ -224,6 +224,17 @@ jobs:
           ./dsh-neigong
           \`\`\`
 
+          ## 桌面客户端（macOS / Windows · 内置在线体验站全部应用）
+
+          可直接下载对应平台客户端（默认预置连接 `https://neigong.mediaprogram.cn`，一键登录即可使用 NocoDB 采购工作台、Gitea 研发值班台等全部应用；随时可在「设置 → 企业连接」切换至您的自部署服务端）：
+
+          - **macOS (Apple Silicon M1–M4)**：`DSH-Neigong-mac-arm64.dmg`
+          - **macOS (Intel)**：`DSH-Neigong-mac-x64.dmg`
+          - **Windows (x64)**：`DSH-Neigong-win-x64-setup.exe`
+          - 校验清单：`SHA256SUMS-desktop.txt`（由 `Release Desktop Apps` 并行构建并自动附加至本 Release）
+
+          > 开源构建未附带商业代码签名证书：macOS 首次打开请右键应用选择「打开」（或 `xattr -cr /Applications/DSH-Neigong.app`）；Windows 如遇 SmartScreen 提示，点击「更多信息 → 仍要运行」。
+
           ## 本次发布产物
 
           - \`dsh-neigong-deploy-compose.tar.gz\` — 独立 Docker Compose 部署套件（含 \`compose.yml\` / \`compose.pg.yml\` / \`install.sh\` / \`systemd/\`）

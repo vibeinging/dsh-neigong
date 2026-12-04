@@ -8,10 +8,18 @@ export interface AccountRequest {
   display_name?: string
 }
 
+/** Public demo credentials advertised by a sandbox server's /api/auth/methods endpoint. */
+export interface DemoAuthInfo {
+  username: string
+  password: string
+  reset?: string
+}
+
 /** Auth methods advertised by the enterprise server's /api/auth/methods endpoint. */
 export interface AuthMethodsInfo {
   ldap: boolean
   oidc: { name: string } | null
+  demo?: DemoAuthInfo | null
 }
 
 /** Browser-based device login challenge returned to the client UI while awaiting user approval. */

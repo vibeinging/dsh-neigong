@@ -77,6 +77,41 @@ describe('AccountForm SSO and registration resilience', () => {
     expect((page.getByPlaceholderText('企业用户名') as HTMLInputElement).value).toBe('alice')
     expect(page.getByRole('status').textContent).toContain('账号已注册')
   })
+
+  it('offers one-click demo login when the server advertises demo credentials', async () => {
+    const authenticate = vi.fn(async () => {})
+    const browserLogin = {
+      readAuthMethods: vi.fn(async () => ({
+        ldap: false,
+        oidc: null,
+        demo: { username: 'admin', password: 'demo-password', reset: '每 2 小时' },
+      })),
+      startBrowserLogin: vi.fn(),
+      waitBrowserLogin: vi.fn(),
+      cancelBrowserLogin: vi.fn(async () => {}),
+    }
+
+    const page = render(
+      <AccountForm
+        readBase={async () => 'https://demo.example'}
+        openServerEditor={vi.fn()}
+        authenticate={authenticate}
+        browserLogin={browserLogin}
+      />,
+    )
+
+    const demoBtn = await page.findByRole('button', { name: '一键进入在线体验工作台' })
+    fireEvent.click(demoBtn)
+
+    await waitFor(() => {
+      expect(authenticate).toHaveBeenCalledWith({
+        mode: 'login',
+        base: 'https://demo.example',
+        username: 'admin',
+        password: 'demo-password',
+      })
+    })
+  })
 })
 
 describe('EnterprisePanelView logout button', () => {

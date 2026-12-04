@@ -15,6 +15,7 @@
   <strong>English</strong> ·
   <a href="https://vibeinging.github.io/dsh-neigong/">Live Website</a> ·
   <a href="https://neigong.mediaprogram.cn">Live Demo</a> ·
+  <a href="https://github.com/vibeinging/dsh-neigong/releases/latest">Desktop App (Mac / Win)</a> ·
   <a href="#company-scenarios-one-foundation-every-industry">Scenarios</a> ·
   <a href="#how-it-works-how-6-traditional-apis-become-a-live-ai-app">How It Works</a> ·
   <a href="#enterprise-security-data-stays-in-workflows-stay-governed">Security</a> ·
@@ -332,7 +333,19 @@ export DSH_NEIGONG_SECRET_KEY="$(openssl rand -base64 32)"
 
 The single Go binary embeds both the web Admin Console and the connect plugin with zero runtime dependencies. For external PostgreSQL, systemd, or fully offline bundles, see [platform/deploy/README.md](platform/deploy/README.md).
 
-### 2. Onboard Employee Clients in One Line
+### 2. Download Desktop App (macOS / Windows · Pre-loaded with All Sandbox Apps)
+
+| Platform | Architecture | Direct Installer Download |
+| --- | --- | --- |
+| **macOS** | Apple Silicon (M1–M4) | [DSH-Neigong-mac-arm64.dmg](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-arm64.dmg) |
+| **macOS** | Intel (x86_64) | [DSH-Neigong-mac-x64.dmg](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-x64.dmg) |
+| **Windows** | x64 Installer | [DSH-Neigong-win-x64-setup.exe](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-win-x64-setup.exe) |
+
+Installers come pre-configured to `https://neigong.mediaprogram.cn`: click **1-Click Demo Sign-In** on launch to immediately access all live apps (**NocoDB Procurement Workbench**, **Gitea R&D Ops**, **Travel Expense**, **IT Service Desk**, **Customer Brief**, **Onboarding Buddy**). Switch to your own self-hosted intranet server anytime under **Settings → Enterprise Connection**.
+
+> First-launch note (unsigned community builds): on macOS right-click → **Open** (or run `xattr -cr /Applications/DSH-Neigong.app`); on Windows SmartScreen click **More info → Run anyway**.
+
+### 3. Or Onboard CLI/Desktop to Your Self-Hosted Server in One Line
 
 ```bash
 curl -sSL http://<server>/setup.sh | sh

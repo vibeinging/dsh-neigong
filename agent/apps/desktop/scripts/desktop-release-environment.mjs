@@ -12,6 +12,9 @@ export const MACOS_TEAM_ID_ENV = 'DSH_DESKTOP_MACOS_TEAM_ID'
 /** Environment variable that selects the npm registry used for the bundled runtime install. */
 export const NPM_REGISTRY_ENV = 'DSH_DESKTOP_NPM_REGISTRY'
 
+/** Optional build-time default enterprise server URL baked into the packaged manifest. */
+export const DESKTOP_ENT_SERVER_URL_ENV = 'DSH_DESKTOP_ENT_SERVER_URL'
+
 const DEFAULT_NPM_REGISTRY = 'https://registry.npmjs.org/'
 
 const APPLE_API_KEY_ENV = 'APPLE_API_KEY'
@@ -53,6 +56,25 @@ export function resolveNpmRegistry(env) {
     throw new Error(`desktop release environment: ${NPM_REGISTRY_ENV} must be an HTTPS origin without credentials, path, query, or fragment`)
   }
   return url.origin
+}
+
+/**
+ * Resolve an optional build-time default enterprise server URL baked into packaged builds.
+ * Leaves open-source default builds unconfigured when omitted or blank.
+ * @param {NodeJS.ProcessEnv} env - Packaging environment.
+ * @returns {string | undefined} Normalized http(s) base URL without trailing slash, or undefined.
+ */
+export function resolveDesktopEnterpriseServerUrl(env) {
+  const configured = env[DESKTOP_ENT_SERVER_URL_ENV]?.trim().replace(/\/+$/u, '') ?? ''
+  if (configured === '') return undefined
+  let url
+  try { url = new URL(configured) }
+  catch { throw new Error(`desktop release environment: ${DESKTOP_ENT_SERVER_URL_ENV} must be an http(s) URL`) }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.host === '' || url.username !== '' || url.password !== ''
+    || url.search !== '' || url.hash !== '') {
+    throw new Error(`desktop release environment: ${DESKTOP_ENT_SERVER_URL_ENV} must be an http(s) URL without credentials, query, or fragment`)
+  }
+  return configured
 }
 
 /**

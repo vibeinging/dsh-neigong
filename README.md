@@ -15,6 +15,7 @@
   <a href="README.en.md">English</a> ·
   <a href="https://vibeinging.github.io/dsh-neigong/">项目官网（在线交互展台）</a> ·
   <a href="https://neigong.mediaprogram.cn">在线体验 Demo</a> ·
+  <a href="https://github.com/vibeinging/dsh-neigong/releases/latest">桌面端下载 (Mac / Win)</a> ·
   <a href="#场景演示不同公司装成不同-ai-系统">场景视频</a> ·
   <a href="#接入原理传统系统只给-6-个接口如何-3-分钟长出专属-ai-应用">接入原理</a> ·
   <a href="#安全体系数据出不去流程管得住">安全体系</a> ·
@@ -332,7 +333,19 @@ export DSH_NEIGONG_SECRET_KEY="$(openssl rand -base64 32)"
 
 单文件 Go 二进制内嵌管理台前端与企业连接插件，零运行时依赖。更多部署方式（外部 PostgreSQL、systemd、完全无外网离线包）见 [platform/deploy/README.md](platform/deploy/README.md)。
 
-### 2. 员工端一条命令接入
+### 2. 下载桌面客户端（macOS / Windows · 内置在线体验站全部应用）
+
+| 平台 | 架构 | 安装包直链 |
+| --- | --- | --- |
+| **macOS** | Apple Silicon (M1–M4) | [DSH-Neigong-mac-arm64.dmg](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-arm64.dmg) |
+| **macOS** | Intel (x86_64) | [DSH-Neigong-mac-x64.dmg](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-x64.dmg) |
+| **Windows** | x64 安装程序 | [DSH-Neigong-win-x64-setup.exe](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-win-x64-setup.exe) |
+
+安装包默认预置连接公开体验站 `https://neigong.mediaprogram.cn`，打开点击「一键进入在线体验工作台」即可直接使用 **NocoDB 采购与供应商实景工作台、Gitea 研发效能与值班排障台、出差报销、IT 服务台、客户拜访简报、新人入职助手** 等全部已部署应用；随时可在登录页或「设置 → 企业连接」切换为企业自部署内网地址。
+
+> 首次打开提示（社区开源未公证构建）：macOS 如提示无法验证开发者，请右键应用选「打开」（或运行 `xattr -cr /Applications/DSH-Neigong.app`）；Windows 如遇 SmartScreen 提示，点击「更多信息 → 仍要运行」。
+
+### 3. 或一条命令接入自部署内网服务端
 
 ```bash
 curl -sSL http://<server>/setup.sh | sh

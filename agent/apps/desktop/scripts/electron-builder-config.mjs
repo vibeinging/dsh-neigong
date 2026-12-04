@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import {
   resolveDesktopAppId,
+  resolveDesktopEnterpriseServerUrl,
   resolveMacOSNotarizationEnvironment,
   resolveMacOSSigningEnvironment,
 } from './desktop-release-environment.mjs'
@@ -66,7 +67,11 @@ export function createElectronBuilderConfig(
   if (skipNotarization && (unsigned || resolvedPlatform !== 'darwin')) throw new Error('Skipping notarization requires a signed macOS build')
   const packagesMacOS = targetPlatform === 'darwin' || (targetPlatform === undefined && hostPlatform === 'darwin')
   const packagesWindows = resolvedPlatform === 'win32'
-  const policy = packagesMacOS && unsigned ? undefined : resolveDesktopPolicyEnvironment(env)
+  const enterpriseServerUrl = resolveDesktopEnterpriseServerUrl(env)
+  const hasPolicyEnv = env.DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN !== undefined
+    || env.DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN !== undefined
+    || env.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG !== undefined
+  const policy = unsigned && (packagesMacOS || !hasPolicyEnv) ? undefined : resolveDesktopPolicyEnvironment(env)
   if (resolvedPlatform === 'win32') installWindowsDirectoryInstaller()
   const macOSSigning = packagesMacOS && !unsigned ? resolveMacOSSigningEnvironment(env) : undefined
   if (packagesMacOS && !unsigned && !skipNotarization) resolveMacOSNotarizationEnvironment(env)
@@ -113,10 +118,11 @@ export function createElectronBuilderConfig(
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? 'nightly',
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
+      ...(enterpriseServerUrl === undefined ? {} : { dshEnterpriseServerUrl: enterpriseServerUrl }),
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
     },
-    productName: packagesMacOS ? 'DSH-Neigong' : 'dsh',
+    productName: packagesMacOS ? 'DSH-Neigong' : 'dsh-neigong',
     // The default copyright uses author.name; this line names the product instead.
     copyright: `Copyright © ${new Date().getFullYear()} \${productName}`,
     // Unsigned builds carry their own suffix so a shared file can never pass for a release artifact.

@@ -135,6 +135,24 @@ export function AccountForm({ readBase, openServerEditor, authenticate, browserL
     void browserLogin?.cancelBrowserLogin().catch(() => undefined)
   }
 
+  const enterDemo = async () => {
+    const demo = methods.demo
+    if (!demo || running.current || !base) return
+    running.current = true
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await authenticate({ mode: 'login', base, username: demo.username, password: demo.password })
+    } catch (cause) {
+      if (!mounted.current) return
+      setError(cause instanceof Error ? cause.message : '体验登录失败，请重试。')
+    } finally {
+      running.current = false
+      if (mounted.current) setBusy(false)
+    }
+  }
+
   const switchTo = (next: typeof mode) => {
     setMode(next)
     setError('')
@@ -166,6 +184,23 @@ export function AccountForm({ readBase, openServerEditor, authenticate, browserL
       <button type="button" className={css.switchMode} disabled={busy}
         onClick={() => switchTo(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? '注册账号' : '返回登录'}</button>
     </header>
+    {!registering && methods.demo && base && !ssoPending && (
+      <>
+        <Button
+          type="button"
+          variant="primary"
+          className={css.ssoButton}
+          disabled={busy}
+          onClick={() => { void enterDemo() }}
+        >
+          {busy ? '正在进入体验工作台…' : '一键进入在线体验工作台'}
+        </Button>
+        <p className={css.hint}>
+          已预置 NocoDB / Gitea 等真实企业应用与零成本演示模型{methods.demo.reset ? `（${methods.demo.reset}自动重置）` : ''}。
+        </p>
+        <div className={css.authDivider}><span>或使用账号密码登录</span></div>
+      </>
+    )}
     {!registering && methods.oidc && base && (
       ssoPending ? (
         <div className={css.ssoWaiting} role="status">

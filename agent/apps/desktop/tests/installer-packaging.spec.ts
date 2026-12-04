@@ -52,11 +52,11 @@ describe('installer preparation preserves application dependencies', () => {
       })
       const appInfo = new AppInfo(metadataPackager, undefined)
       expect(appInfo.companyName).toBe('Hangzhou DeepSeek Artificial Intelligence Co., Ltd.')
-      const productName = platform === 'darwin' ? 'DSH-Neigong' : 'dsh'
+      const productName = platform === 'darwin' ? 'DSH-Neigong' : 'dsh-neigong'
       expect(appInfo.productName).toBe(productName)
       expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} ${productName}`)
       if (platform === 'win32') {
-        expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('dsh')
+        expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('dsh-neigong')
         expect(config.nsis.installerLanguages).toEqual(readInstallerLocales().map(locale => locale.id))
       }
       const aboutIcon = config.extraResources.find(resource => resource.to === 'icon.png')

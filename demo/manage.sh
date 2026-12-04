@@ -21,7 +21,7 @@ if [[ -f "$ENV_FILE" ]]; then
 fi
 
 NET="${DEMO_NET:-dsh-neigong-demo-net}"
-NEIGONG_IMAGE="${NEIGONG_IMAGE:-${DSH_NEIGONG_IMAGE:-ghcr.io/vibeinging/dsh-neigong:v0.1.1}}"
+NEIGONG_IMAGE="${NEIGONG_IMAGE:-${DSH_NEIGONG_IMAGE:-ghcr.io/vibeinging/dsh-neigong:v0.1.2}}"
 LLM_IMAGE="${LLM_IMAGE:-dsh-neigong-demo-llm:v0.1.1}"
 NOCODB_IMAGE="${NOCODB_IMAGE:-nocodb/nocodb:latest}"
 GITEA_IMAGE="${GITEA_IMAGE:-gitea/gitea:1.22-rootless}"

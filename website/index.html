@@ -4320,6 +4320,24 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
             </div>
           </div>
         </div>
+
+        <div class="terminal-card" style="margin-top:20px;">
+          <div class="terminal-head">
+            <span class="terminal-title">
+              <div class="mac-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <span data-i18n="desktopDlTitle">桌面客户端安装包（macOS / Windows · 内置在线体验站全部应用）</span>
+            </span>
+            <a href="https://github.com/vibeinging/dsh-neigong/releases/latest" target="_blank" rel="noopener" class="copy-btn" data-i18n="desktopDlAll">全部版本 ↗</a>
+          </div>
+          <div class="terminal-body">
+            <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-arm64.dmg" target="_blank" rel="noopener" class="btn-primary" style="padding:10px 18px;font-size:13.5px;" data-i18n="desktopDlMacArm">⬇ macOS Apple Silicon (.dmg)</a>
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-x64.dmg" target="_blank" rel="noopener" class="btn-secondary" style="padding:10px 18px;font-size:13.5px;" data-i18n="desktopDlMacX64">⬇ macOS Intel (.dmg)</a>
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-win-x64-setup.exe" target="_blank" rel="noopener" class="btn-secondary" style="padding:10px 18px;font-size:13.5px;" data-i18n="desktopDlWin">⬇ Windows x64 安装包 (.exe)</a>
+            </div>
+            <p class="terminal-note" data-i18n="desktopDlNote">开箱预置连接 https://neigong.mediaprogram.cn，内置 NocoDB 采购工作台、Gitea 研发值班台、差旅报销、IT 服务台等全部应用，点击「一键进入在线体验工作台」即用；随时可在「设置 → 企业连接」切到自部署内网服务端。</p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -4610,6 +4628,12 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           termServerBinaryNote: '单文件 Go 二进制内嵌管理台、接入插件与 L3 官方扩展，零运行时依赖；需连接已有 PostgreSQL 数据库。',
           termClientTitle: '员工端（本地工作台一条命令接入）',
           termClientNote: '将 <server> 替换为企业内网地址，自动完成设备码绑定与私服索引配置，零密钥落地。',
+          desktopDlTitle: '桌面客户端安装包（macOS / Windows · 内置在线体验站全部应用）',
+          desktopDlAll: '全部版本 ↗',
+          desktopDlMacArm: '⬇ macOS Apple Silicon (.dmg)',
+          desktopDlMacX64: '⬇ macOS Intel (.dmg)',
+          desktopDlWin: '⬇ Windows x64 安装包 (.exe)',
+          desktopDlNote: '开箱预置连接 https://neigong.mediaprogram.cn，内置 NocoDB 采购工作台、Gitea 研发值班台、差旅报销、IT 服务台等全部应用，点击「一键进入在线体验工作台」即用；随时可在「设置 → 企业连接」切到自部署内网服务端。',
           commEyebrow: 'COMMUNITY & CONTACT · 交流群与联系作者',
           commHeading: '加入开源交流群，或直接联系作者',
           commSub: '部署排障、老系统接入实践、插件共建，或企业私有化交付与商业授权，欢迎直接扫码交流。',
@@ -4810,6 +4834,12 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           termServerBinaryNote: 'Single Go binary embeds the web UI, connect plugin, and L3 official pack with zero runtime dependencies; connects to your existing PostgreSQL.',
           termClientTitle: 'Employee Client (One-Line Onboarding)',
           termClientNote: 'Replace <server> with your intranet URL. Syncs workbenches with zero secrets on employee laptops.',
+          desktopDlTitle: 'Desktop App Installers (macOS / Windows · Pre-loaded with All Sandbox Apps)',
+          desktopDlAll: 'All Releases ↗',
+          desktopDlMacArm: '⬇ macOS Apple Silicon (.dmg)',
+          desktopDlMacX64: '⬇ macOS Intel (.dmg)',
+          desktopDlWin: '⬇ Windows x64 Installer (.exe)',
+          desktopDlNote: 'Pre-configured to connect to https://neigong.mediaprogram.cn with NocoDB Procurement, Gitea R&D Ops, Expense, ITSM & CRM workbenches ready on 1-click demo sign-in. Switch to your own self-hosted server anytime under Settings → Enterprise Connection.',
           commEyebrow: 'COMMUNITY & CONTACT',
           commHeading: 'Join the open-source community or reach the author',
           commSub: 'Self-hosting troubleshooting, legacy API connectors, plugin co-building, or enterprise commercial licensing.',
