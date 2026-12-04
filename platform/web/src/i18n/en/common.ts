@@ -39,8 +39,9 @@ export default {
       admin: "You opened this page from the Agent terminal and were signed in automatically with employee access only. Sign in with your password to use admin features.",
       action: "Sign in with password",
     },
-    demo: "This is a public demo shared by everyone. Don't enter real keys or data.",
-    demoReset: "This is a public demo shared by everyone, reset {{reset}}. Don't enter real keys or data.",
+    demoProtectedBadge: "Read-only protection active",
+    demo: "Public demo: browse every admin screen freely; destructive config edits, quota changes, and key issuance are locked while workbench apps & ⌘J assistant stay interactive.",
+    demoReset: "Public demo: admin mutations and key issuance are locked to protect the sandbox (resets {{reset}}); workbench apps & ⌘J assistant stay interactive.",
     demoPersona: {
       you: "Demo: you are {{name}} ({{dept}} · {{title}}).",
       tryInAgent: "The web page shows the app's workbench. Connect the Agent terminal, type /{{app}} and ask \"{{q}}\".",

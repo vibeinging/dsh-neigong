@@ -1333,15 +1333,31 @@ func handleModels(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+var activeProxy *realLLMProxy
+
 func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
+	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"error": map[string]string{"message": "failed to read body"}})
+		return
+	}
 	var req openAIChatReq
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&req); err != nil {
+	if err := json.Unmarshal(rawBody, &req); err != nil {
 		writeJSON(w, 400, map[string]any{"error": map[string]string{"message": "invalid json"}})
 		return
 	}
 	model := req.Model
 	if model == "" {
 		model = "neigong-demo-assistant"
+	}
+
+	var fallbackNote string
+	if activeProxy != nil {
+		handled, note := activeProxy.tryHandle(w, r, rawBody, req)
+		if handled {
+			return
+		}
+		fallbackNote = note
 	}
 
 	lastUserIdx := -1
@@ -1413,6 +1429,9 @@ func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	reply := renderStructuredReply(lastUserText, activeApp, bizResults, workbenchUpdated)
+	if fallbackNote != "" {
+		reply += "\n\n---\n> ℹ️ " + fallbackNote
+	}
 	if req.Stream {
 		streamTextReply(w, model, reply)
 		return
@@ -1436,13 +1455,21 @@ func main() {
 	if addr == "" {
 		addr = "0.0.0.0:9001"
 	}
+	cfg := loadRealLLMConfig()
+	activeProxy = newRealLLMProxy(cfg)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]string{"status": "ok", "service": "dsh-neigong-demo-llm"})
+		writeJSON(w, 200, map[string]any{
+			"status":           "ok",
+			"service":          "dsh-neigong-demo-llm",
+			"real_llm_enabled": cfg.enabled(),
+		})
 	})
+	mux.HandleFunc("GET /internal/budget", activeProxy.handleBudgetStatus)
 	mux.HandleFunc("GET /v1/models", handleModels)
 	mux.HandleFunc("POST /v1/chat/completions", handleChatCompletions)
-	log.Printf("DSH Neigong internal demo-llm listening on %s", addr)
+	log.Printf("DSH Neigong internal demo-llm listening on %s (real_llm_enabled=%v model=%s global_daily_fen=%.0f)", addr, cfg.enabled(), cfg.Model, cfg.GlobalDailyFen)
 	if err := http.ListenAndServe(addr, mux); err != nil {
 		log.Fatal(err)
 	}

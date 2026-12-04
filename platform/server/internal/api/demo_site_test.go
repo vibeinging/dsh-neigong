@@ -218,18 +218,40 @@ func TestDemoSiteAllowedHostsAndAntiClash(t *testing.T) {
 	code, body = admin.do("POST", "/api/auth/login", map[string]string{"username": "admin", "password": "admin-password-123"}, nil)
 	expect(t, "管理员登录", code, 200, body)
 
-	// 防打架：清空示例、改全局设置、删资产一律 403
+	// 防打架与只读保护：清空示例、改全局设置、删改资产、创建 API Key/令牌、改额度、改角色/部门/访问规则、覆写连接密钥一律 403
 	for _, tc := range []struct {
 		method, path string
 	}{
 		{"DELETE", "/api/admin/demo"},
+		{"POST", "/api/hub"},
 		{"DELETE", "/api/hub/1"},
 		{"PATCH", "/api/hub/1"},
 		{"PUT", "/api/admin/settings"},
 		{"PUT", "/api/admin/write-confirm"},
+		{"POST", "/api/me/keys"},
+		{"POST", "/api/me/tokens"},
+		{"POST", "/api/admin/keys"},
+		{"POST", "/api/admin/tokens"},
+		{"POST", "/api/admin/tokens/revoke"},
+		{"POST", "/api/admin/clients"},
+		{"POST", "/api/admin/users"},
+		{"PATCH", "/api/admin/users/1/quota"},
+		{"POST", "/api/admin/models"},
+		{"POST", "/api/admin/roles"},
+		{"POST", "/api/admin/org/departments"},
+		{"POST", "/api/admin/access-rules"},
+		{"PUT", "/api/admin/connections/1/shared-credentials/default"},
+		{"POST", "/api/admin/signing/rotate"},
+		{"POST", "/scim/v2/Users"},
 	} {
 		code, body = admin.do(tc.method, tc.path, map[string]any{}, nil)
-		expect(t, "防打架拦截 "+tc.method+" "+tc.path, code, 403, body)
+		expect(t, "只读保护拦截 "+tc.method+" "+tc.path, code, 403, body)
+	}
+
+	// 只读管理页面接口照常开放
+	for _, path := range []string{"/api/admin/users", "/api/admin/providers", "/api/hub", "/api/admin/audit"} {
+		code, body = admin.do("GET", path, nil, nil)
+		expect(t, "只读查询开放 GET "+path, code, 200, body)
 	}
 
 	// 白名单内的本地伴随服务可正常测试连通；非白名单仍拦截

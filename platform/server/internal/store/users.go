@@ -23,11 +23,14 @@ type User struct {
 	CreatedAt   time.Time `json:"created_at"`
 	// 额度挂在用户上，同一用户的全部 key 共享。
 	// nil = 不限；0 = 未分配（不能调用）；>0 = 每月 token 上限。
-	MonthlyTokenLimit *int64     `json:"monthly_token_limit"`
-	AllowedModels     []string   `json:"allowed_models"`
-	QuotaExpiresAt    *time.Time `json:"quota_expires_at"`
-	// 本月（UTC）已用 token，列表查询时填充。
-	MonthTokens int64 `json:"month_tokens"`
+	MonthlyTokenLimit *int64 `json:"monthly_token_limit"`
+	// 每月费用上限（单位：分，CNY）。nil = 不限；0 = 禁止产生模型费用；>0 = 每月费用上限（分）。
+	MonthlyCostLimitFen *int64     `json:"monthly_cost_limit_fen"`
+	AllowedModels       []string   `json:"allowed_models"`
+	QuotaExpiresAt      *time.Time `json:"quota_expires_at"`
+	// 本月（UTC）已用 token 与估算费用（分），列表查询时填充。
+	MonthTokens  int64   `json:"month_tokens"`
+	MonthCostFen float64 `json:"month_cost_fen"`
 	// 角色摘要，列表与 me 接口填充。
 	Roles []RoleRef `json:"roles"`
 	// local：本地密码 / ldap：由企业目录认证（本地不存密码，资料在每次登录时同步）
@@ -54,7 +57,7 @@ const (
 func userColumns(alias string) string {
 	cols := []string{
 		"id", "username", "display_name", "department", "disabled", "created_at",
-		"password_hash", "monthly_token_limit", "allowed_models", "quota_expires_at",
+		"password_hash", "monthly_token_limit", "monthly_cost_limit_fen", "allowed_models", "quota_expires_at",
 		"auth_source", "email", "external_dn", "external_issuer", "last_login_at", "account_type", "owner_id",
 	}
 	if alias != "" {
@@ -67,13 +70,13 @@ func userColumns(alias string) string {
 
 func scanUser(row interface{ Scan(...any) error }, extra ...any) (*User, error) {
 	var u User
-	var limit, owner sql.NullInt64
+	var limit, costLimit, owner sql.NullInt64
 	var models sql.NullString
 	var expires, lastLogin sql.NullTime
 	var dn sql.NullString
 	dest := []any{
 		&u.ID, &u.Username, &u.DisplayName, &u.Department, &u.Disabled, &u.CreatedAt,
-		&u.PasswordHash, &limit, &models, &expires,
+		&u.PasswordHash, &limit, &costLimit, &models, &expires,
 		&u.AuthSource, &u.Email, &dn, &u.ExternalIssuer, &lastLogin, &u.AccountType, &owner,
 	}
 	err := row.Scan(append(dest, extra...)...)
@@ -86,6 +89,10 @@ func scanUser(row interface{ Scan(...any) error }, extra ...any) (*User, error) 
 	if limit.Valid {
 		v := limit.Int64
 		u.MonthlyTokenLimit = &v
+	}
+	if costLimit.Valid {
+		v := costLimit.Int64
+		u.MonthlyCostLimitFen = &v
 	}
 	if models.Valid && models.String != "" {
 		if err := json.Unmarshal([]byte(models.String), &u.AllowedModels); err != nil {
@@ -177,11 +184,11 @@ func insertUser(ctx context.Context, db *sql.Tx, u *User) error {
 		u.AccountType = AccountHuman
 	}
 	err := db.QueryRowContext(ctx,
-		`INSERT INTO users (username, display_name, department, password_hash, disabled, created_at, updated_at, monthly_token_limit,
+		`INSERT INTO users (username, display_name, department, password_hash, disabled, created_at, updated_at, monthly_token_limit, monthly_cost_limit_fen,
 		                    auth_source, email, external_dn, external_issuer, account_type, owner_id)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		 RETURNING id`,
-		u.Username, u.DisplayName, u.Department, u.PasswordHash, u.Disabled, t, t, u.MonthlyTokenLimit,
+		u.Username, u.DisplayName, u.Department, u.PasswordHash, u.Disabled, t, t, u.MonthlyTokenLimit, u.MonthlyCostLimitFen,
 		u.AuthSource, u.Email, nullStr(u.ExternalDN), u.ExternalIssuer, u.AccountType, u.OwnerID).Scan(&u.ID)
 	if isDuplicate(err) {
 		return ErrDuplicate
@@ -232,7 +239,8 @@ func (s *Store) BindOIDCIdentity(ctx context.Context, userID int64, issuer, subj
 func (s *Store) ListUsers(ctx context.Context) ([]*User, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT `+userColumns("u.")+`,
-			(SELECT COALESCE(SUM(l.total_tokens), 0) FROM usage_logs l WHERE l.user_id = u.id AND l.created_at >= $1)
+			(SELECT COALESCE(SUM(l.total_tokens), 0) FROM usage_logs l WHERE l.user_id = u.id AND l.created_at >= $1),
+			(SELECT COALESCE(SUM(l.cost_fen), 0) FROM usage_logs l WHERE l.user_id = u.id AND l.created_at >= $1)
 		 FROM users u ORDER BY u.id`, MonthStart(now()))
 	if err != nil {
 		return nil, err
@@ -241,11 +249,13 @@ func (s *Store) ListUsers(ctx context.Context) ([]*User, error) {
 	var out []*User
 	for rows.Next() {
 		var month int64
-		u, err := scanUser(rows, &month)
+		var monthCost float64
+		u, err := scanUser(rows, &month, &monthCost)
 		if err != nil {
 			return nil, err
 		}
 		u.MonthTokens = month
+		u.MonthCostFen = monthCost
 		out = append(out, u)
 	}
 	return out, rows.Err()
@@ -403,9 +413,10 @@ func (s *Store) ListUsersBySource(ctx context.Context, source string) ([]*User, 
 // UserQuotaPatch 是整份额度的替换值：nil 表示不限（额度）/ 永不过期（有效期），
 // 空列表表示允许全部模型。调用方负责把「未填」翻译成对应的 nil。
 type UserQuotaPatch struct {
-	MonthlyTokenLimit *int64
-	AllowedModels     []string
-	QuotaExpiresAt    *time.Time
+	MonthlyTokenLimit   *int64
+	MonthlyCostLimitFen *int64
+	AllowedModels       []string
+	QuotaExpiresAt      *time.Time
 }
 
 func (s *Store) SetUserQuota(ctx context.Context, id int64, q UserQuotaPatch) error {
@@ -415,8 +426,8 @@ func (s *Store) SetUserQuota(ctx context.Context, id int64, q UserQuotaPatch) er
 		models = string(b)
 	}
 	res, err := s.db.ExecContext(ctx,
-		"UPDATE users SET monthly_token_limit = $1, allowed_models = $2, quota_expires_at = $3, updated_at = $4 WHERE id = $5",
-		q.MonthlyTokenLimit, models, q.QuotaExpiresAt, now(), id)
+		"UPDATE users SET monthly_token_limit = $1, monthly_cost_limit_fen = $2, allowed_models = $3, quota_expires_at = $4, updated_at = $5 WHERE id = $6",
+		q.MonthlyTokenLimit, q.MonthlyCostLimitFen, models, q.QuotaExpiresAt, now(), id)
 	if err != nil {
 		return err
 	}

@@ -767,7 +767,14 @@ func (s *Server) handleAdminAssistantDeleteSession(w http.ResponseWriter, r *htt
 
 // ---- 对话执行与工具调用循环 ----
 
+type demoClientIPKey struct{}
+
+var ctxDemoClientIP = demoClientIPKey{}
+
 func (s *Server) handleAdminAssistantSendMessage(w http.ResponseWriter, r *http.Request) {
+	if s.opts.DemoSite != nil {
+		r = r.WithContext(context.WithValue(r.Context(), ctxDemoClientIP, clientIP(r)))
+	}
 	id, ok := pathID(w, r)
 	if !ok {
 		return
@@ -1436,6 +1443,15 @@ func (s *Server) callAdminAssistantLLM(
 		if streamUpstream {
 			httpReq.Header.Set("Accept", "text/event-stream")
 		}
+		if s.opts.DemoSite != nil {
+			httpReq.Header.Set("X-Demo-Client", "admin-assistant")
+			if p != nil && p.User != nil {
+				httpReq.Header.Set("X-Demo-User", p.User.Username)
+			}
+			if ip, ok := ctx.Value(ctxDemoClientIP).(string); ok && ip != "" {
+				httpReq.Header.Set("X-Demo-Client-IP", ip)
+			}
+		}
 		resp, err := s.doProviderRequest(prov, httpReq)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -1474,7 +1490,8 @@ func (s *Server) callAdminAssistantLLM(
 				}
 				return nil, fmt.Errorf("读取流式响应失败：%w", streamErr)
 			}
-			s.recordUsage(ctx, p, prov, model, usage, resp.StatusCode, start)
+			costFen := computeCostFen(int64(usage.PromptTokens), int64(usage.CompletionTokens), c.InputPriceFenPerM, c.OutputPriceFenPerM)
+			s.recordUsageWithReservation(ctx, p, prov, model, usage, costFen, resp.StatusCode, start, 0)
 			return outResp, nil
 		}
 
@@ -1506,7 +1523,8 @@ func (s *Server) callAdminAssistantLLM(
 		if err := json.Unmarshal(raw, &parsed); err != nil {
 			return nil, fmt.Errorf("模型响应格式无法解析：%w", err)
 		}
-		s.recordUsage(ctx, p, prov, model, parsed.Usage, resp.StatusCode, start)
+		costFen := computeCostFen(int64(parsed.Usage.PromptTokens), int64(parsed.Usage.CompletionTokens), c.InputPriceFenPerM, c.OutputPriceFenPerM)
+		s.recordUsageWithReservation(ctx, p, prov, model, parsed.Usage, costFen, resp.StatusCode, start, 0)
 		if len(parsed.Choices) == 0 {
 			return nil, errors.New("模型未返回任何内容")
 		}

@@ -54,6 +54,12 @@ func writeGatewayError(w http.ResponseWriter, r *http.Request, status int, typ, 
 		} else {
 			mapped = "ent_monthly_limit_reached"
 		}
+	case "monthly_cost_exceeded":
+		if strings.Contains(msg, "暂未") {
+			mapped = "ent_no_allowance"
+		} else {
+			mapped = "ent_monthly_cost_reached"
+		}
 	case "quota_expired":
 		mapped, msg = "ent_allowance_expired", "额度已过期，请联系管理员"
 	}
@@ -200,16 +206,37 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		writeGatewayError(w, r, http.StatusForbidden, "permission_error", "model_not_allowed", "你的账号不能使用模型 "+model+"，可在 /ee-status 查看可用模型")
 		return
 	}
+	cands, err := s.store.ModelCandidates(r.Context(), model)
+	if err != nil {
+		s.log.Error("model candidates", "err", err)
+		writeOpenAIErr(w, http.StatusInternalServerError, "server_error", "internal_error", "服务器内部错误")
+		return
+	}
+
+	var maxInputPriceFenPerM, maxOutputPriceFenPerM int64
+	for _, c := range cands {
+		if c.InputPriceFenPerM > maxInputPriceFenPerM {
+			maxInputPriceFenPerM = c.InputPriceFenPerM
+		}
+		if c.OutputPriceFenPerM > maxOutputPriceFenPerM {
+			maxOutputPriceFenPerM = c.OutputPriceFenPerM
+		}
+	}
+
 	var reservationID int64
-	if quota.MonthlyTokenLimit != nil || (k.Limit != nil && k.TokenID > 0) {
-		reserve := estimateRequestBudget(raw, body)
+	if quota.MonthlyTokenLimit != nil || quota.MonthlyCostLimitFen != nil || (k.Limit != nil && k.TokenID > 0) {
+		reservePrompt, reserveCompletion := estimateRequestTokenParts(raw, body)
+		reserve := reservePrompt + reserveCompletion
+		reserveCostFen := computeCostFen(reservePrompt, reserveCompletion, maxInputPriceFenPerM, maxOutputPriceFenPerM)
 		resID, err := s.store.ReserveQuota(r.Context(), store.QuotaReservationRequest{
-			UserID:     k.User.ID,
-			TokenID:    k.TokenID,
-			UserLimit:  quota.MonthlyTokenLimit,
-			TokenLimit: k.Limit,
-			Reserve:    reserve,
-			TTL:        quotaReservationTTL,
+			UserID:           k.User.ID,
+			TokenID:          k.TokenID,
+			UserLimit:        quota.MonthlyTokenLimit,
+			UserCostLimitFen: quota.MonthlyCostLimitFen,
+			TokenLimit:       k.Limit,
+			Reserve:          reserve,
+			ReserveCostFen:   reserveCostFen,
+			TTL:              quotaReservationTTL,
 		})
 		if errors.Is(err, store.ErrUserQuotaExceeded) {
 			msg := "本月 token 额度已用完，请联系管理员"
@@ -217,6 +244,14 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				msg = "管理员还没有给你分配额度，请联系管理员"
 			}
 			writeGatewayError(w, r, http.StatusTooManyRequests, "insufficient_quota", "monthly_quota_exceeded", msg)
+			return
+		}
+		if errors.Is(err, store.ErrUserCostExceeded) {
+			msg := "本月模型费用额度已用完，请联系管理员"
+			if quota.MonthlyCostLimitFen != nil && *quota.MonthlyCostLimitFen == 0 {
+				msg = "管理员暂未给你分配模型费用额度，请联系管理员"
+			}
+			writeGatewayError(w, r, http.StatusTooManyRequests, "insufficient_quota", "monthly_cost_exceeded", msg)
 			return
 		}
 		if errors.Is(err, store.ErrTokenQuotaExceeded) {
@@ -236,12 +271,6 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
-	cands, err := s.store.ModelCandidates(r.Context(), model)
-	if err != nil {
-		s.log.Error("model candidates", "err", err)
-		writeOpenAIErr(w, http.StatusInternalServerError, "server_error", "internal_error", "服务器内部错误")
-		return
-	}
 	if len(cands) == 0 {
 		writeOpenAIErr(w, http.StatusNotFound, "invalid_request_error", "model_not_found", "没有可用的上游提供模型 "+model)
 		return
@@ -262,9 +291,11 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	// 直连上游按优先级尝试。DSH 模型网关负责选路和计费，请求一旦发出就由它返回结果。
 	var resp *http.Response
 	var p *store.Provider
+	var selectedCand store.Candidate
 	for i, c := range cands {
 		last := i == len(cands)-1
 		p = c.Provider
+		selectedCand = c
 		canFailover := p.Vendor != entGatewayVendor
 		cooldownKey := providerCooldownKey{providerID: p.ID, model: c.UpstreamModel}
 		cooldown := s.providerCD.snapshot(cooldownKey, time.Now())
@@ -298,6 +329,18 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		req.Header.Set("Authorization", "Bearer "+string(upstreamKey))
 		if stream {
 			req.Header.Set("Accept", "text/event-stream")
+		}
+		// 体验站模式向内部隔离的模型代理（demo-llm）透传调用者指纹，用于按 IP / 按账号日预算防刷与自动降级。
+		if s.opts.DemoSite != nil {
+			req.Header.Set("X-Demo-Client-IP", clientIP(r))
+			if k.User != nil {
+				req.Header.Set("X-Demo-User", k.User.Username)
+			}
+			if cl := strings.TrimSpace(r.Header.Get("X-Ent-Client")); cl != "" {
+				req.Header.Set("X-Demo-Client", cl)
+			} else {
+				req.Header.Set("X-Demo-Client", "external")
+			}
 		}
 		resp, err = s.doProviderRequest(p, req)
 		if err != nil {
@@ -370,7 +413,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			if r.Context().Err() == nil {
 				writeOpenAIErr(w, http.StatusBadGateway, "server_error", "upstream_read_failed", "读取上游响应失败")
 			}
-			s.recordUsageWithReservation(r.Context(), k, p, model, usage, recordStatus, start, reservationID)
+			s.recordUsageWithReservation(r.Context(), k, p, model, usage, computeCostFen(int64(usage.PromptTokens), int64(usage.CompletionTokens), selectedCand.InputPriceFenPerM, selectedCand.OutputPriceFenPerM), recordStatus, start, reservationID)
 			reservationID = 0
 			return
 		}
@@ -382,7 +425,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			}
 			recordStatus = http.StatusBadGateway
 			writeOpenAIErr(w, http.StatusBadGateway, "server_error", "upstream_response_too_large", "上游响应过大")
-			s.recordUsageWithReservation(r.Context(), k, p, model, usage, recordStatus, start, reservationID)
+			s.recordUsageWithReservation(r.Context(), k, p, model, usage, computeCostFen(int64(usage.PromptTokens), int64(usage.CompletionTokens), selectedCand.InputPriceFenPerM, selectedCand.OutputPriceFenPerM), recordStatus, start, reservationID)
 			reservationID = 0
 			return
 		}
@@ -415,7 +458,8 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.recordUsageWithReservation(r.Context(), k, p, model, usage, recordStatus, start, reservationID)
+	costFen := computeCostFen(int64(usage.PromptTokens), int64(usage.CompletionTokens), selectedCand.InputPriceFenPerM, selectedCand.OutputPriceFenPerM)
+	s.recordUsageWithReservation(r.Context(), k, p, model, usage, costFen, recordStatus, start, reservationID)
 	reservationID = 0
 }
 
@@ -506,16 +550,24 @@ func estimateTokens(b []byte) int {
 	return (ascii+3)/4 + other
 }
 
-func estimateRequestBudget(raw []byte, body map[string]any) int64 {
+func estimateRequestTokenParts(raw []byte, body map[string]any) (int64, int64) {
 	prompt := int64(max(1, estimateTokens(raw)))
 	for _, field := range []string{"max_completion_tokens", "max_tokens"} {
 		if v, ok := body[field]; ok {
 			if n, ok := jsonPositiveInt64(v); ok {
-				return prompt + n
+				return prompt, n
 			}
 		}
 	}
-	return prompt + defaultCompletionReserve
+	return prompt, defaultCompletionReserve
+}
+
+func computeCostFen(promptTokens, completionTokens, inputFenPerM, outputFenPerM int64) float64 {
+	if inputFenPerM <= 0 && outputFenPerM <= 0 {
+		return 0
+	}
+	return (float64(max(int64(0), promptTokens))*float64(max(int64(0), inputFenPerM)) +
+		float64(max(int64(0), completionTokens))*float64(max(int64(0), outputFenPerM))) / 1_000_000.0
 }
 
 func jsonPositiveInt64(v any) (int64, bool) {
@@ -556,11 +608,11 @@ func (s *Server) releaseQuotaReservation(ctx context.Context, id int64) {
 
 // recordUsage 在响应写完后记账；客户端提前断开也要记，所以脱离请求的取消信号。
 func (s *Server) recordUsage(ctx context.Context, k *Principal, p *store.Provider, model string, u tokenUsage, status int, start time.Time) {
-	s.recordUsageWithReservation(ctx, k, p, model, u, status, start, 0)
+	s.recordUsageWithReservation(ctx, k, p, model, u, 0, status, start, 0)
 }
 
 // recordUsageWithReservation 在响应写完后记账并原子释放本次并发配额预占。
-func (s *Server) recordUsageWithReservation(ctx context.Context, k *Principal, p *store.Provider, model string, u tokenUsage, status int, start time.Time, reservationID int64) {
+func (s *Server) recordUsageWithReservation(ctx context.Context, k *Principal, p *store.Provider, model string, u tokenUsage, costFen float64, status int, start time.Time, reservationID int64) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if u.TotalTokens == 0 {
@@ -578,6 +630,7 @@ func (s *Server) recordUsageWithReservation(ctx context.Context, k *Principal, p
 		ReasoningTokens:  max(0, u.CompletionDetails.ReasoningTokens),
 		CachedTokens:     u.cachedTokens(),
 		TotalTokens:      u.TotalTokens,
+		CostFen:          costFen,
 		StatusCode:       status,
 		LatencyMS:        int(time.Since(start).Milliseconds()),
 	}, reservationID)

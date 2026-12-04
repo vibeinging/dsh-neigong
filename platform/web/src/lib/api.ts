@@ -19,10 +19,13 @@ export interface User {
   created_at: string;
   /** 用户级月度额度：null = 不限额，0 = 未分配，>0 = 每月 token 上限。 */
   monthly_token_limit: number | null;
+  /** 用户级月度费用上限（单位：分，CNY）：null = 不限费用，0 = 禁止消费，>0 = 每月费用上限（分）。 */
+  monthly_cost_limit_fen: number | null;
   allowed_models: string[] | null;
   quota_expires_at: string | null;
-  /** 本月（UTC）已用 token，管理端列表查询时填充。 */
+  /** 本月（UTC）已用 token 与估算费用（分），管理端列表查询时填充。 */
   month_tokens: number;
+  month_cost_fen?: number;
   /** local：本地密码 / ldap：由企业目录认证，资料在每次登录时同步。 */
   auth_source: "local" | "ldap" | "oidc";
   account_type: "human" | "bot";
@@ -134,6 +137,8 @@ export type MenuInput = Omit<Menu, "id">;
 export interface MyQuota {
   monthly_token_limit: number | null;
   month_tokens: number;
+  monthly_cost_limit_fen?: number | null;
+  month_cost_fen?: number;
   allowed_models: string[] | null;
   expires_at: string | null;
   active_keys: number;
@@ -175,6 +180,8 @@ export interface Model {
   display_name: string;
   enabled: boolean;
   capabilities: ModelCapabilities;
+  input_price_fen_per_m?: number;
+  output_price_fen_per_m?: number;
 }
 
 export interface GetStarted {
@@ -1600,7 +1607,12 @@ export const api = {
   /** 整份替换额度：显式 null 表示不限额 / 全部模型 / 永不过期。 */
   updateUserQuota: (
     id: number,
-    patch: { monthly_token_limit?: number | null; allowed_models?: string[] | null; quota_expires_at?: string | null },
+    patch: {
+      monthly_token_limit?: number | null;
+      monthly_cost_limit_fen?: number | null;
+      allowed_models?: string[] | null;
+      quota_expires_at?: string | null;
+    },
   ) => request<User>("PATCH", `/api/admin/users/${id}/quota`, patch),
 
   providers: () => request<{ providers: Provider[] }>("GET", "/api/admin/providers").then((r) => r.providers),
@@ -1616,8 +1628,18 @@ export const api = {
   models: () => request<{ models: Model[] }>("GET", "/api/admin/models").then((r) => r.models),
   createModels: (provider_id: number, items: { upstream_model: string; name?: string; display_name?: string }[]) =>
     request<{ created: Model[]; skipped: string[] }>("POST", "/api/admin/models", { provider_id, items }),
-  updateModel: (id: number, patch: Partial<{ name: string; upstream_model: string; display_name: string; enabled: boolean; capabilities: ModelCapabilities }>) =>
-    request<Model>("PATCH", `/api/admin/models/${id}`, patch),
+  updateModel: (
+    id: number,
+    patch: Partial<{
+      name: string;
+      upstream_model: string;
+      display_name: string;
+      enabled: boolean;
+      capabilities: ModelCapabilities;
+      input_price_fen_per_m: number;
+      output_price_fen_per_m: number;
+    }>,
+  ) => request<Model>("PATCH", `/api/admin/models/${id}`, patch),
   deleteModel: (id: number) => request<void>("DELETE", `/api/admin/models/${id}`),
 
   keys: () => request<{ keys: ApiKey[] }>("GET", "/api/admin/keys").then((r) => r.keys),

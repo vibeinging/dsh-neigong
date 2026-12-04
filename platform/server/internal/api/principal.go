@@ -69,9 +69,10 @@ func tokenAlive(t *store.AccessToken) bool {
 
 func (p *Principal) quota() *store.UserQuota {
 	return &store.UserQuota{
-		MonthlyTokenLimit: p.User.MonthlyTokenLimit,
-		AllowedModels:     p.User.AllowedModels,
-		QuotaExpiresAt:    p.User.QuotaExpiresAt,
+		MonthlyTokenLimit:   p.User.MonthlyTokenLimit,
+		MonthlyCostLimitFen: p.User.MonthlyCostLimitFen,
+		AllowedModels:       p.User.AllowedModels,
+		QuotaExpiresAt:      p.User.QuotaExpiresAt,
 	}
 }
 

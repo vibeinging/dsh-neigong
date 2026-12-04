@@ -276,6 +276,19 @@ export default function AdminUsers() {
         </div>
       ),
     }),
+    col.accessor((u) => u.month_cost_fen ?? 0, {
+      id: "monthlyCost",
+      header: () => t("quotas.monthlyCost"),
+      cell: ({ row: { original: u } }) => (
+        <span className="text-xs tabular-nums text-foreground">
+          ¥{((u.month_cost_fen ?? 0) / 100).toFixed(2)}
+          {" / "}
+          {u.monthly_cost_limit_fen === null || u.monthly_cost_limit_fen === undefined
+            ? t("quotas.unlimited")
+            : `¥${(u.monthly_cost_limit_fen / 100).toFixed(2)}`}
+        </span>
+      ),
+    }),
     col.accessor((u) => u.last_login_at ?? "", {
       id: "lastLogin",
       header: () => t("users.colLastLogin"),

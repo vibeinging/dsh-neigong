@@ -407,10 +407,12 @@ type createModelsReq struct {
 	ProviderID int64 `json:"provider_id"`
 	// 批量添加：每项的对外名为空时与上游名相同
 	Items []struct {
-		UpstreamModel string                  `json:"upstream_model"`
-		Name          string                  `json:"name"`
-		DisplayName   string                  `json:"display_name"`
-		Capabilities  store.ModelCapabilities `json:"capabilities"`
+		UpstreamModel      string                  `json:"upstream_model"`
+		Name               string                  `json:"name"`
+		DisplayName        string                  `json:"display_name"`
+		Capabilities       store.ModelCapabilities `json:"capabilities"`
+		InputPriceFenPerM  int64                   `json:"input_price_fen_per_m"`
+		OutputPriceFenPerM int64                   `json:"output_price_fen_per_m"`
 	} `json:"items"`
 }
 
@@ -433,13 +435,19 @@ func (s *Server) handleCreateModels(w http.ResponseWriter, r *http.Request) {
 	}
 	models := make([]*store.Model, 0, len(req.Items))
 	for _, it := range req.Items {
+		if it.InputPriceFenPerM < 0 || it.OutputPriceFenPerM < 0 {
+			writeErr(w, http.StatusBadRequest, "模型单价不能为负数")
+			return
+		}
 		m := &store.Model{
-			ProviderID:    req.ProviderID,
-			UpstreamModel: strings.TrimSpace(it.UpstreamModel),
-			Name:          strings.TrimSpace(it.Name),
-			DisplayName:   strings.TrimSpace(it.DisplayName),
-			Capabilities:  it.Capabilities,
-			Enabled:       true,
+			ProviderID:         req.ProviderID,
+			UpstreamModel:      strings.TrimSpace(it.UpstreamModel),
+			Name:               strings.TrimSpace(it.Name),
+			DisplayName:        strings.TrimSpace(it.DisplayName),
+			Capabilities:       it.Capabilities,
+			InputPriceFenPerM:  it.InputPriceFenPerM,
+			OutputPriceFenPerM: it.OutputPriceFenPerM,
+			Enabled:            true,
 		}
 		if m.Name == "" {
 			m.Name = m.UpstreamModel
@@ -479,11 +487,13 @@ func (s *Server) handleCreateModels(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateModelReq struct {
-	Name          *string                  `json:"name"`
-	UpstreamModel *string                  `json:"upstream_model"`
-	DisplayName   *string                  `json:"display_name"`
-	Enabled       *bool                    `json:"enabled"`
-	Capabilities  *store.ModelCapabilities `json:"capabilities"`
+	Name               *string                  `json:"name"`
+	UpstreamModel      *string                  `json:"upstream_model"`
+	DisplayName        *string                  `json:"display_name"`
+	Enabled            *bool                    `json:"enabled"`
+	Capabilities       *store.ModelCapabilities `json:"capabilities"`
+	InputPriceFenPerM  *int64                   `json:"input_price_fen_per_m"`
+	OutputPriceFenPerM *int64                   `json:"output_price_fen_per_m"`
 }
 
 func validateModelCapabilities(c *store.ModelCapabilities) error {
@@ -560,7 +570,19 @@ func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err := s.store.UpdateModel(r.Context(), id, store.ModelPatch{Name: req.Name, UpstreamModel: req.UpstreamModel, DisplayName: req.DisplayName, Enabled: req.Enabled, Capabilities: req.Capabilities})
+	if (req.InputPriceFenPerM != nil && *req.InputPriceFenPerM < 0) || (req.OutputPriceFenPerM != nil && *req.OutputPriceFenPerM < 0) {
+		writeErr(w, http.StatusBadRequest, "模型单价不能为负数")
+		return
+	}
+	err := s.store.UpdateModel(r.Context(), id, store.ModelPatch{
+		Name:               req.Name,
+		UpstreamModel:      req.UpstreamModel,
+		DisplayName:        req.DisplayName,
+		Enabled:            req.Enabled,
+		Capabilities:       req.Capabilities,
+		InputPriceFenPerM:  req.InputPriceFenPerM,
+		OutputPriceFenPerM: req.OutputPriceFenPerM,
+	})
 	switch {
 	case notFound(err):
 		writeErr(w, http.StatusNotFound, "模型不存在")

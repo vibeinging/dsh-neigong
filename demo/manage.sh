@@ -22,7 +22,7 @@ fi
 
 NET="${DEMO_NET:-dsh-neigong-demo-net}"
 NEIGONG_IMAGE="${NEIGONG_IMAGE:-${DSH_NEIGONG_IMAGE:-ghcr.io/vibeinging/dsh-neigong:v0.1.3}}"
-LLM_IMAGE="${LLM_IMAGE:-dsh-neigong-demo-llm:v0.1.1}"
+LLM_IMAGE="${LLM_IMAGE:-dsh-neigong-demo-llm:v0.1.2}"
 NOCODB_IMAGE="${NOCODB_IMAGE:-nocodb/nocodb:latest}"
 GITEA_IMAGE="${GITEA_IMAGE:-gitea/gitea:1.22-rootless}"
 PG_IMAGE="${PG_IMAGE:-postgres:17-alpine}"
@@ -121,11 +121,28 @@ start_pg() {
 
 start_llm() {
   docker rm -f "$LLM_NAME" neigong-demo-erp neigong-demo-redmine >/dev/null 2>&1 || true
+  # 真实上游大模型 API Key 仅注入到内部隔离的 demo-llm 容器，绝不传入 dsh-neigong、数据库或客户端
   docker run -d --name "$LLM_NAME" \
     --network "$NET" \
     --restart unless-stopped \
-    --memory 32m \
+    --memory 64m \
     -e LLM_ADDR=0.0.0.0:9001 \
+    -e "REAL_LLM_BASE_URL=${REAL_LLM_BASE_URL:-}" \
+    -e "REAL_LLM_API_KEY=${REAL_LLM_API_KEY:-}" \
+    -e "REAL_LLM_MODEL=${REAL_LLM_MODEL:-deepseek-chat}" \
+    -e "REAL_LLM_INPUT_FEN_PER_M=${REAL_LLM_INPUT_FEN_PER_M:-200}" \
+    -e "REAL_LLM_OUTPUT_FEN_PER_M=${REAL_LLM_OUTPUT_FEN_PER_M:-800}" \
+    -e "REAL_LLM_GLOBAL_DAILY_FEN=${REAL_LLM_GLOBAL_DAILY_FEN:-500}" \
+    -e "REAL_LLM_USER_DAILY_FEN=${REAL_LLM_USER_DAILY_FEN:-200}" \
+    -e "REAL_LLM_ADMIN_DAILY_FEN=${REAL_LLM_ADMIN_DAILY_FEN:-500}" \
+    -e "REAL_LLM_IP_DAILY_FEN=${REAL_LLM_IP_DAILY_FEN:-100}" \
+    -e "REAL_LLM_IP_RPM=${REAL_LLM_IP_RPM:-6}" \
+    -e "REAL_LLM_IP_RPH=${REAL_LLM_IP_RPH:-30}" \
+    -e "REAL_LLM_IP_MAX_CONCURRENT=${REAL_LLM_IP_MAX_CONCURRENT:-1}" \
+    -e "REAL_LLM_GLOBAL_MAX_CONCURRENT=${REAL_LLM_GLOBAL_MAX_CONCURRENT:-5}" \
+    -e "REAL_LLM_MAX_OUTPUT_TOKENS=${REAL_LLM_MAX_OUTPUT_TOKENS:-1200}" \
+    -e "REAL_LLM_REQUIRE_PRODUCT_TOOLS=${REAL_LLM_REQUIRE_PRODUCT_TOOLS:-true}" \
+    -e "REAL_LLM_ALLOW_EXTERNAL_CLIENT=${REAL_LLM_ALLOW_EXTERNAL_CLIENT:-false}" \
     "$LLM_IMAGE" >/dev/null
 }
 
@@ -255,6 +272,11 @@ run_seed() {
     -e "GITEA_INTERNAL_URL=http://${GITEA_NAME}:3000" \
     -e "GITEA_TOKEN=$gitea_token" \
     -e "GITEA_OWNER=$GITEA_OWNER" \
+    -e "DEMO_MODEL_INPUT_FEN_PER_M=${REAL_LLM_INPUT_FEN_PER_M:-200}" \
+    -e "DEMO_MODEL_OUTPUT_FEN_PER_M=${REAL_LLM_OUTPUT_FEN_PER_M:-800}" \
+    -e "DEMO_USER_COST_LIMIT_FEN=${DEMO_USER_COST_LIMIT_FEN:-200}" \
+    -e "DEMO_ADMIN_COST_LIMIT_FEN=${DEMO_ADMIN_COST_LIMIT_FEN:-5000}" \
+    -e "DEMO_USER_TOKEN_LIMIT=${DEMO_USER_TOKEN_LIMIT:-500000}" \
     "$NODE_IMAGE" node /seed.mjs
 
   # 更新 Nginx /demo-nocodb/ 直达公开业务库的跳转配置（若已配置 include）
@@ -320,6 +342,11 @@ cmd_status() {
   printf "gitea 1.22  (:%s): " "$PORT_GITEA";   curl -fsS "http://127.0.0.1:${PORT_GITEA}/api/v1/version" || echo "DOWN"; echo
 }
 
+cmd_budget() {
+  docker run --rm --network "$NET" curlimages/curl:8.11.1 -fsS "http://${LLM_NAME}:9001/internal/budget" 2>/dev/null \
+    || docker run --rm --network "$NET" "$NODE_IMAGE" node -e "fetch('http://${LLM_NAME}:9001/internal/budget').then(r=>r.text()).then(t=>console.log(JSON.stringify(JSON.parse(t),null,2)))"
+}
+
 exec 9>"$LOCK_FILE"
 flock -w 180 9
 
@@ -329,8 +356,9 @@ case "${1:-status}" in
   seed)   cmd_seed ;;
   reset)  cmd_reset ;;
   status) cmd_status ;;
+  budget) cmd_budget ;;
   *)
-    echo "用法: $0 {start|stop|seed|reset|status}" >&2
+    echo "用法: $0 {start|stop|seed|reset|status|budget}" >&2
     exit 1
     ;;
 esac

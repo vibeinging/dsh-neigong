@@ -84,6 +84,16 @@ export function EmployeeDetails({
               </dd>
             </div>
             <div>
+              <dt className="text-muted-foreground">{t("quotas.monthlyCost")}</dt>
+              <dd className="text-foreground tabular-nums">
+                ¥{((user.month_cost_fen ?? 0) / 100).toFixed(2)}
+                {" / "}
+                {user.monthly_cost_limit_fen === null || user.monthly_cost_limit_fen === undefined
+                  ? t("quotas.unlimited")
+                  : `¥${(user.monthly_cost_limit_fen / 100).toFixed(2)}`}
+              </dd>
+            </div>
+            <div>
               <dt className="text-muted-foreground">{t("quotas.expiry")}</dt>
               <dd className="text-foreground">{user.quota_expires_at ? formatTime(user.quota_expires_at) : t("quotas.noExpiry")}</dd>
             </div>

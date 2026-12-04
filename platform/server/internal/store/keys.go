@@ -87,22 +87,23 @@ func (s *Store) CreateAPIKey(ctx context.Context, k *APIKey, keyHash string) err
 
 // UserQuota 是 key 所属用户的额度。网关鉴权时随 key 一起带出，避免二次查询。
 type UserQuota struct {
-	MonthlyTokenLimit *int64     `json:"monthly_token_limit"`
-	AllowedModels     []string   `json:"allowed_models"`
-	QuotaExpiresAt    *time.Time `json:"quota_expires_at"`
+	MonthlyTokenLimit   *int64     `json:"monthly_token_limit"`
+	MonthlyCostLimitFen *int64     `json:"monthly_cost_limit_fen"`
+	AllowedModels       []string   `json:"allowed_models"`
+	QuotaExpiresAt      *time.Time `json:"quota_expires_at"`
 }
 
 // ActiveKeyByHash 用于网关鉴权：未吊销、未过期、所属用户未禁用。
 func (s *Store) ActiveKeyByHash(ctx context.Context, keyHash string) (*APIKey, *UserQuota, error) {
 	t := now()
-	var limit sql.NullInt64
+	var limit, costLimit sql.NullInt64
 	var models sql.NullString
 	var expires sql.NullTime
 	k, err := scanKey(s.db.QueryRowContext(ctx,
-		`SELECT `+keyCols+`, u.monthly_token_limit, u.allowed_models, u.quota_expires_at
+		`SELECT `+keyCols+`, u.monthly_token_limit, u.monthly_cost_limit_fen, u.allowed_models, u.quota_expires_at
 		 FROM api_keys k JOIN users u ON u.id = k.user_id
 		 WHERE k.key_hash = $1 AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > $2) AND u.disabled = FALSE`,
-		keyHash, t), &limit, &models, &expires)
+		keyHash, t), &limit, &costLimit, &models, &expires)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -110,6 +111,10 @@ func (s *Store) ActiveKeyByHash(ctx context.Context, keyHash string) (*APIKey, *
 	if limit.Valid {
 		v := limit.Int64
 		q.MonthlyTokenLimit = &v
+	}
+	if costLimit.Valid {
+		v := costLimit.Int64
+		q.MonthlyCostLimitFen = &v
 	}
 	if models.Valid && models.String != "" {
 		if err := json.Unmarshal([]byte(models.String), &q.AllowedModels); err != nil {
@@ -196,6 +201,7 @@ type Usage struct {
 	ReasoningTokens  int
 	CachedTokens     int
 	TotalTokens      int
+	CostFen          float64
 	StatusCode       int
 	LatencyMS        int
 }
@@ -215,9 +221,9 @@ func (s *Store) RecordUsageAndRelease(ctx context.Context, u Usage, reservationI
 	}
 	if reservationID <= 0 {
 		_, err := s.db.ExecContext(ctx,
-			`INSERT INTO usage_logs (api_key_id, user_id, provider_id, model, prompt_tokens, completion_tokens, total_tokens, status_code, latency_ms, created_at, token_id, api_client_id, reasoning_tokens, cached_tokens)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-			u.APIKeyID, u.UserID, u.ProviderID, u.Model, u.PromptTokens, u.CompletionTokens, u.TotalTokens, u.StatusCode, u.LatencyMS, now(), tokenID, clientID, u.ReasoningTokens, u.CachedTokens)
+			`INSERT INTO usage_logs (api_key_id, user_id, provider_id, model, prompt_tokens, completion_tokens, total_tokens, status_code, latency_ms, created_at, token_id, api_client_id, reasoning_tokens, cached_tokens, cost_fen)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+			u.APIKeyID, u.UserID, u.ProviderID, u.Model, u.PromptTokens, u.CompletionTokens, u.TotalTokens, u.StatusCode, u.LatencyMS, now(), tokenID, clientID, u.ReasoningTokens, u.CachedTokens, u.CostFen)
 		return err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -226,9 +232,9 @@ func (s *Store) RecordUsageAndRelease(ctx context.Context, u Usage, reservationI
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO usage_logs (api_key_id, user_id, provider_id, model, prompt_tokens, completion_tokens, total_tokens, status_code, latency_ms, created_at, token_id, api_client_id, reasoning_tokens, cached_tokens)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-		u.APIKeyID, u.UserID, u.ProviderID, u.Model, u.PromptTokens, u.CompletionTokens, u.TotalTokens, u.StatusCode, u.LatencyMS, now(), tokenID, clientID, u.ReasoningTokens, u.CachedTokens); err != nil {
+		`INSERT INTO usage_logs (api_key_id, user_id, provider_id, model, prompt_tokens, completion_tokens, total_tokens, status_code, latency_ms, created_at, token_id, api_client_id, reasoning_tokens, cached_tokens, cost_fen)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+		u.APIKeyID, u.UserID, u.ProviderID, u.Model, u.PromptTokens, u.CompletionTokens, u.TotalTokens, u.StatusCode, u.LatencyMS, now(), tokenID, clientID, u.ReasoningTokens, u.CachedTokens, u.CostFen); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM quota_reservations WHERE id = $1`, reservationID); err != nil {
@@ -239,16 +245,19 @@ func (s *Store) RecordUsageAndRelease(ctx context.Context, u Usage, reservationI
 
 var (
 	ErrUserQuotaExceeded  = errors.New("user monthly quota exceeded")
+	ErrUserCostExceeded   = errors.New("user monthly cost limit exceeded")
 	ErrTokenQuotaExceeded = errors.New("token monthly quota exceeded")
 )
 
 type QuotaReservationRequest struct {
-	UserID     int64
-	TokenID    int64
-	UserLimit  *int64
-	TokenLimit *int64
-	Reserve    int64
-	TTL        time.Duration
+	UserID           int64
+	TokenID          int64
+	UserLimit        *int64
+	UserCostLimitFen *int64
+	TokenLimit       *int64
+	Reserve          int64
+	ReserveCostFen   float64
+	TTL              time.Duration
 }
 
 func quotaAdvisoryKey(scope string, id int64) int64 {
@@ -256,15 +265,19 @@ func quotaAdvisoryKey(scope string, id int64) int64 {
 	return int64(binary.BigEndian.Uint64(sum[:8]))
 }
 
-// ReserveQuota 原子校验账号与令牌的月度剩余额度（已入账 + 未过期的在途预占）并登记本次预占，
+// ReserveQuota 原子校验账号与令牌的月度剩余额度（token 与费用，已入账 + 未过期的在途预占）并登记本次预占，
 // 防止接近月度上限时多个并发请求同时通过准入检查而突破额度。
 func (s *Store) ReserveQuota(ctx context.Context, req QuotaReservationRequest) (int64, error) {
-	if req.UserLimit == nil && req.TokenLimit == nil {
+	if req.UserLimit == nil && req.UserCostLimitFen == nil && req.TokenLimit == nil {
 		return 0, nil
 	}
 	reserve := req.Reserve
 	if reserve < 1 {
 		reserve = 1
+	}
+	reserveCost := req.ReserveCostFen
+	if reserveCost < 0 {
+		reserveCost = 0
 	}
 	ttl := req.TTL
 	if ttl <= 0 {
@@ -278,7 +291,7 @@ func (s *Store) ReserveQuota(ctx context.Context, req QuotaReservationRequest) (
 	defer tx.Rollback()
 
 	// 固定加锁顺序（先账号后令牌），避免跨连接死锁。
-	if req.UserLimit != nil {
+	if req.UserLimit != nil || req.UserCostLimitFen != nil {
 		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", quotaAdvisoryKey("quota-user", req.UserID)); err != nil {
 			return 0, err
 		}
@@ -310,6 +323,27 @@ func (s *Store) ReserveQuota(ctx context.Context, req QuotaReservationRequest) (
 		}
 	}
 
+	if req.UserCostLimitFen != nil {
+		limitFen := float64(*req.UserCostLimitFen)
+		if limitFen <= 0 {
+			return 0, ErrUserCostExceeded
+		}
+		var usedCost, reservedCost float64
+		if err := tx.QueryRowContext(ctx,
+			"SELECT COALESCE(SUM(cost_fen), 0) FROM usage_logs WHERE user_id = $1 AND created_at >= $2",
+			req.UserID, mStart).Scan(&usedCost); err != nil {
+			return 0, err
+		}
+		if err := tx.QueryRowContext(ctx,
+			"SELECT COALESCE(SUM(cost_fen), 0) FROM quota_reservations WHERE user_id = $1 AND expires_at > $2",
+			req.UserID, t).Scan(&reservedCost); err != nil {
+			return 0, err
+		}
+		if usedCost+reservedCost >= limitFen || (reservedCost > 0 && usedCost+reservedCost+reserveCost > limitFen) {
+			return 0, ErrUserCostExceeded
+		}
+	}
+
 	if req.TokenLimit != nil && req.TokenID > 0 {
 		var used, reserved int64
 		if err := tx.QueryRowContext(ctx,
@@ -330,9 +364,9 @@ func (s *Store) ReserveQuota(ctx context.Context, req QuotaReservationRequest) (
 
 	var id int64
 	if err := tx.QueryRowContext(ctx,
-		`INSERT INTO quota_reservations (user_id, token_id, tokens, expires_at, created_at)
-		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		req.UserID, req.TokenID, reserve, t.Add(ttl), t).Scan(&id); err != nil {
+		`INSERT INTO quota_reservations (user_id, token_id, tokens, cost_fen, expires_at, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		req.UserID, req.TokenID, reserve, reserveCost, t.Add(ttl), t).Scan(&id); err != nil {
 		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -363,6 +397,14 @@ func (s *Store) MonthTokensByUser(ctx context.Context, userID int64) (int64, err
 		"SELECT COALESCE(SUM(total_tokens), 0) FROM usage_logs WHERE user_id = $1 AND created_at >= $2",
 		userID, MonthStart(now())).Scan(&n)
 	return n, err
+}
+
+func (s *Store) MonthCostByUser(ctx context.Context, userID int64) (float64, error) {
+	var cost float64
+	err := s.db.QueryRowContext(ctx,
+		"SELECT COALESCE(SUM(cost_fen), 0) FROM usage_logs WHERE user_id = $1 AND created_at >= $2",
+		userID, MonthStart(now())).Scan(&cost)
+	return cost, err
 }
 
 // MonthStart 返回 t 所在月份的第一天零点（UTC）。配额按 UTC 自然月重置。

@@ -1040,6 +1040,33 @@ async function main() {
     engine: 'builtin',
     model: 'neigong-demo-assistant',
   });
+
+  // 6.1 配置模型单价与各账号月度费用上限（CNY 分），支持在管理后台直观看见每个账号的费用预算与消耗
+  const inputPriceFen = Number(process.env.DEMO_MODEL_INPUT_FEN_PER_M || 200);
+  const outputPriceFen = Number(process.env.DEMO_MODEL_OUTPUT_FEN_PER_M || 800);
+  const userCostLimitFen = Number(process.env.DEMO_USER_COST_LIMIT_FEN || 200);
+  const adminCostLimitFen = Number(process.env.DEMO_ADMIN_COST_LIMIT_FEN || 5000);
+  const userTokenLimit = Number(process.env.DEMO_USER_TOKEN_LIMIT || 500000);
+  const allModels = await client.req('GET', '/api/admin/models');
+  for (const m of allModels.json?.models || []) {
+    if (m.name === 'neigong-demo-assistant') {
+      await client.req('PATCH', `/api/admin/models/${m.id}`, {
+        input_price_fen_per_m: inputPriceFen,
+        output_price_fen_per_m: outputPriceFen,
+      });
+    }
+  }
+  const allUsers = await client.req('GET', '/api/admin/users');
+  let quotaCount = 0;
+  for (const u of allUsers.json?.users || []) {
+    const isAdminAcc = u.username === ADMIN_USER;
+    await client.req('PATCH', `/api/admin/users/${u.id}/quota`, {
+      monthly_token_limit: isAdminAcc ? userTokenLimit * 20 : userTokenLimit,
+      monthly_cost_limit_fen: isAdminAcc ? adminCostLimitFen : userCostLimitFen,
+    });
+    quotaCount++;
+  }
+  console.log(`[seed] 已设置模型单价(输入 ¥${(inputPriceFen / 100).toFixed(2)}/M, 输出 ¥${(outputPriceFen / 100).toFixed(2)}/M)及 ${quotaCount} 个账号的月度费用上限`);
   console.log('[seed] 已设置默认模型并开启 ⌘J AI 管理助手');
 
   // 7. 发布两个绑定官方原版开源系统的网页工作台微应用

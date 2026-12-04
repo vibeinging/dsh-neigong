@@ -56,4 +56,29 @@ node ./seed-demo.mjs
 chmod +x manage.sh
 ./manage.sh reset    # 并行拉起整套栈并全量初始化
 ./manage.sh status   # 查看容器与健康状态
+./manage.sh budget   # 查看当日真实模型预算消耗与防刷拦截统计（仅内网，不暴露 Key）
 ```
+
+## 可选：为体验站安全接入真实商业大模型（隐藏 Key + 6 层防刷 + 超额无感降级）
+
+默认不配置任何上游密钥，使用纯内网零成本多步演示引擎。如需接入真实商业模型（如 DeepSeek / 阿里云百炼 / 火山方舟），只需在宿主机 `demo.env`（不要提交到 Git）中追加：
+
+```bash
+REAL_LLM_BASE_URL=https://api.deepseek.com/v1
+REAL_LLM_API_KEY=sk-你的专用限额子Key
+REAL_LLM_MODEL=deepseek-chat
+# 单价与每日预算硬顶（单位：分，CNY）
+REAL_LLM_INPUT_FEN_PER_M=200       # ¥2.00 / 百万输入 token
+REAL_LLM_OUTPUT_FEN_PER_M=800      # ¥8.00 / 百万输出 token
+REAL_LLM_GLOBAL_DAILY_FEN=500      # 全站每日硬顶 ¥5.00
+REAL_LLM_ADMIN_DAILY_FEN=500       # 共享体验账号每日上限 ¥5.00
+REAL_LLM_USER_DAILY_FEN=200        # 单个普通账号每日上限 ¥2.00
+REAL_LLM_IP_DAILY_FEN=100          # 单访客 IP 每日上限 ¥1.00
+REAL_LLM_IP_RPM=6                  # 单 IP 每分钟最多 6 次
+REAL_LLM_IP_RPH=30                 # 单 IP 每小时最多 30 次
+```
+
+执行 `./manage.sh start` 即可生效：
+- **Key 彻底隐藏**：仅注入内网隔离的 `neigong-demo-llm` 容器，不入库、不进前端、不进桌面包，连 `dsh-neigong` 主进程也无法读取；
+- **锁死产品能力**：仅放行内功台桌面端/管理后台 `⌘J` 且携带企业工具的请求，强制顶部场景护栏、单次 `max_tokens ≤ 1200` 与历史截断；
+- **超额无感降级**：单账号、单 IP 或全站当日预算触顶时，自动无感切回本地零成本演示引擎，不中断访客体验；同时结合 `dsh-neigong` 内置的**账号级月度费用上限**与**Demo 管理后台全面只读锁**，彻底防止被刷爆或把系统玩坏。

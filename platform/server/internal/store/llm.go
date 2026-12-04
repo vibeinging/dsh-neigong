@@ -207,16 +207,18 @@ func (s *Store) DeleteProvider(ctx context.Context, id int64) error {
 // ---- 模型 ----
 
 type Model struct {
-	ID            int64             `json:"id"`
-	ProviderID    int64             `json:"provider_id"`
-	ProviderName  string            `json:"provider_name"`
-	Name          string            `json:"name"`
-	UpstreamModel string            `json:"upstream_model"`
-	DisplayName   string            `json:"display_name"`
-	Enabled       bool              `json:"enabled"`
-	Capabilities  ModelCapabilities `json:"capabilities"`
-	CreatedAt     time.Time         `json:"created_at"`
-	UpdatedAt     time.Time         `json:"updated_at"`
+	ID                 int64             `json:"id"`
+	ProviderID         int64             `json:"provider_id"`
+	ProviderName       string            `json:"provider_name"`
+	Name               string            `json:"name"`
+	UpstreamModel      string            `json:"upstream_model"`
+	DisplayName        string            `json:"display_name"`
+	Enabled            bool              `json:"enabled"`
+	Capabilities       ModelCapabilities `json:"capabilities"`
+	InputPriceFenPerM  int64             `json:"input_price_fen_per_m"`
+	OutputPriceFenPerM int64             `json:"output_price_fen_per_m"`
+	CreatedAt          time.Time         `json:"created_at"`
+	UpdatedAt          time.Time         `json:"updated_at"`
 }
 
 // ModelCapabilities records the advertised limits and input types of one model route.
@@ -245,14 +247,14 @@ func (c ModelCapabilities) reasoningJSON() any {
 }
 
 const capabilityCols = "m.input_modalities, m.reasoning, m.context_window, m.max_output_tokens"
-const modelCols = "m.id, m.provider_id, p.name, m.name, m.upstream_model, m.display_name, m.enabled, m.created_at, m.updated_at, " + capabilityCols
+const modelCols = "m.id, m.provider_id, p.name, m.name, m.upstream_model, m.display_name, m.enabled, m.created_at, m.updated_at, " + capabilityCols + ", m.input_price_fen_per_m, m.output_price_fen_per_m"
 
 func scanModel(row interface{ Scan(...any) error }) (*Model, error) {
 	var m Model
 	var modalities []byte
 	var reasoning []byte
 	err := row.Scan(&m.ID, &m.ProviderID, &m.ProviderName, &m.Name, &m.UpstreamModel, &m.DisplayName, &m.Enabled, &m.CreatedAt, &m.UpdatedAt,
-		&modalities, &reasoning, &m.Capabilities.ContextWindow, &m.Capabilities.MaxOutputTokens)
+		&modalities, &reasoning, &m.Capabilities.ContextWindow, &m.Capabilities.MaxOutputTokens, &m.InputPriceFenPerM, &m.OutputPriceFenPerM)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -291,10 +293,10 @@ func (s *Store) CreateModel(ctx context.Context, m *Model) error {
 	}
 	t := now()
 	err := s.db.QueryRowContext(ctx,
-		`INSERT INTO models (provider_id, name, upstream_model, display_name, enabled, created_at, updated_at, input_modalities, reasoning, context_window, max_output_tokens)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+		`INSERT INTO models (provider_id, name, upstream_model, display_name, enabled, created_at, updated_at, input_modalities, reasoning, context_window, max_output_tokens, input_price_fen_per_m, output_price_fen_per_m)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
 		m.ProviderID, m.Name, m.UpstreamModel, m.DisplayName, m.Enabled, t, t, m.Capabilities.inputJSON(),
-		m.Capabilities.reasoningJSON(), m.Capabilities.ContextWindow, m.Capabilities.MaxOutputTokens).Scan(&m.ID)
+		m.Capabilities.reasoningJSON(), m.Capabilities.ContextWindow, m.Capabilities.MaxOutputTokens, m.InputPriceFenPerM, m.OutputPriceFenPerM).Scan(&m.ID)
 	if isDuplicate(err) {
 		return ErrDuplicate
 	}
@@ -306,11 +308,13 @@ func (s *Store) CreateModel(ctx context.Context, m *Model) error {
 }
 
 type ModelPatch struct {
-	Name          *string
-	UpstreamModel *string
-	DisplayName   *string
-	Enabled       *bool
-	Capabilities  *ModelCapabilities
+	Name               *string
+	UpstreamModel      *string
+	DisplayName        *string
+	Enabled            *bool
+	Capabilities       *ModelCapabilities
+	InputPriceFenPerM  *int64
+	OutputPriceFenPerM *int64
 }
 
 func (s *Store) UpdateModel(ctx context.Context, id int64, p ModelPatch) error {
@@ -337,6 +341,12 @@ func (s *Store) UpdateModel(ctx context.Context, id int64, p ModelPatch) error {
 		add("reasoning", c.reasoningJSON())
 		add("context_window", c.ContextWindow)
 		add("max_output_tokens", c.MaxOutputTokens)
+	}
+	if p.InputPriceFenPerM != nil {
+		add("input_price_fen_per_m", *p.InputPriceFenPerM)
+	}
+	if p.OutputPriceFenPerM != nil {
+		add("output_price_fen_per_m", *p.OutputPriceFenPerM)
 	}
 	args = append(args, id)
 	res, err := s.db.ExecContext(ctx, fmt.Sprintf("UPDATE models SET %s WHERE id = $%d", strings.Join(sets, ", "), len(args)), args...)
@@ -409,14 +419,16 @@ func (s *Store) SyncProviderModels(ctx context.Context, providerID int64, names 
 
 // Candidate 是网关为一个对外模型名找到的一条可用线路。
 type Candidate struct {
-	Provider      *Provider
-	UpstreamModel string
+	Provider           *Provider
+	UpstreamModel      string
+	InputPriceFenPerM  int64
+	OutputPriceFenPerM int64
 }
 
 // ModelCandidates 按上游优先级返回对外模型名对应的全部可用线路（模型与上游都已启用）。
 func (s *Store) ModelCandidates(ctx context.Context, name string) ([]Candidate, error) {
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT "+providerCols+", m.upstream_model FROM models m JOIN providers p ON p.id = m.provider_id "+
+		"SELECT "+providerCols+", m.upstream_model, m.input_price_fen_per_m, m.output_price_fen_per_m FROM models m JOIN providers p ON p.id = m.provider_id "+
 			"WHERE m.name = $1 AND m.enabled = TRUE AND p.enabled = TRUE ORDER BY p.priority, p.id, m.id", name)
 	if err != nil {
 		return nil, err
@@ -428,11 +440,12 @@ func (s *Store) ModelCandidates(ctx context.Context, name string) ([]Candidate, 
 		var checkAt sql.NullTime
 		var checkOK sql.NullBool
 		var upstream string
+		var inputPrice, outputPrice int64
 		if err := rows.Scan(&p.ID, &p.Name, &p.Vendor, &p.BaseURL, &p.APIKeyHint, &p.Priority, &p.Enabled,
-			&checkAt, &checkOK, &p.LastCheckMsg, &p.CreatedAt, &p.UpdatedAt, &p.APIKeyEnc, &upstream); err != nil {
+			&checkAt, &checkOK, &p.LastCheckMsg, &p.CreatedAt, &p.UpdatedAt, &p.APIKeyEnc, &upstream, &inputPrice, &outputPrice); err != nil {
 			return nil, err
 		}
-		out = append(out, Candidate{Provider: &p, UpstreamModel: upstream})
+		out = append(out, Candidate{Provider: &p, UpstreamModel: upstream, InputPriceFenPerM: inputPrice, OutputPriceFenPerM: outputPrice})
 	}
 	return out, rows.Err()
 }

@@ -76,9 +76,10 @@ func (n *nullableTime) UnmarshalJSON(b []byte) error {
 // ---- 管理员：给用户分配额度 ----
 
 type updateQuotaReq struct {
-	MonthlyTokenLimit nullableInt64   `json:"monthly_token_limit"`
-	AllowedModels     nullableStrings `json:"allowed_models"`
-	QuotaExpiresAt    nullableTime    `json:"quota_expires_at"`
+	MonthlyTokenLimit   nullableInt64   `json:"monthly_token_limit"`
+	MonthlyCostLimitFen nullableInt64   `json:"monthly_cost_limit_fen"`
+	AllowedModels       nullableStrings `json:"allowed_models"`
+	QuotaExpiresAt      nullableTime    `json:"quota_expires_at"`
 }
 
 // handleUpdateUserQuota 只改传了的字段：显式 null 表示不限 / 全部模型 / 永不过期。
@@ -91,7 +92,7 @@ func (s *Server) handleUpdateUserQuota(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if !req.MonthlyTokenLimit.Set && !req.AllowedModels.Set && !req.QuotaExpiresAt.Set {
+	if !req.MonthlyTokenLimit.Set && !req.MonthlyCostLimitFen.Set && !req.AllowedModels.Set && !req.QuotaExpiresAt.Set {
 		writeErr(w, http.StatusBadRequest, "没有要修改的额度字段")
 		return
 	}
@@ -106,9 +107,10 @@ func (s *Server) handleUpdateUserQuota(w http.ResponseWriter, r *http.Request) {
 	}
 
 	q := store.UserQuotaPatch{
-		MonthlyTokenLimit: u.MonthlyTokenLimit,
-		AllowedModels:     u.AllowedModels,
-		QuotaExpiresAt:    u.QuotaExpiresAt,
+		MonthlyTokenLimit:   u.MonthlyTokenLimit,
+		MonthlyCostLimitFen: u.MonthlyCostLimitFen,
+		AllowedModels:       u.AllowedModels,
+		QuotaExpiresAt:      u.QuotaExpiresAt,
 	}
 	if req.MonthlyTokenLimit.Set {
 		if req.MonthlyTokenLimit.Value != nil && *req.MonthlyTokenLimit.Value < 0 {
@@ -116,6 +118,13 @@ func (s *Server) handleUpdateUserQuota(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		q.MonthlyTokenLimit = req.MonthlyTokenLimit.Value
+	}
+	if req.MonthlyCostLimitFen.Set {
+		if req.MonthlyCostLimitFen.Value != nil && *req.MonthlyCostLimitFen.Value < 0 {
+			writeErr(w, http.StatusBadRequest, "monthly_cost_limit_fen 不能为负数；0 表示禁止产生费用，null 表示不限费用")
+			return
+		}
+		q.MonthlyCostLimitFen = req.MonthlyCostLimitFen.Value
 	}
 	if req.AllowedModels.Set {
 		q.AllowedModels = cleanModels(req.AllowedModels.Value)
@@ -145,19 +154,27 @@ func (s *Server) handleUpdateUserQuota(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, err)
 		return
 	}
-	s.audit(r, auditUserQuota, updated.Username, map[string]any{"id": id, "monthly_token_limit": updated.MonthlyTokenLimit, "allowed_models": updated.AllowedModels, "expires_at": updated.QuotaExpiresAt})
+	s.audit(r, auditUserQuota, updated.Username, map[string]any{
+		"id":                     id,
+		"monthly_token_limit":    updated.MonthlyTokenLimit,
+		"monthly_cost_limit_fen": updated.MonthlyCostLimitFen,
+		"allowed_models":         updated.AllowedModels,
+		"expires_at":             updated.QuotaExpiresAt,
+	})
 	writeJSON(w, http.StatusOK, updated)
 }
 
 // ---- 员工：额度 + 自助创建 / 吊销自己的 key ----
 
 type myQuota struct {
-	MonthlyTokenLimit *int64     `json:"monthly_token_limit"`
-	MonthTokens       int64      `json:"month_tokens"`
-	AllowedModels     []string   `json:"allowed_models"`
-	ExpiresAt         *time.Time `json:"expires_at"`
-	ActiveKeys        int        `json:"active_keys"`
-	MaxKeys           int        `json:"max_keys"`
+	MonthlyTokenLimit   *int64     `json:"monthly_token_limit"`
+	MonthTokens         int64      `json:"month_tokens"`
+	MonthlyCostLimitFen *int64     `json:"monthly_cost_limit_fen"`
+	MonthCostFen        float64    `json:"month_cost_fen"`
+	AllowedModels       []string   `json:"allowed_models"`
+	ExpiresAt           *time.Time `json:"expires_at"`
+	ActiveKeys          int        `json:"active_keys"`
+	MaxKeys             int        `json:"max_keys"`
 }
 
 func (s *Server) handleMyKeys(w http.ResponseWriter, r *http.Request) {
@@ -172,6 +189,11 @@ func (s *Server) handleMyKeys(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, err)
 		return
 	}
+	usedCost, err := s.store.MonthCostByUser(r.Context(), u.ID)
+	if err != nil {
+		s.internalErr(w, r, err)
+		return
+	}
 	active, err := s.store.CountActiveKeys(r.Context(), u.ID)
 	if err != nil {
 		s.internalErr(w, r, err)
@@ -180,12 +202,14 @@ func (s *Server) handleMyKeys(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"keys": nonNil(keys),
 		"quota": myQuota{
-			MonthlyTokenLimit: u.MonthlyTokenLimit,
-			MonthTokens:       used,
-			AllowedModels:     nonNil(u.AllowedModels),
-			ExpiresAt:         u.QuotaExpiresAt,
-			ActiveKeys:        active,
-			MaxKeys:           maxKeysPerUser,
+			MonthlyTokenLimit:   u.MonthlyTokenLimit,
+			MonthTokens:         used,
+			MonthlyCostLimitFen: u.MonthlyCostLimitFen,
+			MonthCostFen:        usedCost,
+			AllowedModels:       nonNil(u.AllowedModels),
+			ExpiresAt:           u.QuotaExpiresAt,
+			ActiveKeys:          active,
+			MaxKeys:             maxKeysPerUser,
 		},
 	})
 }

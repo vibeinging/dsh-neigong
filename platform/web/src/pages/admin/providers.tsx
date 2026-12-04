@@ -194,11 +194,24 @@ function ModelRow({ m, conflicting, onChanged }: { m: Model; conflicting: boolea
   const [upstream, setUpstream] = useState(m.upstream_model);
   const [display, setDisplay] = useState(m.display_name);
   const [capabilities, setCapabilities] = useState<ModelCapabilities>(m.capabilities ?? { input_modalities: ["text"] });
+  const [inputPriceYuan, setInputPriceYuan] = useState(m.input_price_fen_per_m ? String(Number((m.input_price_fen_per_m / 100).toFixed(2))) : "");
+  const [outputPriceYuan, setOutputPriceYuan] = useState(m.output_price_fen_per_m ? String(Number((m.output_price_fen_per_m / 100).toFixed(2))) : "");
   const levels = capabilities.reasoning || undefined;
   const patch = (value: Partial<ModelCapabilities>) => setCapabilities((prev) => ({ ...prev, ...value }));
 
   const save = async () => {
-    const r = await run(() => api.updateModel(m.id, { name, upstream_model: upstream, display_name: display, capabilities }));
+    const inputFen = inputPriceYuan.trim() === "" ? 0 : Math.max(0, Math.round(Number(inputPriceYuan) * 100));
+    const outputFen = outputPriceYuan.trim() === "" ? 0 : Math.max(0, Math.round(Number(outputPriceYuan) * 100));
+    const r = await run(() =>
+      api.updateModel(m.id, {
+        name,
+        upstream_model: upstream,
+        display_name: display,
+        capabilities,
+        input_price_fen_per_m: Number.isFinite(inputFen) ? inputFen : 0,
+        output_price_fen_per_m: Number.isFinite(outputFen) ? outputFen : 0,
+      }),
+    );
     notify(r.ok ? t("providers.modelSaved", { name }) : r.error);
     if (r.ok) {
       setEditing(false);
@@ -270,6 +283,14 @@ function ModelRow({ m, conflicting, onChanged }: { m: Model; conflicting: boolea
               </select>
             </Field>
           </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label={t("providers.inputPricePerM")}>
+              <input aria-label={t("providers.inputPricePerM")} className={inputBase} type="number" min={0} step="0.01" placeholder="2.00" value={inputPriceYuan} onChange={(e) => setInputPriceYuan(e.target.value)} />
+            </Field>
+            <Field label={t("providers.outputPricePerM")}>
+              <input aria-label={t("providers.outputPricePerM")} className={inputBase} type="number" min={0} step="0.01" placeholder="8.00" value={outputPriceYuan} onChange={(e) => setOutputPriceYuan(e.target.value)} />
+            </Field>
+          </div>
           {levels && <div className="mt-3 grid gap-3 sm:grid-cols-4 lg:grid-cols-7">
             {thinkingLevels.map((level) => (
               <Field label={level} key={level}>
@@ -298,6 +319,11 @@ function ModelRow({ m, conflicting, onChanged }: { m: Model; conflicting: boolea
           {m.capabilities?.input_modalities.includes("image") && <Badge tone="slate">{t("providers.modelImage")}</Badge>}
           {m.capabilities?.reasoning && <Badge tone="slate">{t("providers.modelReasoning")}</Badge>}
           {m.capabilities?.context_window && <Badge tone="slate">{m.capabilities.context_window.toLocaleString()} {t("providers.modelContext")}</Badge>}
+          {((m.input_price_fen_per_m ?? 0) > 0 || (m.output_price_fen_per_m ?? 0) > 0) && (
+            <Badge tone="slate">
+              ¥{((m.input_price_fen_per_m ?? 0) / 100).toFixed(2)} / ¥{((m.output_price_fen_per_m ?? 0) / 100).toFixed(2)} per 1M
+            </Badge>
+          )}
         </div>
         {conflicting && <p className="mt-1 text-xs text-amber-800">{t("providers.modelCapabilityConflict")}</p>}
       </td>
@@ -311,6 +337,8 @@ function ModelRow({ m, conflicting, onChanged }: { m: Model; conflicting: boolea
             setUpstream(m.upstream_model);
             setDisplay(m.display_name);
             setCapabilities(m.capabilities ?? { input_modalities: ["text"] });
+            setInputPriceYuan(m.input_price_fen_per_m ? String(Number((m.input_price_fen_per_m / 100).toFixed(2))) : "");
+            setOutputPriceYuan(m.output_price_fen_per_m ? String(Number((m.output_price_fen_per_m / 100).toFixed(2))) : "");
             setEditing(true);
           }} className="text-neutral-700 hover:text-neutral-900">
             {t("common.edit")}

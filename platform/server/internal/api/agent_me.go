@@ -31,6 +31,11 @@ func (s *Server) handleMyUsage(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, err)
 		return
 	}
+	usedCost, err := s.store.MonthCostByUser(ctx, u.ID)
+	if err != nil {
+		s.internalErr(w, r, err)
+		return
+	}
 	days, err := s.store.UserUsageByDay(ctx, u.ID, time.Now().UTC().AddDate(0, 0, -30))
 	if err != nil {
 		s.internalErr(w, r, err)
@@ -48,10 +53,12 @@ func (s *Server) handleMyUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{
 		"quota": myQuota{
-			MonthlyTokenLimit: u.MonthlyTokenLimit,
-			MonthTokens:       used,
-			AllowedModels:     nonNil(u.AllowedModels),
-			ExpiresAt:         u.QuotaExpiresAt,
+			MonthlyTokenLimit:   u.MonthlyTokenLimit,
+			MonthTokens:         used,
+			MonthlyCostLimitFen: u.MonthlyCostLimitFen,
+			MonthCostFen:        usedCost,
+			AllowedModels:       nonNil(u.AllowedModels),
+			ExpiresAt:           u.QuotaExpiresAt,
 		},
 		"by_day":   days,
 		"by_model": models,
