@@ -76,11 +76,11 @@ services:
         condition: service_healthy
     environment:
       DSH_NEIGONG_DSN: postgres://dsh_neigong:${DEMO_PG_PASS:-neigong-demo-pg-pass}@postgres:5432/dsh_neigong_demo?sslmode=disable
-      DSH_NEIGONG_MASTER_KEY: ${DEMO_MASTER_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      DSH_NEIGONG_SECRET_KEY: ${DSH_NEIGONG_SECRET_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
       DSH_NEIGONG_PUBLIC_URL: ${DEMO_PUBLIC_URL:-http://127.0.0.1:8091}
       DSH_NEIGONG_COOKIE_SECURE: "false"
-      DSH_NEIGONG_ADMIN_USER: ${DEMO_ADMIN_USER:-admin}
-      DSH_NEIGONG_ADMIN_PASSWORD: ${DEMO_ADMIN_PASS:-DemoNeigong2026!}
+      DSH_NEIGONG_BOOTSTRAP_ADMIN: ${DEMO_ADMIN_USER:-admin}
+      DSH_NEIGONG_BOOTSTRAP_ADMIN_PASSWORD: ${DEMO_ADMIN_PASS:-DemoNeigong2026!}
       DSH_NEIGONG_DEMO_MODE: ${DSH_NEIGONG_DEMO_MODE:-false}
       DSH_NEIGONG_DEMO_ALLOWED_HOSTS: "legacy-erp:9001,gitea:3000"
       DSH_NEIGONG_DEMO_SYSTEMS: '[{"name":"星河 ERP V4.2（采购库存老系统）","tag":"国密 SM3 签名","url":"http://127.0.0.1:8092/","desc":"5 读 1 写老系统 + 实时 SM3 验签审计流水"},{"name":"Gitea 1.22（开源研发代码与工单）","tag":"真实开源系统","url":"http://127.0.0.1:8093/","desc":"零改源码对接真实仓库与工单 + 写前人工确认"}]'

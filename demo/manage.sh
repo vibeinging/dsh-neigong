@@ -25,7 +25,7 @@ if [[ -f "$ENV_FILE" ]]; then
 fi
 
 NET="${DEMO_NET:-dsh-neigong-demo-net}"
-NEIGONG_IMAGE="${NEIGONG_IMAGE:-ghcr.io/vibeinging/dsh-neigong:v0.1.1}"
+NEIGONG_IMAGE="${NEIGONG_IMAGE:-${DSH_NEIGONG_IMAGE:-ghcr.io/vibeinging/dsh-neigong:v0.1.1}}"
 ERP_IMAGE="${ERP_IMAGE:-dsh-neigong-demo-erp:v0.1.1}"
 GITEA_IMAGE="${GITEA_IMAGE:-gitea/gitea:1.22-rootless}"
 PG_IMAGE="${PG_IMAGE:-postgres:16-alpine}"
@@ -37,14 +37,16 @@ GITEA_NAME="neigong-demo-gitea"
 SRV_NAME="neigong-demo-server"
 SEED_SRV_NAME="neigong-demo-seeder-srv"
 
-DEMO_PG_PASS="${DEMO_PG_PASS:?请在 demo.env 中设置 DEMO_PG_PASS}"
-DEMO_MASTER_KEY="${DEMO_MASTER_KEY:?请在 demo.env 中设置 DEMO_MASTER_KEY}"
-DEMO_ADMIN_USER="${DEMO_ADMIN_USER:-admin}"
-DEMO_ADMIN_PASS="${DEMO_ADMIN_PASS:?请在 demo.env 中设置 DEMO_ADMIN_PASS}"
-DEMO_PUBLIC_URL="${DEMO_PUBLIC_URL:-https://neigong.mediaprogram.cn}"
-DEMO_COOKIE_SECURE="${DEMO_COOKIE_SECURE:-true}"
-DEMO_RESET_LABEL="${DEMO_RESET_LABEL:-每 2 小时}"
-DEMO_RESET_EVERY="${DEMO_RESET_EVERY:-2h}"
+PG_USER="${POSTGRES_USER:-dsh_neigong}"
+PG_DB="${POSTGRES_DB:-dsh_neigong_demo}"
+DEMO_PG_PASS="${DEMO_PG_PASS:-${POSTGRES_PASSWORD:?请在 demo.env 中设置 POSTGRES_PASSWORD}}"
+DEMO_SECRET_KEY="${DSH_NEIGONG_SECRET_KEY:?请在 demo.env 中设置 DSH_NEIGONG_SECRET_KEY（32 字节 base64）}"
+DEMO_ADMIN_USER="${DEMO_ADMIN_USER:-${DSH_NEIGONG_BOOTSTRAP_ADMIN:-admin}}"
+DEMO_ADMIN_PASS="${DEMO_ADMIN_PASS:-${DSH_NEIGONG_BOOTSTRAP_ADMIN_PASSWORD:?请在 demo.env 中设置 DSH_NEIGONG_BOOTSTRAP_ADMIN_PASSWORD}}"
+DEMO_PUBLIC_URL="${DEMO_PUBLIC_URL:-${DSH_NEIGONG_PUBLIC_URL:-https://neigong.mediaprogram.cn}}"
+DEMO_COOKIE_SECURE="${DEMO_COOKIE_SECURE:-${DSH_NEIGONG_COOKIE_SECURE:-true}}"
+DEMO_RESET_LABEL="${DEMO_RESET_LABEL:-${DSH_NEIGONG_DEMO_RESET:-每 2 小时}}"
+DEMO_RESET_EVERY="${DEMO_RESET_EVERY:-${DSH_NEIGONG_DEMO_RESET_EVERY:-2h}}"
 
 ERP_APP_ID="${ERP_APP_ID:-neigong-erp-v42}"
 ERP_SM3_SECRET="${ERP_SM3_SECRET:-xinghe-erp-v42-sm3-demo-secret-2026}"
@@ -93,13 +95,13 @@ start_pg() {
     --network "$NET" \
     --restart unless-stopped \
     --memory 256m \
-    -e POSTGRES_DB=dsh_neigong_demo \
-    -e POSTGRES_USER=dsh_neigong \
+    -e "POSTGRES_DB=$PG_DB" \
+    -e "POSTGRES_USER=$PG_USER" \
     -e "POSTGRES_PASSWORD=$DEMO_PG_PASS" \
     -v "$DATA_DIR/pg:/var/lib/postgresql/data" \
     "$PG_IMAGE" >/dev/null
   for _ in $(seq 1 40); do
-    if docker exec "$PG_NAME" pg_isready -U dsh_neigong -d dsh_neigong_demo >/dev/null 2>&1; then
+    if docker exec "$PG_NAME" pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; then
       return 0
     fi
     sleep 1
@@ -174,12 +176,12 @@ start_live_server() {
     --restart unless-stopped \
     --memory 256m \
     -p "127.0.0.1:${PORT_NEIGONG}:8080" \
-    -e "DSH_NEIGONG_DSN=postgres://dsh_neigong:${DEMO_PG_PASS}@${PG_NAME}:5432/dsh_neigong_demo?sslmode=disable" \
-    -e "DSH_NEIGONG_MASTER_KEY=$DEMO_MASTER_KEY" \
+    -e "DSH_NEIGONG_DSN=postgres://${PG_USER}:${DEMO_PG_PASS}@${PG_NAME}:5432/${PG_DB}?sslmode=disable" \
+    -e "DSH_NEIGONG_SECRET_KEY=$DEMO_SECRET_KEY" \
     -e "DSH_NEIGONG_PUBLIC_URL=$DEMO_PUBLIC_URL" \
     -e "DSH_NEIGONG_COOKIE_SECURE=$DEMO_COOKIE_SECURE" \
-    -e "DSH_NEIGONG_ADMIN_USER=$DEMO_ADMIN_USER" \
-    -e "DSH_NEIGONG_ADMIN_PASSWORD=$DEMO_ADMIN_PASS" \
+    -e "DSH_NEIGONG_BOOTSTRAP_ADMIN=$DEMO_ADMIN_USER" \
+    -e "DSH_NEIGONG_BOOTSTRAP_ADMIN_PASSWORD=$DEMO_ADMIN_PASS" \
     -e DSH_NEIGONG_DEMO_MODE=true \
     -e "DSH_NEIGONG_DEMO_RESET=$DEMO_RESET_LABEL" \
     -e "DSH_NEIGONG_DEMO_RESET_EVERY=$DEMO_RESET_EVERY" \
@@ -203,12 +205,12 @@ run_seed() {
     --network "$NET" \
     --memory 256m \
     -p "127.0.0.1:${PORT_SEED}:8080" \
-    -e "DSH_NEIGONG_DSN=postgres://dsh_neigong:${DEMO_PG_PASS}@${PG_NAME}:5432/dsh_neigong_demo?sslmode=disable" \
-    -e "DSH_NEIGONG_MASTER_KEY=$DEMO_MASTER_KEY" \
+    -e "DSH_NEIGONG_DSN=postgres://${PG_USER}:${DEMO_PG_PASS}@${PG_NAME}:5432/${PG_DB}?sslmode=disable" \
+    -e "DSH_NEIGONG_SECRET_KEY=$DEMO_SECRET_KEY" \
     -e "DSH_NEIGONG_PUBLIC_URL=$DEMO_PUBLIC_URL" \
     -e DSH_NEIGONG_COOKIE_SECURE=false \
-    -e "DSH_NEIGONG_ADMIN_USER=$DEMO_ADMIN_USER" \
-    -e "DSH_NEIGONG_ADMIN_PASSWORD=$DEMO_ADMIN_PASS" \
+    -e "DSH_NEIGONG_BOOTSTRAP_ADMIN=$DEMO_ADMIN_USER" \
+    -e "DSH_NEIGONG_BOOTSTRAP_ADMIN_PASSWORD=$DEMO_ADMIN_PASS" \
     -e DSH_NEIGONG_DEMO_MODE=false \
     -v "$DATA_DIR/neigong:/data" \
     "$NEIGONG_IMAGE" >/dev/null
