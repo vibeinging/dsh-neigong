@@ -603,7 +603,7 @@ async function main() {
                   },
                   {
                     type: 'table',
-                    title: '企业内部代码仓库（Gitea GET /api/v1/repos/search）',
+                    title: '企业内部代码仓库（Gitea）',
                     source: { connection: 'gitea-rd', tool: 'list_repos', args: { limit: 20 } },
                     rows: 'data',
                     width: 'full',
@@ -616,7 +616,7 @@ async function main() {
                   },
                   {
                     type: 'table',
-                    title: 'erp-legacy-bridge 未关闭工单（Gitea Issues）',
+                    title: 'erp-legacy-bridge 未关闭工单',
                     source: { connection: 'gitea-rd', tool: 'list_issues', args: { owner: GITEA_OWNER, repo: 'erp-legacy-bridge', state: 'open' } },
                     width: 'half',
                     columns: [
@@ -627,7 +627,7 @@ async function main() {
                   },
                   {
                     type: 'table',
-                    title: 'finance-audit-scripts 未关闭工单（Gitea Issues）',
+                    title: 'finance-audit-scripts 未关闭工单',
                     source: { connection: 'gitea-rd', tool: 'list_issues', args: { owner: GITEA_OWNER, repo: 'finance-audit-scripts', state: 'open' } },
                     width: 'half',
                     columns: [
