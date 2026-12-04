@@ -153,6 +153,7 @@ end
 ensure_member(p_proc, u_lin,   role_mgr)
 ensure_member(p_proc, u_zhou,  role_member)
 ensure_member(p_proc, u_zhao,  role_member)
+ensure_member(p_proc, u_sun,   role_member)
 ensure_member(p_proc, u_xu,    role_readonly)
 
 # 机密财务项目：仅何静、陈一、许诺（法务只读）可见；刘洋 / 周航 / 郑小雨 不可见！
