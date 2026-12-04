@@ -128,6 +128,10 @@ start_llm() {
 
 start_redmine() {
   docker rm -f "$REDMINE_NAME" >/dev/null 2>&1 || true
+  mkdir -p "$DATA_DIR/redmine-cfg"
+  cp "$BASE/redmine/config.ru" "$DATA_DIR/redmine-cfg/config.ru"
+  cp "$BASE/redmine/additional_environment.rb" "$DATA_DIR/redmine-cfg/additional_environment.rb"
+  chmod 666 "$DATA_DIR/redmine-cfg/config.ru" "$DATA_DIR/redmine-cfg/additional_environment.rb"
   docker run -d --name "$REDMINE_NAME" \
     --network "$NET" \
     --restart unless-stopped \
@@ -138,8 +142,8 @@ start_redmine() {
     -e "SECRET_KEY_BASE=$REDMINE_SECRET_KEY_BASE" \
     -v "$DATA_DIR/redmine-sqlite:/usr/src/redmine/sqlite" \
     -v "$DATA_DIR/redmine-files:/usr/src/redmine/files" \
-    -v "$BASE/redmine/config.ru:/usr/src/redmine/config.ru:ro" \
-    -v "$BASE/redmine/additional_environment.rb:/usr/src/redmine/config/additional_environment.rb:ro" \
+    -v "$DATA_DIR/redmine-cfg/config.ru:/usr/src/redmine/config.ru" \
+    -v "$DATA_DIR/redmine-cfg/additional_environment.rb:/usr/src/redmine/config/additional_environment.rb" \
     -v "$BASE/redmine/seed.rb:/tmp/redmine-seed.rb:ro" \
     "$REDMINE_IMAGE" >/dev/null
   wait_http "http://127.0.0.1:${PORT_REDMINE}${REDMINE_PREFIX}/" "Redmine 6" 90
