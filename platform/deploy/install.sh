@@ -27,11 +27,18 @@ esac
 command -v docker >/dev/null || { echo "需要先安装 docker" >&2; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "需要 docker compose v2（docker compose 子命令）" >&2; exit 1; }
 
-version="$(cat VERSION 2>/dev/null || echo latest)"
+version="$(tr -d ' \t\r\n' < VERSION 2>/dev/null || echo latest)"
 pg_version="$(tr -d ' \t\r\n' < POSTGRES_VERSION 2>/dev/null || true)"
 if [ -f images.tar.gz ]; then
   echo "· 载入镜像（离线包）"
   gunzip -c images.tar.gz | docker load
+fi
+if [ -n "${DSH_NEIGONG_IMAGE:-}" ]; then
+  image="$DSH_NEIGONG_IMAGE"
+elif [ -f images.tar.gz ] || docker image inspect "dsh-neigong:$version" >/dev/null 2>&1; then
+  image="dsh-neigong:$version"
+else
+  image="ghcr.io/vibeinging/dsh-neigong:$version"
 fi
 
 rand() { head -c 64 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-"$1"; }
@@ -57,7 +64,7 @@ if [ ! -f .env ]; then
     echo "# 由 install.sh 生成。DSH_NEIGONG_SECRET_KEY 加密存库的上游 key，请和数据库一起备份。"
     echo "DSH_NEIGONG_DB=$db"
     echo "COMPOSE_FILE=$files"
-    echo "DSH_NEIGONG_IMAGE=dsh-neigong:$version"
+    echo "DSH_NEIGONG_IMAGE=$image"
     echo "DSH_NEIGONG_SECRET_KEY=$(head -c 32 /dev/urandom | base64)"
     echo "DSH_NEIGONG_BOOTSTRAP_ADMIN=admin"
     echo "DSH_NEIGONG_BOOTSTRAP_ADMIN_PASSWORD=$admin_pw"
@@ -81,7 +88,7 @@ if [ ! -f .env ]; then
   echo "  初始管理员：admin / $admin_pw （登录后请修改）"
 else
   # 升级：同步镜像版本、数据库模式与 compose 文件列表，确保后续无参数升级沿用最新模式
-  set_env DSH_NEIGONG_IMAGE "dsh-neigong:$version"
+  set_env DSH_NEIGONG_IMAGE "$image"
   set_env DSH_NEIGONG_DB "$db"
   set_env COMPOSE_FILE "$files"
   if [ "$db" = pg ] && [ -n "$pg_version" ]; then

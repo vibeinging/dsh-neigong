@@ -305,25 +305,26 @@ No preset remote servers and telemetry off by default — fully private from min
 
 ### 1. Start the Control Plane (Admin Console & MCP Gateway)
 
-**Option A · Docker Compose (Recommended)**
+**Option A · Prebuilt Docker Compose (Recommended · 30s start, no source clone or build)**
 
-Prerequisites: Docker and Docker Compose v2.
+Prerequisites: Docker and Docker Compose v2 (multi-arch `linux/amd64` + `linux/arm64` image at `ghcr.io/vibeinging/dsh-neigong:latest`).
 
 ```bash
-git clone https://github.com/vibeinging/dsh-neigong.git
-cd dsh-neigong/platform/deploy
-docker build -t dsh-neigong:latest .. && ./install.sh pg
+curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-deploy-compose.tar.gz | tar xz
+cd dsh-neigong-deploy && ./install.sh pg
 ```
 
 Open `http://localhost:8080`, sign in with the `admin` account and random password printed by the installer, and configure your private models, traditional system APIs, starter packs, and org directory.
 
-**Option B · Single Go Binary (Zero Runtime Dependencies, Air-Gap Ready)**
+**Option B · Prebuilt Single Go Binary (Zero Runtime Dependencies, Air-Gap Ready)**
+
+Download directly from [GitHub Releases](https://github.com/vibeinging/dsh-neigong/releases/latest) (`linux-amd64` / `linux-arm64` / `darwin-arm64` / `darwin-amd64` + `SHA256SUMS.txt`):
 
 ```bash
-cd dsh-neigong/platform && make build
+curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-linux-amd64.tar.gz | tar xz
 export DSH_NEIGONG_DSN='postgres://dsh_ent:password@127.0.0.1:5432/dsh_ent?sslmode=disable'
 export DSH_NEIGONG_SECRET_KEY="$(openssl rand -base64 32)"
-./dist/dsh-neigong
+./dsh-neigong
 ```
 
 The single Go binary embeds both the web Admin Console and the connect plugin with zero runtime dependencies. For external PostgreSQL, systemd, or fully offline bundles, see [platform/deploy/README.md](platform/deploy/README.md).

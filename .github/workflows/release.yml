@@ -1,0 +1,254 @@
+name: Release Server & Docker Image
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE_NAME: ghcr.io/vibeinging/dsh-neigong
+
+jobs:
+  binaries:
+    name: Build single-file binaries & deploy kit
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            ver="${{ inputs.tag }}"
+          else
+            ver="${GITHUB_REF_NAME}"
+          fi
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Build admin web UI
+        working-directory: platform/web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Verify embedded client plugin & copy web UI
+        working-directory: platform
+        run: |
+          node connect-plugin/build.mjs --verify
+          find server/internal/webui/build -mindepth 1 ! -name .gitignore -exec rm -rf {} +
+          cp -R web/dist/. server/internal/webui/build/
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: platform/server/go.mod
+          cache-dependency-path: platform/server/go.sum
+
+      - name: Cross-compile static binaries & package release assets
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          OUT="$PWD/release-out"
+          mkdir -p "$OUT"
+
+          for target in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
+            GOOS="${target%/*}"
+            GOARCH="${target#*/}"
+            STAGE="$OUT/stage-${GOOS}-${GOARCH}"
+            mkdir -p "$STAGE"
+            echo "Building dsh-neigong ${VERSION} for ${GOOS}/${GOARCH}..."
+            (
+              cd platform/server
+              CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
+                go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+                -o "$STAGE/dsh-neigong" ./cmd/dsh-neigong
+            )
+            cp LICENSE platform/NOTICE platform/README.md "$STAGE/"
+            tar -C "$STAGE" -czf "$OUT/dsh-neigong-${GOOS}-${GOARCH}.tar.gz" .
+            rm -rf "$STAGE"
+          done
+
+          # Standalone Docker Compose deployment kit (no need to clone full repo)
+          DEPLOY_STAGE="$OUT/dsh-neigong-deploy"
+          mkdir -p "$DEPLOY_STAGE/systemd"
+          cp platform/deploy/compose.yml platform/deploy/compose.pg.yml platform/deploy/install.sh platform/deploy/README.md "$DEPLOY_STAGE/"
+          cp platform/deploy/systemd/* "$DEPLOY_STAGE/systemd/"
+          chmod +x "$DEPLOY_STAGE/install.sh"
+          printf '%s\n' "$VERSION" > "$DEPLOY_STAGE/VERSION"
+          tar -C "$OUT" -czf "$OUT/dsh-neigong-deploy-compose.tar.gz" dsh-neigong-deploy
+          rm -rf "$DEPLOY_STAGE"
+
+          # Official L3 air-gapped probe plugin package
+          cp platform/server/internal/registry/official_legacy_probe.tgz "$OUT/dsh-neigong-legacy-probe-0.1.0.tgz"
+
+          (
+            cd "$OUT"
+            sha256sum dsh-neigong-*.tar.gz dsh-neigong-legacy-probe-*.tgz > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release-out/*
+          if-no-files-found: error
+
+  docker:
+    name: Build & push multi-arch Docker image (GHCR)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            ver="${{ inputs.tag }}"
+          else
+            ver="${GITHUB_REF_NAME}"
+          fi
+          ver_bare="${ver#v}"
+          major_minor="${ver_bare%.*}"
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+          echo "ver_bare=${ver_bare}" >> "$GITHUB_OUTPUT"
+          echo "major_minor=${major_minor}" >> "$GITHUB_OUTPUT"
+          if [[ "$ver" == *-* ]]; then
+            echo "is_stable=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_stable=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute Docker tags
+        id: tags
+        run: |
+          TAGS="${IMAGE_NAME}:${{ steps.meta.outputs.version }},${IMAGE_NAME}:${{ steps.meta.outputs.ver_bare }}"
+          if [ "${{ steps.meta.outputs.major_minor }}" != "${{ steps.meta.outputs.ver_bare }}" ]; then
+            TAGS="${TAGS},${IMAGE_NAME}:${{ steps.meta.outputs.major_minor }}"
+          fi
+          if [ "${{ steps.meta.outputs.is_stable }}" = "true" ]; then
+            TAGS="${TAGS},${IMAGE_NAME}:latest"
+          fi
+          echo "list=${TAGS}" >> "$GITHUB_OUTPUT"
+          echo "Docker tags: ${TAGS}"
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: platform
+          file: platform/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    name: Publish GitHub Release
+    needs: [binaries, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release-out
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.binaries.outputs.version }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<EOF
+          # 内功台 DSH Neigong ${VERSION}
+
+          企业私有化 AI 智能体系统——零改源码接入传统 ERP / 费控 / CRM / OA，单二进制纯离线可部署，数据与密钥不出内网。
+
+          ## 30 秒快速启动（Docker Compose · 无需克隆源码与本地编译）
+
+          \`\`\`bash
+          curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/download/${VERSION}/dsh-neigong-deploy-compose.tar.gz | tar xz
+          cd dsh-neigong-deploy && ./install.sh pg
+          \`\`\`
+
+          预构建多架构镜像（\`linux/amd64\` + \`linux/arm64\`）：
+          \`\`\`bash
+          docker pull ghcr.io/vibeinging/dsh-neigong:${VERSION}
+          # 或最新版
+          docker pull ghcr.io/vibeinging/dsh-neigong:latest
+          \`\`\`
+
+          ## 单文件 Go 二进制（零运行时依赖 · 适合纯离线内网 / systemd）
+
+          \`\`\`bash
+          # Linux amd64（另有 linux-arm64 / darwin-arm64 / darwin-amd64）
+          curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/download/${VERSION}/dsh-neigong-linux-amd64.tar.gz | tar xz
+          export DSH_NEIGONG_DSN='postgres://dsh_ent:password@127.0.0.1:5432/dsh_ent?sslmode=disable'
+          export DSH_NEIGONG_SECRET_KEY="\$(openssl rand -base64 32)"
+          ./dsh-neigong
+          \`\`\`
+
+          ## 本次发布产物
+
+          - \`dsh-neigong-deploy-compose.tar.gz\` — 独立 Docker Compose 部署套件（含 \`compose.yml\` / \`compose.pg.yml\` / \`install.sh\` / \`systemd/\`）
+          - \`dsh-neigong-linux-amd64.tar.gz\` / \`dsh-neigong-linux-arm64.tar.gz\` — Linux 单文件静态二进制（内嵌管理台前端、企业接入插件与 L3 官方探针）
+          - \`dsh-neigong-darwin-arm64.tar.gz\` / \`dsh-neigong-darwin-amd64.tar.gz\` — macOS 单文件二进制
+          - \`dsh-neigong-legacy-probe-0.1.0.tgz\` — 官方 L3 无文档老系统离线勘测插件包（服务端二进制也已内置，纯离线环境可直接上架）
+          - \`SHA256SUMS.txt\` — 全部产物 SHA-256 校验清单
+
+          ---
+
+          - 🌐 在线交互官网：https://vibeinging.github.io/dsh-neigong/
+          - 📖 部署文档：https://github.com/vibeinging/dsh-neigong/blob/main/platform/deploy/README.md
+          - 💬 开源交流群与讨论区：https://github.com/vibeinging/dsh-neigong#交流群与联系作者
+          EOF
+
+          PRERELEASE_FLAG=""
+          if [[ "$VERSION" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release edit "$VERSION" --notes-file release-notes.md $PRERELEASE_FLAG
+            gh release upload "$VERSION" release-out/* --clobber
+          else
+            gh release create "$VERSION" release-out/* \
+              --title "DSH Neigong ${VERSION}" \
+              --notes-file release-notes.md \
+              $PRERELEASE_FLAG
+          fi

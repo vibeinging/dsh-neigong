@@ -4299,9 +4299,8 @@
               </div>
             </div>
             <div class="terminal-body">
-              <pre class="code-pre" id="server-code">git clone https://github.com/vibeinging/dsh-neigong.git
-cd dsh-neigong/platform/deploy
-docker build -t dsh-neigong:latest .. &amp;&amp; ./install.sh pg</pre>
+              <pre class="code-pre" id="server-code">curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-deploy-compose.tar.gz | tar xz
+cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
               <p class="terminal-note" id="server-note" data-i18n="termServerDockerNote">启动后访问 http://localhost:8080 即可配置模型、传统系统接口与组织架构。</p>
             </div>
           </div>
@@ -5392,10 +5391,10 @@ docker build -t dsh-neigong:latest .. &amp;&amp; ./install.sh pg</pre>
         var codeEl = document.getElementById('server-code');
         var noteEl = document.getElementById('server-note');
         if (mode === 'docker') {
-          codeEl.textContent = 'git clone https://github.com/vibeinging/dsh-neigong.git\ncd dsh-neigong/platform/deploy\ndocker build -t dsh-neigong:latest .. && ./install.sh pg';
+          codeEl.textContent = 'curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-deploy-compose.tar.gz | tar xz\ncd dsh-neigong-deploy && ./install.sh pg';
           noteEl.textContent = i18n[currentLang].termServerDockerNote;
         } else {
-          codeEl.textContent = 'cd dsh-neigong/platform && make build\nDSH_NEIGONG_DSN="postgres://user:pass@127.0.0.1:5432/dsh_ent?sslmode=disable" \\\nDSH_NEIGONG_SECRET_KEY="$(openssl rand -base64 32)" \\\n./dist/dsh-neigong';
+          codeEl.textContent = 'curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-linux-amd64.tar.gz | tar xz\nDSH_NEIGONG_DSN="postgres://user:pass@127.0.0.1:5432/dsh_ent?sslmode=disable" \\\nDSH_NEIGONG_SECRET_KEY="$(openssl rand -base64 32)" \\\n./dsh-neigong';
           noteEl.textContent = i18n[currentLang].termServerBinaryNote;
         }
       }

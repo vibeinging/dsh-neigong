@@ -305,25 +305,26 @@ flowchart LR
 
 ### 1. 启动服务端（管理后台与 MCP 网关）
 
-**方式 A · Docker Compose（推荐）**
+**方式 A · Docker Compose 预构建镜像（推荐 · 无需克隆源码与编译，30 秒启动）**
 
-环境要求：Docker 与 Docker Compose v2。
+环境要求：Docker 与 Docker Compose v2（支持 `linux/amd64` 与 `linux/arm64` 多架构预构建镜像 `ghcr.io/vibeinging/dsh-neigong:latest`）。
 
 ```bash
-git clone https://github.com/vibeinging/dsh-neigong.git
-cd dsh-neigong/platform/deploy
-docker build -t dsh-neigong:latest .. && ./install.sh pg
+curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-deploy-compose.tar.gz | tar xz
+cd dsh-neigong-deploy && ./install.sh pg
 ```
 
 启动后访问 `http://localhost:8080`，使用安装脚本输出的管理员账号与随机密码登录，即可配置私有模型、传统系统接口、行业装机包与组织架构。
 
-**方式 B · 单文件 Go 二进制（零运行时依赖，适配纯离线内网）**
+**方式 B · 预编译单文件 Go 二进制（零运行时依赖，适配纯离线内网 / systemd）**
+
+从 [GitHub Releases](https://github.com/vibeinging/dsh-neigong/releases/latest) 直接下载对应平台单文件包（提供 `linux-amd64` / `linux-arm64` / `darwin-arm64` / `darwin-amd64` 与 `SHA256SUMS.txt`）：
 
 ```bash
-cd dsh-neigong/platform && make build
+curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-linux-amd64.tar.gz | tar xz
 export DSH_NEIGONG_DSN='postgres://dsh_ent:password@127.0.0.1:5432/dsh_ent?sslmode=disable'
 export DSH_NEIGONG_SECRET_KEY="$(openssl rand -base64 32)"
-./dist/dsh-neigong
+./dsh-neigong
 ```
 
 单文件 Go 二进制内嵌管理台前端与企业连接插件，零运行时依赖。更多部署方式（外部 PostgreSQL、systemd、完全无外网离线包）见 [platform/deploy/README.md](platform/deploy/README.md)。

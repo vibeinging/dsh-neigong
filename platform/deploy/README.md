@@ -2,7 +2,17 @@
 
 dsh-neigong 是一个文件：前端嵌在 Go 二进制里，同一个端口提供界面、接口（`/api`、`/v1`）、npm 源（`/npm/`）与 DSH 插件索引（`/index/dsh-index.json`）。只依赖一个 PostgreSQL 数据库和一个数据目录（npm 包的 tarball）。
 
-## 用离线安装包（推荐给试点客户）
+## 快速在线部署（预构建 GHCR 镜像，30 秒启动）
+
+无需克隆仓库或本地编译，直接从 [GitHub Releases](https://github.com/vibeinging/dsh-neigong/releases/latest) 拉取独立部署包（自动拉取 `ghcr.io/vibeinging/dsh-neigong` 多架构镜像，支持 `linux/amd64` 与 `linux/arm64`）：
+
+```bash
+curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-deploy-compose.tar.gz | tar xz
+cd dsh-neigong-deploy
+./install.sh pg        # dsh-neigong + PostgreSQL 容器（默认）
+```
+
+## 用离线安装包（推荐给纯断网试点客户）
 
 安装包 `dsh-neigong-<版本>-linux-<amd64|arm64>.tar.gz` 里有 dsh-neigong 与数据库的镜像、compose 文件、安装脚本、静态二进制与 systemd 单元。目标机器只需要 docker 与 docker compose v2，不需要外网。
 
