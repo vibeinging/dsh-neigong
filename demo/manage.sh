@@ -150,6 +150,7 @@ start_redmine() {
 }
 
 seed_redmine_and_get_key() {
+  docker cp "$BASE/redmine/seed.rb" "${REDMINE_NAME}:/tmp/redmine-seed.rb"
   local out
   out="$(docker exec "$REDMINE_NAME" bundle exec rails runner /tmp/redmine-seed.rb 2>&1)"
   local line
@@ -285,11 +286,12 @@ run_seed() {
 
 cmd_start() {
   ensure_dirs_and_net
-  log "启动 Postgres / demo-llm / Redmine 6 / Gitea 1.22 / 内功台..."
-  start_pg
-  start_llm
-  start_redmine
-  start_gitea
+  log "并行启动 Postgres / demo-llm / Redmine 6 / Gitea 1.22..."
+  start_pg & local p1=$!
+  start_llm & local p2=$!
+  start_redmine & local p3=$!
+  start_gitea & local p4=$!
+  wait "$p1" "$p2" "$p3" "$p4"
   start_live_server
   log "✅ 启动完成"
 }
@@ -310,10 +312,12 @@ cmd_reset() {
   docker rm -f "$SRV_NAME" "$SEED_SRV_NAME" "$REDMINE_NAME" "$GITEA_NAME" "$LLM_NAME" neigong-demo-erp "$PG_NAME" >/dev/null 2>&1 || true
   rm -rf "$DATA_DIR/pg" "$DATA_DIR/neigong" "$DATA_DIR/gitea-data" "$DATA_DIR/gitea-config" "$DATA_DIR/redmine-sqlite" "$DATA_DIR/redmine-files"
   ensure_dirs_and_net
-  start_pg
-  start_llm
-  start_redmine
-  start_gitea
+  log "并行启动 Postgres / demo-llm / Redmine 6 / Gitea 1.22..."
+  start_pg & local p1=$!
+  start_llm & local p2=$!
+  start_redmine & local p3=$!
+  start_gitea & local p4=$!
+  wait "$p1" "$p2" "$p3" "$p4"
   run_seed
   log "✅ 体验站重置完成（下次自动重置周期：$DEMO_RESET_LABEL）"
 }
