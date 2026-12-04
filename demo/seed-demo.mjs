@@ -236,7 +236,7 @@ async function seedNocoDB() {
     const shGet = await nocoReq('GET', `/api/v2/meta/bases/${base.id}/shared`, undefined, th, { allowStatus: [404] });
     shareUuid = shGet.json?.uuid || '';
   }
-  const sharePath = shareUuid ? `/base/${shareUuid}` : '/demo-nocodb/';
+  const sharePath = shareUuid ? `/nc/base/${shareUuid}` : '/demo-nocodb/';
   console.log(`[seed] 已启用 NocoDB 免登公开业务库: ${sharePath}`);
 
   if (NOCODB_SHARE_OUT) {
