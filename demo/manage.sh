@@ -144,15 +144,14 @@ start_redmine() {
     -v "$DATA_DIR/redmine-files:/usr/src/redmine/files" \
     -v "$DATA_DIR/redmine-cfg/config.ru:/usr/src/redmine/config.ru" \
     -v "$DATA_DIR/redmine-cfg/additional_environment.rb:/usr/src/redmine/config/additional_environment.rb" \
-    -v "$BASE/redmine/seed.rb:/tmp/redmine-seed.rb:ro" \
     "$REDMINE_IMAGE" >/dev/null
   wait_http "http://127.0.0.1:${PORT_REDMINE}${REDMINE_PREFIX}/" "Redmine 6" 90
 }
 
 seed_redmine_and_get_key() {
-  docker cp "$BASE/redmine/seed.rb" "${REDMINE_NAME}:/tmp/redmine-seed.rb"
+  docker cp "$BASE/redmine/seed.rb" "${REDMINE_NAME}:/tmp/redmine-seed-run.rb"
   local out
-  out="$(docker exec "$REDMINE_NAME" bundle exec rails runner /tmp/redmine-seed.rb 2>&1)"
+  out="$(docker exec "$REDMINE_NAME" bundle exec rails runner /tmp/redmine-seed-run.rb 2>&1)"
   local line
   line="$(echo "$out" | grep '^SEED_JSON=' | tail -n 1 || true)"
   if [[ -z "$line" ]]; then
