@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadDesktopPackageEnvironment, localMacOSPackageEnvironment, localWindowsPackageEnvironment, validateDesktopPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
-import { resolveDesktopEnterpriseServerUrl } from '../scripts/desktop-release-environment.mjs'
+import { resolveDesktopDemoAutoLogin, resolveDesktopEnterpriseServerUrl } from '../scripts/desktop-release-environment.mjs'
 import { resolveWindowsPackageSettings } from '../scripts/windows-package-settings.mjs'
 
 const WINDOWS = { platform: 'win32', arch: 'x64' } as const
@@ -266,12 +266,21 @@ describe('Desktop local packaging configuration', () => {
   })
 
   it('accepts unsigned Windows local defaults and validates optional build-time enterprise server URLs', () => {
-    const localWin = localWindowsPackageEnvironment({ DSH_DESKTOP_ENT_SERVER_URL: 'https://demo.example.com/' })
+    const localWin = localWindowsPackageEnvironment({
+      DSH_DESKTOP_ENT_SERVER_URL: 'https://demo.example.com/',
+      DSH_DESKTOP_DEMO_AUTO_LOGIN: '1',
+    })
     expect(localWin.DSH_DESKTOP_APP_ID).toBe('com.deepseek.harness')
     expect(localWin.DSH_DESKTOP_UNSIGNED).toBe('1')
     expect(resolveDesktopEnterpriseServerUrl(localWin)).toBe('https://demo.example.com')
     expect(resolveDesktopEnterpriseServerUrl({})).toBeUndefined()
+    expect(resolveDesktopDemoAutoLogin(localWin)).toBe(true)
+    expect(resolveDesktopDemoAutoLogin({})).toBe(false)
     expect(() => { validateDesktopPackageEnvironment(localWin, WINDOWS, { unsigned: true }) }).not.toThrow()
+    expect(() => validateDesktopPackageEnvironment(localWindowsPackageEnvironment({ DSH_DESKTOP_DEMO_AUTO_LOGIN: '1' }), WINDOWS, { unsigned: true }))
+      .toThrow(/DSH_DESKTOP_DEMO_AUTO_LOGIN requires DSH_DESKTOP_ENT_SERVER_URL/u)
+    expect(() => resolveDesktopDemoAutoLogin({ DSH_DESKTOP_DEMO_AUTO_LOGIN: 'maybe' }))
+      .toThrow(/DSH_DESKTOP_DEMO_AUTO_LOGIN/u)
     expect(() => resolveDesktopEnterpriseServerUrl({ DSH_DESKTOP_ENT_SERVER_URL: 'ftp://bad.example' }))
       .toThrow(/DSH_DESKTOP_ENT_SERVER_URL/u)
   })

@@ -142,51 +142,61 @@ export default function Login() {
               )}
 
               <div className="space-y-2.5">
-                <div className="text-xs font-medium tracking-wider text-[#6c7872] uppercase">
-                  {isZh ? "下载桌面客户端（已预置本站连接与全部微应用 · 一键登录即用）" : "Desktop App (Pre-connected to This Sandbox & All Apps)"}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-medium tracking-wider text-[#6c7872] uppercase">
+                    {isZh ? "下载开箱免登录 Demo 桌面端（自动登录 · 内置 6 大实景工作台与原库内嵌）" : "Download Demo Desktop App (Auto Sign-In · 6 Live Workbenches Built In)"}
+                  </div>
+                  <a
+                    href="https://github.com/vibeinging/dsh-neigong/releases/latest"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] font-medium text-[#2fd4a8] hover:underline"
+                  >
+                    {isZh ? "企业自部署标准版 ↗" : "Enterprise Standard Builds ↗"}
+                  </a>
                 </div>
                 <div className="grid gap-2.5 sm:grid-cols-3">
                   <a
-                    href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-arm64.dmg"
+                    href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-mac-arm64.dmg"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="demo-sys-card !py-3 !px-3.5"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-[#f3f6f4]">macOS Apple Silicon</div>
-                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">M1–M4 · .dmg</div>
+                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">Demo 免登版 · M1–M4</div>
                     </div>
                     <Download size={14} className="mt-0.5 shrink-0 text-[#2fd4a8]" />
                   </a>
                   <a
-                    href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-x64.dmg"
+                    href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-mac-x64.dmg"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="demo-sys-card !py-3 !px-3.5"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-[#f3f6f4]">macOS Intel</div>
-                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">x86_64 · .dmg</div>
+                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">Demo 免登版 · x86_64</div>
                     </div>
                     <Download size={14} className="mt-0.5 shrink-0 text-[#2fd4a8]" />
                   </a>
                   <a
-                    href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-win-x64-setup.exe"
+                    href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-win-x64-setup.exe"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="demo-sys-card !py-3 !px-3.5"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[#f3f6f4]">Windows</div>
-                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">x64 安装包 · .exe</div>
+                      <div className="text-xs font-semibold text-[#f3f6f4]">Windows x64</div>
+                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">Demo 免登版 · .exe</div>
                     </div>
                     <Download size={14} className="mt-0.5 shrink-0 text-[#2fd4a8]" />
                   </a>
                 </div>
                 <p className="text-[11px] leading-relaxed text-[#6c7872]">
                   {isZh
-                    ? "开源未公证构建：macOS 首次打开请右键应用选「打开」；Windows 选「更多信息 → 仍要运行」。随时可在「设置 → 企业连接」切到自部署内网地址。"
-                    : "Unsigned community build: on macOS right-click → Open; on Windows choose More info → Run anyway. Switch to your own server anytime under Settings → Enterprise Connection."}
+                    ? "打开即自动登录直达「我的工作台」，内含采购风控（NocoDB）、研发值班（Gitea 1.22）、高管驾驶舱（跨 5 系统）、差旅/IT/CRM 六大场景。开源未公证构建：macOS 首次请右键选「打开」；Windows 选「更多信息 → 仍要运行」。"
+                    : "Launches straight into the live Employee Workbench with NocoDB Procurement, Gitea 1.22 R&D Ops, Executive 5-System Cockpit, Expense, ITSM & CRM. Unsigned build: macOS right-click → Open; Windows More info → Run anyway."}
                 </p>
               </div>
 

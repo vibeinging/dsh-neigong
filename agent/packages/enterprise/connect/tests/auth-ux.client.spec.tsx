@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccountAuthError, AccountForm } from '../src/client/account-form.js'
+import { DesktopEntry } from '../src/client/desktop-entry.js'
+import { createDesktopSession } from '../src/client/desktop-session.js'
 import { EnterprisePanelView } from '../src/status-view.js'
 
 afterEach(() => {
@@ -137,5 +139,75 @@ describe('EnterprisePanelView logout button', () => {
     const logoutBtn = page.getByRole('button', { name: '退出登录' })
     fireEvent.click(logoutBtn)
     expect(logout).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('DesktopEntry Demo auto-login', () => {
+  it('automatically signs in via demo credentials on first launch when enabled', async () => {
+    const session = createDesktopSession(async () => ({ failure: { reason: 'auth' } }))
+    const authenticate = vi.fn(async () => {})
+    const browserLogin = {
+      readAuthMethods: vi.fn(async () => ({
+        ldap: false,
+        oidc: null,
+        demo: { username: 'admin', password: 'demo-password', reset: '每 2 小时' },
+      })),
+      startBrowserLogin: vi.fn(),
+      waitBrowserLogin: vi.fn(),
+      cancelBrowserLogin: vi.fn(async () => {}),
+    }
+
+    render(
+      <DesktopEntry
+        workspace={<div>workspace</div>}
+        session={session}
+        readBase={async () => 'https://demo.example'}
+        saveBase={vi.fn()}
+        authenticate={authenticate}
+        browserLogin={browserLogin}
+        demoAutoLogin={async () => true}
+        isManualLogout={() => false}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(authenticate).toHaveBeenCalledWith({
+        mode: 'login',
+        base: 'https://demo.example',
+        username: 'admin',
+        password: 'demo-password',
+      })
+    })
+  })
+
+  it('skips automatic demo login after explicit user logout', async () => {
+    const session = createDesktopSession(async () => ({ failure: { reason: 'auth' } }))
+    const authenticate = vi.fn(async () => {})
+    const browserLogin = {
+      readAuthMethods: vi.fn(async () => ({
+        ldap: false,
+        oidc: null,
+        demo: { username: 'admin', password: 'demo-password' },
+      })),
+      startBrowserLogin: vi.fn(),
+      waitBrowserLogin: vi.fn(),
+      cancelBrowserLogin: vi.fn(async () => {}),
+    }
+
+    const page = render(
+      <DesktopEntry
+        workspace={<div>workspace</div>}
+        session={session}
+        readBase={async () => 'https://demo.example'}
+        saveBase={vi.fn()}
+        authenticate={authenticate}
+        browserLogin={browserLogin}
+        demoAutoLogin={async () => true}
+        isManualLogout={() => true}
+      />,
+    )
+
+    await page.findByRole('button', { name: '一键进入在线体验工作台' })
+    expect(authenticate).not.toHaveBeenCalled()
   })
 })

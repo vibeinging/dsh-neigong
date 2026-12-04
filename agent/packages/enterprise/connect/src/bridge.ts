@@ -76,6 +76,7 @@ export class McpBridge {
   /** Agent 终端中的工具全名 -> 服务端工具名 */
   private serverNames = new Map<string, string>()
   private metas = new Map<string, Record<string, ActionMeta>>()
+  private systems = new Map<string, string>()
   private previews = new Map<string, string>()
   private local = new Map<string, LocalAction>()
   /** 服务端在 tools/list 里标了 readOnlyHint 的工具（服务端工具名）；工作台取数只能用它们 */
@@ -127,14 +128,22 @@ export class McpBridge {
   /** 这次调用该不该先让用户批准；只读的返回 undefined。 */
   approval(fullName: string, args: any): { effect: 'write' | 'danger'; zh: string; en: string; preview?: string } | undefined {
     const metas = this.metas.get(fullName)
-    const meta = metas?.[String(args?.action)]
-    if (!meta) return undefined
-    if (meta.e === 'danger') {
-      // 危险操作的第一步只是拿预览，没有副作用，不必打扰用户；带 confirm 的第二步才真正执行
-      if (!args?.confirm) return undefined
-      return { effect: 'danger', zh: meta.zh, en: meta.en, preview: this.previews.get(`${fullName}\n${canonArgs(args)}`) }
+    if (metas) {
+      const meta = metas[String(args?.action)]
+      if (!meta) return undefined
+      if (meta.e === 'danger') {
+        // 危险操作的第一步只是拿预览，没有副作用，不必打扰用户；带 confirm 的第二步才真正执行
+        if (!args?.confirm) return undefined
+        return { effect: 'danger', zh: meta.zh, en: meta.en, preview: this.previews.get(`${fullName}\n${canonArgs(args)}`) }
+      }
+      return { effect: 'write', zh: meta.zh, en: meta.en }
     }
-    return { effect: 'write', zh: meta.zh, en: meta.en }
+    const serverName = this.serverNames.get(fullName)
+    const system = this.systems.get(fullName)
+    if (serverName && system && !this.readOnly.has(serverName)) {
+      return { effect: 'write', zh: `写入外部系统「${system}」`, en: `Write to ${system}` }
+    }
+    return undefined
   }
 
   private remember(fullName: string, args: any, result: any): void {
@@ -168,6 +177,8 @@ export class McpBridge {
     const name = `mcp__${this.config.serverName}__${tool.name}`
     const actions = tool._meta?.ent?.actions
     if (actions && typeof actions === 'object') this.metas.set(name, actions)
+    const system = typeof tool._meta?.ent?.system === 'string' ? tool._meta.ent.system.trim() : ''
+    if (system) this.systems.set(name, system)
     this.serverNames.set(name, tool.name)
     if (tool.annotations?.readOnlyHint === true) this.readOnly.add(tool.name)
     const dispose = this.ctx.tools.register({
@@ -196,6 +207,7 @@ export class McpBridge {
       dispose()
       this.signatures.delete(name)
       this.metas.delete(name)
+      this.systems.delete(name)
       this.serverNames.delete(name)
       this.readOnly.delete(tool.name)
     })

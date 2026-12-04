@@ -157,7 +157,7 @@ func TestWorkbench(t *testing.T) {
 	code, raw, _ = bob.do("GET", "/api/agent/skills/crm-helper", nil, nil)
 	expect(t, "加载微应用", code, 200, raw)
 	content := decodeAs[struct{ Content string }](t, raw).Content
-	for _, want := range []string{"# 客户助手\n\n你是客户经理助手。\n", "## 用户可以这样问\n\n- 今天要跟进谁？\n", "## 工作台", "「客户工作台」：客户数、最近客户、新建客户、快捷按钮、说明、AI 看板", "「CRM 系统」：内部系统网页 https://crm.example.com/", "`ee_workbench`"} {
+	for _, want := range []string{"# 客户助手\n\n你是客户经理助手。\n", "## 用户可以这样问\n\n- 今天要跟进谁？\n", "## 工作台", "「客户工作台」：客户数、最近客户、新建客户、快捷按钮、说明、AI 看板", "「CRM 系统」：内部系统网页 https://crm.example.com/", "`ent_workbench`"} {
 		if !strings.Contains(content, want) {
 			t.Fatalf("指令里应有「%s」：\n%s", want, content)
 		}

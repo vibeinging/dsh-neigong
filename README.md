@@ -333,15 +333,16 @@ export DSH_NEIGONG_SECRET_KEY="$(openssl rand -base64 32)"
 
 单文件 Go 二进制内嵌管理台前端与企业连接插件，零运行时依赖。更多部署方式（外部 PostgreSQL、systemd、完全无外网离线包）见 [platform/deploy/README.md](platform/deploy/README.md)。
 
-### 2. 下载桌面客户端（macOS / Windows · 内置在线体验站全部应用）
+### 2. 下载桌面客户端（macOS / Windows · 开箱免登录 Demo 版 + 纯净企业标准版）
 
-| 平台 | 架构 | 安装包直链 |
-| --- | --- | --- |
-| **macOS** | Apple Silicon (M1–M4) | [DSH-Neigong-mac-arm64.dmg](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-arm64.dmg) |
-| **macOS** | Intel (x86_64) | [DSH-Neigong-mac-x64.dmg](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-x64.dmg) |
-| **Windows** | x64 安装程序 | [DSH-Neigong-win-x64-setup.exe](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-win-x64-setup.exe) |
+| 平台 | 架构 | 🚀 开箱免登录 Demo 版（推荐体验） | 🏢 纯净企业标准版（自部署用） |
+| --- | --- | --- | --- |
+| **macOS** | Apple Silicon (M1–M4) | [DSH-Neigong-Demo-mac-arm64.dmg](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-mac-arm64.dmg) | [DSH-Neigong-mac-arm64.dmg](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-arm64.dmg) |
+| **macOS** | Intel (x86_64) | [DSH-Neigong-Demo-mac-x64.dmg](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-mac-x64.dmg) | [DSH-Neigong-mac-x64.dmg](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-x64.dmg) |
+| **Windows** | x64 安装程序 | [DSH-Neigong-Demo-win-x64-setup.exe](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-win-x64-setup.exe) | [DSH-Neigong-win-x64-setup.exe](https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-win-x64-setup.exe) |
 
-安装包默认预置连接公开体验站 `https://neigong.mediaprogram.cn`，打开点击「一键进入在线体验工作台」即可直接使用 **NocoDB 采购与供应商实景工作台、Gitea 研发效能与值班排障台、出差报销、IT 服务台、客户拜访简报、新人入职助手** 等全部已部署应用；随时可在登录页或「设置 → 企业连接」切换为企业自部署内网地址。
+- **🚀 开箱免登录 Demo 版**：打开即自动登录公开体验站 `https://neigong.mediaprogram.cn` 并直达「我的工作台」，首屏即见 NocoDB 与 Gitea 1.22 实时小组件，内置 **采购风控与补货决策台（含内嵌 NocoDB 原库）、研发值班与变更排障台（含内嵌 Gitea 源码/PR 与跨系统 SOP 清单）、经营风控与合规驾驶舱（跨 5 系统）、出差报销助手、IT 服务台、客户拜访简报** 六大精品应用，完整演示写前人工确认与 AI 看板回写；随时可退出并切到企业自部署地址。
+- **🏢 纯净企业标准版**：不含任何体验站预设，首次启动由员工填写贵司内网服务端地址或通过 `setup.sh` 接入。
 
 > 首次打开提示（社区开源未公证构建）：macOS 如提示无法验证开发者，请右键应用选「打开」（或运行 `xattr -cr /Applications/DSH-Neigong.app`）；Windows 如遇 SmartScreen 提示，点击「更多信息 → 仍要运行」。
 

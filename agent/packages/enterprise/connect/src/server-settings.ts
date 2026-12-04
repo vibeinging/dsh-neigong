@@ -16,6 +16,8 @@ export interface ServerSettings {
   overridden: boolean
   org: string
   version: string
+  /** 体验版客户端首次打开自动登录在线体验站；用户改过服务器地址后自动关闭 */
+  demoAutoLogin?: boolean
 }
 
 export interface ServerCheck {
@@ -87,7 +89,16 @@ export class ServerSettingsService {
   }
 
   read(): ServerSettings {
-    return { base: this.config.base, packaged: this.packaged, overridden: this.config.base !== this.packaged, org: this.config.org, version: this.config.version }
+    const overridden = this.config.base !== this.packaged
+    const demoAutoLogin = process.env.ENT_DEMO_AUTO_LOGIN === '1' && !overridden && Boolean(this.packaged)
+    return {
+      base: this.config.base,
+      packaged: this.packaged,
+      overridden,
+      org: this.config.org,
+      version: this.config.version,
+      ...(demoAutoLogin ? { demoAutoLogin: true } : {}),
+    }
   }
 
   /** 按顺序测：地址格式、能不能连上、是不是 dsh-neigong、本机的登录在这台 dsh-neigong 上还有没有效。 */

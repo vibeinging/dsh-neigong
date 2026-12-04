@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 
 const NEIGONG_URL = (process.env.NEIGONG_URL || 'http://127.0.0.1:18091').replace(/\/+$/, '');
+const DEMO_PUBLIC_URL = (process.env.DEMO_PUBLIC_URL || 'https://neigong.mediaprogram.cn').replace(/\/+$/, '');
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin-demo-2026';
 
@@ -871,7 +872,22 @@ async function ensurePublishedApp(client, { slug, category, ownerDeptId, allDept
   const list = await client.req('GET', '/api/hub?kind=app');
   let asset = (list.json?.assets || list.json?.items || []).find((a) => a.slug === slug);
   if (asset) {
-    console.log(`[seed] 微应用已存在: ${slug} (id=${asset.id})`);
+    const verRes = await client.req('POST', `/api/hub/${asset.id}/versions`, { spec });
+    const ver = verRes.json?.version;
+    if (ver) {
+      if (verRes.json?.status === 'draft') {
+        await client.req('POST', `/api/hub/${asset.id}/submit`, { version: ver });
+        await client.req('POST', `/api/org/app-reviews/${asset.id}`, {
+          version: ver,
+          approve: true,
+          note: '体验站自动升级：更新桌面端多窗格实景工作台配置',
+          department_rules: allDeptRules,
+        });
+      }
+      console.log(`[seed] 已升级并发布工作台微应用: ${slug} (v${ver})`);
+    } else {
+      console.log(`[seed] 微应用已存在: ${slug} (id=${asset.id})`);
+    }
     return asset;
   }
   const created = await client.req('POST', '/api/hub', {
@@ -892,6 +908,17 @@ async function ensurePublishedApp(client, { slug, category, ownerDeptId, allDept
   });
   console.log(`[seed] 已创建并全员发布工作台微应用: ${slug} (/a/${slug})`);
   return asset;
+}
+
+async function demoteAppToOptional(client, slug) {
+  const list = await client.req('GET', '/api/hub?kind=app');
+  const asset = (list.json?.assets || list.json?.items || []).find((a) => a.slug === slug);
+  if (!asset) return;
+  if (asset.owner_department_id && asset.owner_department_id > 0) return;
+  const res = await client.req('PATCH', `/api/hub/${asset.id}`, { delivery: 'optional' }, { allowStatus: [400, 403] });
+  if (res.status === 200) {
+    console.log(`[seed] 已将非主线应用调为应用商店自选（聚焦 6 大核心体验应用）: ${slug}`);
+  }
 }
 
 async function main() {
@@ -1024,6 +1051,10 @@ async function main() {
       include_descendants: true,
     }));
 
+    // 聚焦 6 大核心精品 Demo 应用：把新人入职 / 团建报名保留在应用商店供自选启用，让员工工作台首屏清爽直击企业痛点
+    await demoteAppToOptional(client, 'onboarding-buddy');
+    await demoteAppToOptional(client, 'team-outing');
+
     if (noco) {
       await ensurePublishedApp(client, {
         slug: 'nocodb-erp-workbench',
@@ -1031,29 +1062,42 @@ async function main() {
         ownerDeptId: itDept.id,
         allDeptRules,
         spec: {
-          title: 'NocoDB 采购与供应商实景工作台',
-          description: '直连官方原版开源 NocoDB 企业业务台（零改源码），实时拉取《采购库存预警》《供应商比价单》《采购请购申请》三张业务表；写请购单强制经服务端写前人工确认。',
+          title: '采购风控与补货决策台',
+          description: '直连官方原版开源 NocoDB 企业业务台：实时监控库存缺口、识别 +8.4% 供应商溢价红标、写前人工确认落库请购单，右侧内嵌原库即刻验真。',
           highlights: [
-            '零改 NocoDB 源码，API 密钥 xc-token 由内功台加密托管',
-            '实时聚合低库存物料、+8.4% 供应商溢价红标与在途请购单',
-            '点击 /demo-nocodb/ 免登直达官方原版 NocoDB 多维表格界面对照验真',
+            '零改 NocoDB 源码，API 密钥 xc-token 由内功台服务端加密托管',
+            '库存对比柱状图 + 行内一键查比价/起草请购 + AI 决策看板联动',
+            '右侧内嵌「NocoDB 实时原库」浏览器窗格，写请购单批准后刷新即见真数据',
           ],
           icon: '📊',
-          persona: '你是星河科技供应链采购与风控助理，直连官方原版 NocoDB 企业业务台。先查库存预警与供应商比价单，标出溢价红标；写新请购单（create_purchase_request）前必须列出物料、数量、推荐供应商与金额由员工确认。',
+          persona: '你是星河科技供应链采购与风控决策助理，直连官方原版 NocoDB 企业业务台。先查库存预警与三家供应商比价单，标出超过 +5% 红线的溢价风险（如宏达工控贸易 +8.4%），再按优选供应商发起补货请购单（create_purchase_request，受写前人工确认保护），并把结论表格写入右侧「AI 决策看板」。',
           starters: [
-            '查一下 NocoDB 里哪些物料低于安全库存，给出补货优先级',
-            '对比 MTR-SV400 三家供应商报价，哪家触发了溢价红标？',
+            '盘点 NocoDB 紧急缺货物料，给出补货优先级与优选供应商建议',
+            '对比 MTR-SV400 三家供应商报价，哪家触发了 +5% 溢价红标？',
             '按优选供应商帮我起草一条 20 台 MTR-SV400 的 NocoDB 采购请购单',
           ],
           connections: ['nocodb-erp'],
           launch: 'resume',
           web: true,
+          tables: [
+            {
+              name: 'procurement_notes',
+              title: '采购跟进备忘',
+              visibility: 'own',
+              fields: [
+                { name: 'sku', title: '物料编码', kind: 'select', required: true, options: ['MTR-SV400', 'PLC-FX5U', 'INV-FR820', 'SCR-BS2005', 'SNS-OM24V'] },
+                { name: 'supplier', title: '跟进供应商', kind: 'text', required: true },
+                { name: 'action', title: '待跟进事项', kind: 'text', required: true },
+                { name: 'status', title: '状态', kind: 'select', options: ['待跟进', '核价中', '已完成'] },
+              ],
+            },
+          ],
           workbench: {
             panes: [
               {
                 id: 'overview',
                 type: 'panel',
-                title: 'NocoDB 采购实景',
+                title: '风控决策台',
                 widgets: [
                   {
                     type: 'metric',
@@ -1065,7 +1109,7 @@ async function main() {
                   },
                   {
                     type: 'metric',
-                    title: '供应商报价条数',
+                    title: '供应商报价记录',
                     source: { connection: 'nocodb-erp', tool: 'list_supplier_quotes', args: { limit: 25 } },
                     field: 'pageInfo.totalRows',
                     format: 'number',
@@ -1073,21 +1117,40 @@ async function main() {
                   },
                   {
                     type: 'metric',
-                    title: '采购请购申请单',
+                    title: '在途请购单数',
                     source: { connection: 'nocodb-erp', tool: 'list_purchase_requests', args: { limit: 25 } },
                     field: 'pageInfo.totalRows',
                     format: 'number',
                     width: 'third',
                   },
                   {
-                    type: 'markdown',
-                    title: '官方原版 NocoDB 对照验真',
-                    width: 'full',
-                    text: `下方所有业务记录均实时拉取自本机独立运行的 **官方原版 NocoDB**（开源多维业务库，未修改任何源码，\`xc-token\` 密钥由内功台加密托管）。\n\n- 点击免登直达 NocoDB 真实多维表格界面（支持筛选、分组、排序、卡片视图）：[\`打开官方 NocoDB 业务库\`](${noco.sharePath})`,
+                    type: 'chart',
+                    title: '各物料当前库存 vs 安全库存线（NocoDB）',
+                    chart: 'bar',
+                    source: { connection: 'nocodb-erp', tool: 'list_inventory', args: { limit: 25 } },
+                    rows: 'list',
+                    x: 'sku',
+                    y: [
+                      { field: 'stock', title: '当前库存', format: 'number' },
+                      { field: 'safety_min', title: '安全库存线', format: 'number' },
+                    ],
+                    width: 'wide',
+                  },
+                  {
+                    type: 'actions',
+                    title: '一键风控巡检',
+                    width: 'third',
+                    actions: [
+                      { label: '盘点缺货优先级', prompt: '盘点 NocoDB 里所有低于安全库存线的物料，按紧急程度排序并给出建议补货数量。' },
+                      { label: '核查 +5% 溢价红标', prompt: '核查 NocoDB 供应商比价单，标出超过 +5% 采购红线的溢价报价和优选供应商。' },
+                      { label: '起草 MTR-SV400 请购', prompt: '按优选供应商华东精工机电帮我起草一条 20 台 MTR-SV400 的 NocoDB 采购请购单。' },
+                      { label: '复盘在途请购单', prompt: '列出 NocoDB 里所有在途采购请购申请单，核对金额与供应商是否合理。' },
+                    ],
                   },
                   {
                     type: 'table',
                     title: '采购库存预警表（NocoDB 实时数据）',
+                    home: true,
                     source: { connection: 'nocodb-erp', tool: 'list_inventory', args: { limit: 25 } },
                     rows: 'list',
                     width: 'full',
@@ -1095,10 +1158,18 @@ async function main() {
                       { field: 'sku', title: '物料编码' },
                       { field: 'item_name', title: '物料名称' },
                       { field: 'stock', title: '当前库存', format: 'number' },
-                      { field: 'safety_min', title: '安全库存线', format: 'number' },
+                      { field: 'safety_min', title: '安全线', format: 'number' },
                       { field: 'avg_price_cny', title: '历史均价', format: 'money' },
-                      { field: 'warehouse', title: '仓库' },
                       { field: 'status', title: '预警状态', format: 'status' },
+                    ],
+                    detail: [
+                      { field: 'spec', title: '型号规格' },
+                      { field: 'warehouse', title: '所属仓库' },
+                      { field: 'avg_price_cny', title: '近 6 月历史均价', format: 'money' },
+                    ],
+                    row_actions: [
+                      { label: '三家比价', prompt: '查询 NocoDB 中 {{row.sku}}（{{row.item_name}}）的全部供应商报价，对比历史均价 ¥{{row.avg_price_cny}} 并识别溢价风险。' },
+                      { label: '起草补货请购', prompt: '物料：{{row.sku}}（{{row.item_name}}），当前库存 {{row.stock}} / 安全线 {{row.safety_min}}。请按优选供应商帮我起草 20 台补货请购单写入 NocoDB。' },
                     ],
                   },
                   {
@@ -1114,6 +1185,15 @@ async function main() {
                       { field: 'diff_label', title: '偏差' },
                       { field: 'flag', title: '风控结论', format: 'status' },
                     ],
+                    detail: [
+                      { field: 'item_name', title: '物料名称' },
+                      { field: 'hist_avg_cny', title: '历史均价', format: 'money' },
+                      { field: 'lead_days', title: '交期（天）', format: 'number' },
+                      { field: 'rating', title: '供应商评级' },
+                    ],
+                    row_actions: [
+                      { label: '复核风险', prompt: '复核供应商「{{row.supplier}}」对 {{row.sku}} 报价 ¥{{row.quote_cny}}（偏差 {{row.diff_label}}，{{row.flag}}）的合规风险并给出处理建议。' },
+                    ],
                   },
                   {
                     type: 'table',
@@ -1128,6 +1208,72 @@ async function main() {
                       { field: 'total_cny', title: '金额', format: 'money' },
                       { field: 'status', title: '审批状态', format: 'status' },
                     ],
+                    detail: [
+                      { field: 'sku', title: '物料编码' },
+                      { field: 'supplier', title: '供应商' },
+                      { field: 'department', title: '申请部门' },
+                      { field: 'applicant', title: '申请人' },
+                    ],
+                    row_actions: [
+                      { label: '核验合规', prompt: '核验 NocoDB 请购单 {{row.pr_no}}（{{row.sku}} × {{row.qty}}，供应商 {{row.supplier}}，金额 ¥{{row.total_cny}}）是否符合采购比价红线。' },
+                    ],
+                  },
+                  {
+                    type: 'form',
+                    title: '发起补货请购单（写前人工确认）',
+                    width: 'half',
+                    fields: [
+                      { name: 'sku', label: '补货物料', kind: 'select', required: true, options: ['MTR-SV400', 'PLC-FX5U', 'INV-FR820', 'SCR-BS2005', 'SNS-OM24V'] },
+                      { name: 'qty', label: '请购数量', kind: 'number', required: true },
+                      { name: 'supplier', label: '拟选供应商', kind: 'select', required: true, options: ['华东精工机电（优选）', '沪苏自动化配件', '昆山精密传动'] },
+                      { name: 'department', label: '申请部门', kind: 'select', required: true, options: ['供应链采购部', '研发部', '制造工程部'] },
+                    ],
+                    submit: {
+                      label: '提交请购单（需审批确认）',
+                      prompt: '发起 NocoDB 采购请购单：物料：{{form.sku}}，数量：{{form.qty}} 台，供应商：{{form.supplier}}，部门：{{form.department}}。请核价并写入 NocoDB《采购请购申请》表。',
+                    },
+                  },
+                  {
+                    type: 'board',
+                    title: 'AI 采购风控决策看板',
+                    width: 'half',
+                  },
+                ],
+              },
+              {
+                id: 'nocodb-live',
+                type: 'web',
+                title: 'NocoDB 实时原库',
+                url: `${DEMO_PUBLIC_URL}${noco.sharePath}`,
+              },
+              {
+                id: 'notes',
+                type: 'panel',
+                title: '我的跟进备忘',
+                widgets: [
+                  {
+                    type: 'form',
+                    title: '登记采购跟进事项',
+                    width: 'third',
+                    submit: { label: '直接保存', table: 'procurement_notes' },
+                  },
+                  {
+                    type: 'table',
+                    title: '我的采购跟进备忘（应用自有表 CRUD）',
+                    source: { table: 'procurement_notes' },
+                    rows: 'items',
+                    width: 'wide',
+                    columns: [
+                      { field: 'sku', title: '物料' },
+                      { field: 'supplier', title: '供应商' },
+                      { field: 'action', title: '跟进事项' },
+                      { field: 'status', title: '状态', format: 'status' },
+                    ],
+                    row_actions: [
+                      { label: '已完成', table: 'procurement_notes', set: { status: '已完成' } },
+                      { label: '删除', table: 'procurement_notes', delete: true },
+                    ],
+                    empty: { text: '暂无采购跟进备忘。左侧表单可直接入库，无需消耗模型额度。' },
                   },
                 ],
               },
@@ -1144,52 +1290,58 @@ async function main() {
         ownerDeptId: itDept.id,
         allDeptRules,
         spec: {
-          title: 'Gitea 研发效能与值班排障台',
-          description: '直连官方原版开源 Gitea 1.22 企业内网代码库，演示「代码零泄密检索 + PR 评审联查 + 故障单溯源 + 写前人工确认提单」全套研发治理场景。',
+          title: '研发值班与变更排障台',
+          description: '直连官方原版 Gitea 1.22 并跨系统联动 NocoDB：零 PAT 落地评审 PR、跨系统排查 P0 溢价红线故障、AI 自动勾选 SOP 清单、写前确认建研发工单。',
           highlights: [
             '零改 Gitea 1.22 源码，服务端加密托管 PAT，员工电脑零密钥落地',
-            '实时聚合 3 个业务代码库、待评审 PR（含代码 Diff）、提交历史与 P0 故障单',
-            '直达 Gitea 核心项目页浏览真实源码、PR Diff 与值班排障手册',
+            'Gitea PR/故障单 ↔ NocoDB 报价数据跨系统联查 + 4 步值班 SOP 自动打勾',
+            '右侧内嵌「Gitea 源码与 PR」浏览器窗格，直看真实代码 Diff 与新建 Issue',
           ],
           icon: '🦊',
-          persona: '你是星河科技研发效能与值班排障助理，直连企业内部 Gitea 1.22（含采购风控 Go 服务、财务对账 Python 任务与 IT 运维手册）。回答研发排障与周报前，先查实时仓库、待评审 PR、提交记录与故障工单；新建工单（create_issue）前必须由用户确认。',
+          persona: '你是星河科技研发效能与值班排障助理，同时连接 Gitea 1.22（erp-procurement-service / finance-reconcile-jobs / it-ops-runbooks）与 NocoDB 业务库。排查 P0 线上故障时，联查 Gitea 待评审 PR、故障工单与 NocoDB 报价数据，实时更新「AI 排障看板」并勾选「P0 采购风控值班排查 SOP」清单；新建 Gitea 工单（create_issue）受写前人工确认保护。',
           starters: [
-            '汇总 erp-procurement-service 当前待评审 PR 和 P0 故障单进展',
-            '查一下宏达工控 +8.4% 溢价未拦截缺陷对应的修复分支与 PR',
+            '跨系统排查 P0 故障 #1（宏达工控 +8.4% 溢价未拦截），核对 Gitea 修复 PR 与 NocoDB 报价',
+            '汇总 erp-procurement-service 当前待评审 PR 的代码变更要点',
             '在 erp-procurement-service 提一条上线前回归验证工单',
           ],
-          connections: ['gitea-rd'],
+          connections: noco ? ['gitea-rd', 'nocodb-erp'] : ['gitea-rd'],
           launch: 'resume',
           web: true,
+          tables: [
+            {
+              name: 'oncall_log',
+              title: '值班交接日志',
+              visibility: 'own',
+              fields: [
+                { name: 'repo', title: '关联仓库', kind: 'select', required: true, options: ['erp-procurement-service', 'finance-reconcile-jobs', 'it-ops-runbooks'] },
+                { name: 'issue', title: '工单/PR 编号', kind: 'text', required: true },
+                { name: 'summary', title: '处理进展与交接说明', kind: 'text', required: true },
+                { name: 'status', title: '状态', kind: 'select', options: ['排查中', '待验证', '已闭环'] },
+              ],
+            },
+          ],
           workbench: {
             panes: [
               {
                 id: 'issues',
                 type: 'panel',
-                title: '研发效能与值班实景',
+                title: '值班排障台',
                 widgets: [
                   {
-                    type: 'markdown',
-                    title: '企业内网 Git 研发治理场景说明',
+                    type: 'actions',
+                    title: '一键研发值班排障',
                     width: 'full',
-                    text: '本工作台直连独立运行的 **官方原版 Gitea 1.22**，演示企业内网研发 AI 治理的核心场景：**零 PAT 落地安全查源码/PR/提交记录、跨系统联查故障单（Gitea ↔ NocoDB）、写工单强制写前人工确认**。\n\n- 直达核心业务仓库（含 Go 源码、2 个带 Diff 的 Open PR、6 条带评论工单与值班手册）：[`erp-procurement-service`](/demo-gitea/xinghe-dev/erp-procurement-service)\n- 浏览全部 3 个星河科技研发项目：[`xinghe-dev 全部仓库`](/demo-gitea/xinghe-dev)',
-                  },
-                  {
-                    type: 'table',
-                    title: '企业内部研发代码库（Gitea）',
-                    source: { connection: 'gitea-rd', tool: 'list_repos', args: { limit: 20 } },
-                    rows: 'data',
-                    width: 'full',
-                    columns: [
-                      { field: 'full_name', title: '仓库' },
-                      { field: 'description', title: '业务定位' },
-                      { field: 'open_issues_count', title: '待处理工单', format: 'number' },
-                      { field: 'open_pr_counter', title: '待评审 PR', format: 'number' },
+                    actions: [
+                      { label: '跨系统排查 P0 溢价漏洞', prompt: '跨系统排查 P0 故障 #1（宏达工控 +8.4% 溢价未拦截）：联查 Gitea 待评审 PR、故障单与 NocoDB 供应商报价，更新看板并勾选 SOP。' },
+                      { label: '评审待合入 PR 变更', prompt: '查看 erp-procurement-service 当前全部待评审 PR 和最近代码提交，输出代码评审意见。' },
+                      { label: '盘点全部研发仓库', prompt: '汇总星河科技 Gitea 全部研发代码库的开放工单与待评审 PR 态势。' },
+                      { label: '登记上线前回归工单', prompt: '在 erp-procurement-service 提一条上线前回归验证研发工单，覆盖 +5% 溢价红线与宏达工控 +8.4% 用例。' },
                     ],
                   },
                   {
                     type: 'table',
-                    title: '采购风控服务 · 待评审 PR（含代码 Diff）',
+                    title: '待评审 PR（含代码 Diff · Gitea）',
+                    home: true,
                     source: { connection: 'gitea-rd', tool: 'list_pulls', args: { owner: GITEA_OWNER, repo: 'erp-procurement-service', state: 'open' } },
                     width: 'half',
                     columns: [
@@ -1198,20 +1350,18 @@ async function main() {
                       { field: 'head.ref', title: '分支' },
                       { field: 'state', title: '状态', format: 'status' },
                     ],
-                  },
-                  {
-                    type: 'table',
-                    title: '采购风控服务 · 最近代码提交',
-                    source: { connection: 'gitea-rd', tool: 'list_commits', args: { owner: GITEA_OWNER, repo: 'erp-procurement-service', limit: 6 } },
-                    width: 'half',
-                    columns: [
-                      { field: 'commit.message', title: '提交说明' },
-                      { field: 'commit.author.name', title: '提交人' },
+                    detail: [
+                      { field: 'body', title: '变更说明' },
+                      { field: 'base.ref', title: '目标分支' },
+                    ],
+                    row_actions: [
+                      { label: '评审 PR', prompt: '评审 Gitea PR #{{row.number}}「{{row.title}}」（分支 {{row.head.ref}}），结合最近提交记录评估合入风险。' },
                     ],
                   },
                   {
                     type: 'table',
-                    title: 'erp-procurement-service 故障与需求工单',
+                    title: '线上故障与需求工单（Gitea）',
+                    home: true,
                     source: { connection: 'gitea-rd', tool: 'list_issues', args: { owner: GITEA_OWNER, repo: 'erp-procurement-service', state: 'open', type: 'issues' } },
                     width: 'half',
                     columns: [
@@ -1220,18 +1370,238 @@ async function main() {
                       { field: 'comments', title: '评论', format: 'number' },
                       { field: 'state', title: '状态', format: 'status' },
                     ],
+                    detail: [
+                      { field: 'body', title: '故障详情' },
+                      { field: 'created_at', title: '创建时间', format: 'date' },
+                    ],
+                    row_actions: [
+                      { label: '跨系统排障', prompt: '跨系统排障 Gitea 工单 #{{row.number}}「{{row.title}}」：联查相关修复 PR 与 NocoDB 业务表数据，给出根因和处置建议。' },
+                    ],
                   },
                   {
                     type: 'table',
-                    title: 'finance-reconcile-jobs 财务对账工单',
-                    source: { connection: 'gitea-rd', tool: 'list_issues', args: { owner: GITEA_OWNER, repo: 'finance-reconcile-jobs', state: 'open', type: 'issues' } },
+                    title: '企业内部研发代码库（Gitea）',
+                    source: { connection: 'gitea-rd', tool: 'list_repos', args: { limit: 20 } },
+                    rows: 'data',
                     width: 'half',
                     columns: [
-                      { field: 'number', title: '#', format: 'number' },
-                      { field: 'title', title: '工单标题' },
-                      { field: 'comments', title: '评论', format: 'number' },
-                      { field: 'state', title: '状态', format: 'status' },
+                      { field: 'full_name', title: '仓库' },
+                      { field: 'open_issues_count', title: '工单', format: 'number' },
+                      { field: 'open_pr_counter', title: '待评审 PR', format: 'number' },
                     ],
+                    detail: [
+                      { field: 'description', title: '业务定位' },
+                    ],
+                    row_actions: [
+                      { label: '查仓库进展', prompt: '汇总 Gitea 仓库 {{row.full_name}} 的活跃工单与近期代码提交进展。' },
+                    ],
+                  },
+                  {
+                    type: 'table',
+                    title: '最近代码提交记录（Gitea）',
+                    source: { connection: 'gitea-rd', tool: 'list_commits', args: { owner: GITEA_OWNER, repo: 'erp-procurement-service', limit: 6 } },
+                    width: 'half',
+                    columns: [
+                      { field: 'commit.message', title: '提交说明' },
+                      { field: 'commit.author.name', title: '提交人' },
+                    ],
+                  },
+                  {
+                    type: 'checklist',
+                    title: 'P0 采购风控值班排查 SOP',
+                    width: 'half',
+                    items: [
+                      { id: 'check-issue', text: '1. 调取 Gitea 故障单 #1 核实溢价未拦截现象' },
+                      { id: 'check-pr', text: '2. 审查 fix/quote-guard-threshold 修复 PR 与边界单测' },
+                      { id: 'verify-nocodb', text: '3. 跨系统核对 NocoDB 宏达工控 +8.4% 红标报价记录' },
+                      { id: 'file-regression', text: '4. 经人工确认在 Gitea 登记上线前回归验证工单' },
+                    ],
+                  },
+                  {
+                    type: 'board',
+                    title: 'AI 排障与代码评审看板',
+                    width: 'half',
+                  },
+                  {
+                    type: 'form',
+                    title: '新建 Gitea 研发工单（写前人工确认）',
+                    width: 'full',
+                    fields: [
+                      { name: 'repo', label: '目标仓库', kind: 'select', required: true, options: ['erp-procurement-service', 'finance-reconcile-jobs', 'it-ops-runbooks'] },
+                      { name: 'title', label: '工单标题', kind: 'text', required: true },
+                      { name: 'detail', label: '详细说明', kind: 'text', required: true },
+                    ],
+                    submit: {
+                      label: '提交至 Gitea（需审批确认）',
+                      prompt: '在 Gitea 仓库 {{form.repo}} 新建研发工单，标题：{{form.title}}，说明：{{form.detail}}。',
+                    },
+                  },
+                ],
+              },
+              {
+                id: 'gitea-live',
+                type: 'web',
+                title: 'Gitea 源码与 PR',
+                url: `${DEMO_PUBLIC_URL}/demo-gitea/${GITEA_OWNER}/erp-procurement-service`,
+              },
+              {
+                id: 'handover',
+                type: 'panel',
+                title: '值班交接日志',
+                widgets: [
+                  {
+                    type: 'form',
+                    title: '记录值班交接',
+                    width: 'third',
+                    submit: { label: '保存日志', table: 'oncall_log' },
+                  },
+                  {
+                    type: 'table',
+                    title: '值班交接记录（应用自有表 CRUD）',
+                    source: { table: 'oncall_log' },
+                    rows: 'items',
+                    width: 'wide',
+                    columns: [
+                      { field: 'repo', title: '仓库' },
+                      { field: 'issue', title: '单号' },
+                      { field: 'summary', title: '进展说明' },
+                      { field: 'status', title: '状态', format: 'status' },
+                    ],
+                    row_actions: [
+                      { label: '已闭环', table: 'oncall_log', set: { status: '已闭环' } },
+                      { label: '删除', table: 'oncall_log', delete: true },
+                    ],
+                    empty: { text: '暂无交接记录。在左侧填写本次值班处置结论并直接入库。' },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      });
+    }
+
+    if (noco && giteaReady) {
+      await ensurePublishedApp(client, {
+        slug: 'exec-governance-hub',
+        category: '经营治理',
+        ownerDeptId: itDept.id,
+        allDeptRules,
+        spec: {
+          title: '经营风控与合规驾驶舱',
+          description: '一屏打通 NocoDB 采购、Gitea 研发、差旅财务、IT 服务台与 CRM 5 套企业系统，供管理层一键生成跨部门早会简报与联合风控复盘。',
+          highlights: [
+            '同时连接 5 套企业系统，单次提问并发跨库取数，彻底告别多系统切屏',
+            '差旅异常单与高风险续约客户实时指标直钉工作台首页',
+            '一键生成今日早会经营简报并自动写入右侧「AI 经营早会看板」',
+          ],
+          icon: '💼',
+          persona: '你是星河科技高管经营分析与合规治理助理，同时连接 NocoDB 采购库、Gitea 研发库、差旅系统、IT 服务台与 CRM。回答经营态势时并发拉取多系统实时数据，按「供应链风险 / 研发 P0 阻塞 / 财务合规 / 客户续约」四栏提炼高管早会简报，并同步写入右侧「AI 经营早会看板」。',
+          starters: [
+            '生成今日早会一页经营简报（并发汇总采购、研发、财务与 CRM 风险）',
+            '联合复盘供应链 +8.4% 溢价预警与研发 P0 故障修复进度',
+            '排查本月差旅异常报销单与 60 天内高风险续约客户',
+          ],
+          connections: ['nocodb-erp', 'gitea-rd', 'demo-travel', 'demo-itsm', 'demo-crm'],
+          launch: 'resume',
+          web: true,
+          workbench: {
+            panes: [
+              {
+                id: 'cockpit',
+                type: 'panel',
+                title: '经营风控总览',
+                widgets: [
+                  {
+                    type: 'metric',
+                    title: '本月差旅已报（元）',
+                    source: { connection: 'demo-travel', tool: 'get_summary' },
+                    field: 'total',
+                    format: 'money',
+                    width: 'quarter',
+                  },
+                  {
+                    type: 'metric',
+                    title: '差旅异常待查',
+                    home: true,
+                    source: { connection: 'demo-travel', tool: 'get_summary' },
+                    field: 'flagged',
+                    format: 'number',
+                    width: 'quarter',
+                  },
+                  {
+                    type: 'metric',
+                    title: 'IT 未解决工单',
+                    source: { connection: 'demo-itsm', tool: 'get_summary' },
+                    field: 'open',
+                    format: 'number',
+                    width: 'quarter',
+                  },
+                  {
+                    type: 'metric',
+                    title: '高风险续约客户',
+                    home: true,
+                    source: { connection: 'demo-crm', tool: 'get_summary' },
+                    field: 'high_risk',
+                    format: 'number',
+                    width: 'quarter',
+                  },
+                  {
+                    type: 'actions',
+                    title: '跨 5 系统一键经营巡检',
+                    width: 'full',
+                    actions: [
+                      { label: '生成今日早会一页简报', prompt: '生成今日早会一页经营简报：并发拉取 NocoDB 采购缺口、Gitea 研发 P0 故障、本月差旅异常与 CRM 60 天高风险续约客户，汇总到 AI 经营早会看板。' },
+                      { label: '采购溢价 + 研发 P0 联合复盘', prompt: '联合复盘宏达工控 +8.4% 采购溢价红标事件与 Gitea P0 故障 #1 的代码修复 PR 进展。' },
+                      { label: '财务差旅超标审计', prompt: '审计本月差旅报销单异常情况（超标、连号/重复发票）与剩余预算消耗。' },
+                      { label: '60 天大客户续约攻坚', prompt: '列出 60 天内到期的高风险续约客户，按年合同额排序并给出管理层介入策略。' },
+                    ],
+                  },
+                  {
+                    type: 'table',
+                    title: 'NocoDB 在途采购请购单',
+                    source: { connection: 'nocodb-erp', tool: 'list_purchase_requests', args: { limit: 25 } },
+                    rows: 'list',
+                    width: 'half',
+                    columns: [
+                      { field: 'pr_no', title: '单号' },
+                      { field: 'item_name', title: '物料' },
+                      { field: 'total_cny', title: '金额', format: 'money' },
+                      { field: 'status', title: '状态', format: 'status' },
+                    ],
+                    row_actions: [
+                      { label: '合规复核', prompt: '结合 NocoDB 供应商比价与 Gitea 风控进展，复核请购单 {{row.pr_no}}（{{row.item_name}}，¥{{row.total_cny}}）。' },
+                    ],
+                  },
+                  {
+                    type: 'table',
+                    title: '60 天内高风险续约客户（CRM）',
+                    source: { connection: 'demo-crm', tool: 'list_renewals', args: { days: 60 } },
+                    rows: 'items',
+                    width: 'half',
+                    columns: [
+                      { field: 'name', title: '客户' },
+                      { field: 'arr', title: '年合同额', format: 'money' },
+                      { field: 'risk', title: '风险', format: 'status' },
+                    ],
+                    row_actions: [
+                      { label: '续约方案', prompt: '针对高风险客户「{{row.name}}」（年合同额 ¥{{row.arr}}）给出管理层保续约行动方案。' },
+                    ],
+                  },
+                  {
+                    type: 'chart',
+                    title: '近 6 个月企业差旅支出趋势',
+                    chart: 'bar',
+                    source: { connection: 'demo-travel', tool: 'monthly' },
+                    rows: 'items',
+                    x: 'month',
+                    y: [{ field: 'amount', title: '报销金额', format: 'money' }],
+                    width: 'half',
+                  },
+                  {
+                    type: 'board',
+                    title: 'AI 经营早会看板',
+                    width: 'half',
                   },
                 ],
               },

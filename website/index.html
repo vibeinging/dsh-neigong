@@ -4325,17 +4325,24 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           <div class="terminal-head">
             <span class="terminal-title">
               <div class="mac-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-              <span data-i18n="desktopDlTitle">桌面客户端安装包（macOS / Windows · 内置在线体验站全部应用）</span>
+              <span data-i18n="desktopDlTitle">桌面客户端下载（macOS / Windows · 开箱免登录 Demo 版 + 纯净企业标准版）</span>
             </span>
-            <a href="https://github.com/vibeinging/dsh-neigong/releases/latest" target="_blank" rel="noopener" class="copy-btn" data-i18n="desktopDlAll">全部版本 ↗</a>
+            <a href="https://github.com/vibeinging/dsh-neigong/releases/latest" target="_blank" rel="noopener" class="copy-btn" data-i18n="desktopDlAll">全部 6 个安装包 ↗</a>
           </div>
           <div class="terminal-body">
-            <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
-              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-arm64.dmg" target="_blank" rel="noopener" class="btn-primary" style="padding:10px 18px;font-size:13.5px;" data-i18n="desktopDlMacArm">⬇ macOS Apple Silicon (.dmg)</a>
-              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-x64.dmg" target="_blank" rel="noopener" class="btn-secondary" style="padding:10px 18px;font-size:13.5px;" data-i18n="desktopDlMacX64">⬇ macOS Intel (.dmg)</a>
-              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-win-x64-setup.exe" target="_blank" rel="noopener" class="btn-secondary" style="padding:10px 18px;font-size:13.5px;" data-i18n="desktopDlWin">⬇ Windows x64 安装包 (.exe)</a>
+            <div style="font-size:12px;font-weight:600;color:#2fd4a8;margin-bottom:8px;" data-i18n="desktopDlDemoLabel">🚀 开箱体验 Demo 版（零点击自动登录 · 直达 6 大实景工作台与 NocoDB/Gitea 原库内嵌）</div>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-mac-arm64.dmg" target="_blank" rel="noopener" class="btn-primary" style="padding:10px 16px;font-size:13px;" data-i18n="desktopDlDemoMacArm">⬇ Demo · macOS Apple Silicon (.dmg)</a>
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-mac-x64.dmg" target="_blank" rel="noopener" class="btn-secondary" style="padding:10px 16px;font-size:13px;" data-i18n="desktopDlDemoMacX64">⬇ Demo · macOS Intel (.dmg)</a>
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-win-x64-setup.exe" target="_blank" rel="noopener" class="btn-secondary" style="padding:10px 16px;font-size:13px;" data-i18n="desktopDlDemoWin">⬇ Demo · Windows x64 (.exe)</a>
             </div>
-            <p class="terminal-note" data-i18n="desktopDlNote">开箱预置连接 https://neigong.mediaprogram.cn，内置 NocoDB 采购工作台、Gitea 研发值班台、差旅报销、IT 服务台等全部应用，点击「一键进入在线体验工作台」即用；随时可在「设置 → 企业连接」切到自部署内网服务端。</p>
+            <div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:8px;" data-i18n="desktopDlStdLabel">🏢 标准企业版（纯净开源默认 · 供企业私有化自部署填写内网地址）</div>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-arm64.dmg" target="_blank" rel="noopener" class="btn-secondary" style="padding:8px 14px;font-size:12.5px;" data-i18n="desktopDlMacArm">⬇ 企业版 · macOS Apple Silicon (.dmg)</a>
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-x64.dmg" target="_blank" rel="noopener" class="btn-secondary" style="padding:8px 14px;font-size:12.5px;" data-i18n="desktopDlMacX64">⬇ 企业版 · macOS Intel (.dmg)</a>
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-win-x64-setup.exe" target="_blank" rel="noopener" class="btn-secondary" style="padding:8px 14px;font-size:12.5px;" data-i18n="desktopDlWin">⬇ 企业版 · Windows x64 (.exe)</a>
+            </div>
+            <p class="terminal-note" data-i18n="desktopDlNote">Demo 版内置采购风控（NocoDB + 原库内嵌）、研发排障（Gitea 1.22 + 跨系统 SOP 清单）、高管 5 系统驾驶舱、差旅报销、IT 服务台与客户拜访 6 大精品应用，含写前人工确认与 AI 看板联动；可随时退出并切回企业自部署服务端。</p>
           </div>
         </div>
       </div>
@@ -4628,12 +4635,17 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           termServerBinaryNote: '单文件 Go 二进制内嵌管理台、接入插件与 L3 官方扩展，零运行时依赖；需连接已有 PostgreSQL 数据库。',
           termClientTitle: '员工端（本地工作台一条命令接入）',
           termClientNote: '将 <server> 替换为企业内网地址，自动完成设备码绑定与私服索引配置，零密钥落地。',
-          desktopDlTitle: '桌面客户端安装包（macOS / Windows · 内置在线体验站全部应用）',
-          desktopDlAll: '全部版本 ↗',
-          desktopDlMacArm: '⬇ macOS Apple Silicon (.dmg)',
-          desktopDlMacX64: '⬇ macOS Intel (.dmg)',
-          desktopDlWin: '⬇ Windows x64 安装包 (.exe)',
-          desktopDlNote: '开箱预置连接 https://neigong.mediaprogram.cn，内置 NocoDB 采购工作台、Gitea 研发值班台、差旅报销、IT 服务台等全部应用，点击「一键进入在线体验工作台」即用；随时可在「设置 → 企业连接」切到自部署内网服务端。',
+          desktopDlTitle: '桌面客户端下载（macOS / Windows · 开箱免登录 Demo 版 + 纯净企业标准版）',
+          desktopDlAll: '全部 6 个安装包 ↗',
+          desktopDlDemoLabel: '🚀 开箱体验 Demo 版（零点击自动登录 · 直达 6 大实景工作台与 NocoDB/Gitea 原库内嵌）',
+          desktopDlDemoMacArm: '⬇ Demo · macOS Apple Silicon (.dmg)',
+          desktopDlDemoMacX64: '⬇ Demo · macOS Intel (.dmg)',
+          desktopDlDemoWin: '⬇ Demo · Windows x64 (.exe)',
+          desktopDlStdLabel: '🏢 标准企业版（纯净开源默认 · 供企业私有化自部署填写内网地址）',
+          desktopDlMacArm: '⬇ 企业版 · macOS Apple Silicon (.dmg)',
+          desktopDlMacX64: '⬇ 企业版 · macOS Intel (.dmg)',
+          desktopDlWin: '⬇ 企业版 · Windows x64 (.exe)',
+          desktopDlNote: 'Demo 版内置采购风控（NocoDB + 原库内嵌）、研发排障（Gitea 1.22 + 跨系统 SOP 清单）、高管 5 系统驾驶舱、差旅报销、IT 服务台与客户拜访 6 大精品应用，含写前人工确认与 AI 看板联动；可随时退出并切回企业自部署服务端。',
           commEyebrow: 'COMMUNITY & CONTACT · 交流群与联系作者',
           commHeading: '加入开源交流群，或直接联系作者',
           commSub: '部署排障、老系统接入实践、插件共建，或企业私有化交付与商业授权，欢迎直接扫码交流。',
@@ -4834,12 +4846,17 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           termServerBinaryNote: 'Single Go binary embeds the web UI, connect plugin, and L3 official pack with zero runtime dependencies; connects to your existing PostgreSQL.',
           termClientTitle: 'Employee Client (One-Line Onboarding)',
           termClientNote: 'Replace <server> with your intranet URL. Syncs workbenches with zero secrets on employee laptops.',
-          desktopDlTitle: 'Desktop App Installers (macOS / Windows · Pre-loaded with All Sandbox Apps)',
-          desktopDlAll: 'All Releases ↗',
-          desktopDlMacArm: '⬇ macOS Apple Silicon (.dmg)',
-          desktopDlMacX64: '⬇ macOS Intel (.dmg)',
-          desktopDlWin: '⬇ Windows x64 Installer (.exe)',
-          desktopDlNote: 'Pre-configured to connect to https://neigong.mediaprogram.cn with NocoDB Procurement, Gitea R&D Ops, Expense, ITSM & CRM workbenches ready on 1-click demo sign-in. Switch to your own self-hosted server anytime under Settings → Enterprise Connection.',
+          desktopDlTitle: 'Desktop App Downloads (macOS / Windows · Auto-Login Demo + Clean Enterprise)',
+          desktopDlAll: 'All 6 Installers ↗',
+          desktopDlDemoLabel: '🚀 Instant Demo Edition (Auto Sign-In · 6 Live Workbenches + Embedded NocoDB & Gitea)',
+          desktopDlDemoMacArm: '⬇ Demo · macOS Apple Silicon (.dmg)',
+          desktopDlDemoMacX64: '⬇ Demo · macOS Intel (.dmg)',
+          desktopDlDemoWin: '⬇ Demo · Windows x64 (.exe)',
+          desktopDlStdLabel: '🏢 Standard Enterprise Edition (Clean Open-Source Defaults for Self-Hosting)',
+          desktopDlMacArm: '⬇ Enterprise · macOS Apple Silicon (.dmg)',
+          desktopDlMacX64: '⬇ Enterprise · macOS Intel (.dmg)',
+          desktopDlWin: '⬇ Enterprise · Windows x64 (.exe)',
+          desktopDlNote: 'The Demo Edition signs in automatically to the live workbench with Procurement Risk (NocoDB + live embedded base), R&D On-Call (Gitea 1.22 + cross-system SOP checklist), Executive 5-System Cockpit, Expense, ITSM & CRM — complete with human-in-the-loop write approvals and live AI boards.',
           commEyebrow: 'COMMUNITY & CONTACT',
           commHeading: 'Join the open-source community or reach the author',
           commSub: 'Self-hosting troubleshooting, legacy API connectors, plugin co-building, or enterprise commercial licensing.',

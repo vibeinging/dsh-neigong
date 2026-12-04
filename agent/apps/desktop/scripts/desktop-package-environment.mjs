@@ -4,7 +4,7 @@ import { accessSync, constants, statSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readDesktopPackageSettings as readSettings } from './desktop-file-settings.mjs'
-import { resolveDesktopAppId, resolveDesktopEnterpriseServerUrl, resolveMacOSNotarizationEnvironment, resolveMacOSSigningEnvironment, resolveNpmRegistry } from './desktop-release-environment.mjs'
+import { resolveDesktopAppId, resolveDesktopDemoAutoLogin, resolveDesktopEnterpriseServerUrl, resolveMacOSNotarizationEnvironment, resolveMacOSSigningEnvironment, resolveNpmRegistry } from './desktop-release-environment.mjs'
 import { resolveDesktopAutoUpdateConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { createWindowsTokenSigner } from './windows-sign.mjs'
 import { resolveDesktopPolicyEnvironment } from './desktop-policy-environment.mjs'
@@ -134,7 +134,10 @@ export function validateDesktopPackageEnvironment(environment, target, options =
   resolveDesktopTargetBuildPaths(environment, target.platform, target.arch)
   resolveDesktopAppId(environment)
   resolveNpmRegistry(environment)
-  resolveDesktopEnterpriseServerUrl(environment)
+  const enterpriseServerUrl = resolveDesktopEnterpriseServerUrl(environment)
+  if (resolveDesktopDemoAutoLogin(environment) && enterpriseServerUrl === undefined) {
+    throw new Error('desktop package: DSH_DESKTOP_DEMO_AUTO_LOGIN requires DSH_DESKTOP_ENT_SERVER_URL')
+  }
   const hasPolicySetting = environment.DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN !== undefined
     || environment.DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN !== undefined
     || environment.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG !== undefined

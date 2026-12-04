@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { AccountRequest } from '../types.js'
 import { AccountForm, type BrowserLoginActions } from './account-form.js'
@@ -13,6 +13,8 @@ interface EntryProps {
   saveBase(base: string): Promise<void>
   authenticate(request: AccountRequest): Promise<void>
   browserLogin?: BrowserLoginActions
+  demoAutoLogin?: () => Promise<boolean>
+  isManualLogout?: () => boolean
 }
 
 function ServerEditor({ readBase, saveBase, close }: Pick<EntryProps, 'readBase' | 'saveBase'> & { close(): void }) {
@@ -57,9 +59,11 @@ function ServerEditor({ readBase, saveBase, close }: Pick<EntryProps, 'readBase'
 
 const DESKTOP_SESSION_POLL_MS = 45_000
 
-export function DesktopEntry({ session, workspace, readBase, saveBase, authenticate, browserLogin }: EntryProps) {
+export function DesktopEntry({ session, workspace, readBase, saveBase, authenticate, browserLogin, demoAutoLogin, isManualLogout }: EntryProps) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot)
   const [editing, setEditing] = useState(false)
+  const [autoLoggingIn, setAutoLoggingIn] = useState(false)
+  const autoTriedRef = useRef(false)
   useEffect(() => {
     void session.reset()
     const check = () => {
@@ -76,6 +80,39 @@ export function DesktopEntry({ session, workspace, readBase, saveBase, authentic
       document.removeEventListener('visibilitychange', check)
     }
   }, [session])
+  useEffect(() => {
+    if (snapshot.state === 'authenticated') {
+      autoTriedRef.current = false
+      setAutoLoggingIn(false)
+      return
+    }
+    if (snapshot.state !== 'signed-out' || editing || autoTriedRef.current || !demoAutoLogin || !browserLogin) return
+    if (isManualLogout?.()) return
+    autoTriedRef.current = true
+    let active = true
+    void (async () => {
+      try {
+        const enabled = await demoAutoLogin()
+        if (!active || !enabled) return
+        setAutoLoggingIn(true)
+        const base = (await readBase()).trim()
+        if (!active || !base) return
+        const methods = await browserLogin.readAuthMethods()
+        if (!active || !methods.demo) return
+        await authenticate({
+          mode: 'login',
+          base,
+          username: methods.demo.username,
+          password: methods.demo.password,
+        })
+      } catch {
+        // 自动体验登录失败时优雅降级为常规登录表单，用户可手动重试或切换服务器
+      } finally {
+        if (active) setAutoLoggingIn(false)
+      }
+    })()
+    return () => { active = false }
+  }, [snapshot.state, editing, demoAutoLogin, browserLogin, isManualLogout, readBase, authenticate])
   if (snapshot.state === 'authenticated') {
     return <Fragment key={snapshot.owner}>
       {snapshot.offline && <div role="status" className={css.offlineBanner}>
@@ -89,6 +126,7 @@ export function DesktopEntry({ session, workspace, readBase, saveBase, authentic
     <SignInLayout>
       {editing ? <ServerEditor readBase={readBase} saveBase={saveBase} close={() => setEditing(false)} />
         : snapshot.state === 'checking' ? <p role="status">正在验证企业账号…</p>
+        : autoLoggingIn ? <p role="status">正在自动登录在线体验工作台…</p>
         : <>
           {snapshot.state === 'unavailable' && <div role="status">无法验证企业账号，请检查服务器连接。
             <Button variant="ghost" onClick={() => void session.reset()}>重试</Button>

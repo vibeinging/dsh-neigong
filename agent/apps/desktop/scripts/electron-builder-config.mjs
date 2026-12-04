@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import {
   resolveDesktopAppId,
+  resolveDesktopDemoAutoLogin,
   resolveDesktopEnterpriseServerUrl,
   resolveMacOSNotarizationEnvironment,
   resolveMacOSSigningEnvironment,
@@ -68,6 +69,10 @@ export function createElectronBuilderConfig(
   const packagesMacOS = targetPlatform === 'darwin' || (targetPlatform === undefined && hostPlatform === 'darwin')
   const packagesWindows = resolvedPlatform === 'win32'
   const enterpriseServerUrl = resolveDesktopEnterpriseServerUrl(env)
+  const demoAutoLogin = resolveDesktopDemoAutoLogin(env)
+  if (demoAutoLogin && enterpriseServerUrl === undefined) {
+    throw new Error('desktop package: DSH_DESKTOP_DEMO_AUTO_LOGIN requires DSH_DESKTOP_ENT_SERVER_URL')
+  }
   const hasPolicyEnv = env.DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN !== undefined
     || env.DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN !== undefined
     || env.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG !== undefined
@@ -119,6 +124,7 @@ export function createElectronBuilderConfig(
       dshDesktopUpdateChannel: update?.channel ?? 'nightly',
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
       ...(enterpriseServerUrl === undefined ? {} : { dshEnterpriseServerUrl: enterpriseServerUrl }),
+      ...(demoAutoLogin ? { dshDemoAutoLogin: true } : {}),
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
     },

@@ -13,6 +13,9 @@ export const NPM_REGISTRY_ENV: 'DSH_DESKTOP_NPM_REGISTRY'
 /** Optional build-time default enterprise server URL baked into the packaged manifest. */
 export const DESKTOP_ENT_SERVER_URL_ENV: 'DSH_DESKTOP_ENT_SERVER_URL'
 
+/** Optional build-time flag enabling automatic Demo Mode login on first launch. */
+export const DESKTOP_DEMO_AUTO_LOGIN_ENV: 'DSH_DESKTOP_DEMO_AUTO_LOGIN'
+
 /** Public identity expected on a macOS release. */
 export interface MacOSSigningEnvironment {
   readonly signingIdentity: string
@@ -65,6 +68,13 @@ export function resolveNpmRegistry(env: NodeJS.ProcessEnv): string
  * @returns Normalized http(s) base URL without trailing slash, or undefined.
  */
 export function resolveDesktopEnterpriseServerUrl(env: NodeJS.ProcessEnv): string | undefined
+
+/**
+ * Resolve whether the packaged build enables automatic Demo Mode sign-in on first launch.
+ * @param env - Packaging environment.
+ * @returns True when DSH_DESKTOP_DEMO_AUTO_LOGIN is explicitly enabled.
+ */
+export function resolveDesktopDemoAutoLogin(env: NodeJS.ProcessEnv): boolean
 
 /**
  * Resolve and validate the public identity expected on a macOS release.

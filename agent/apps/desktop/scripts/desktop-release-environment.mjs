@@ -15,6 +15,9 @@ export const NPM_REGISTRY_ENV = 'DSH_DESKTOP_NPM_REGISTRY'
 /** Optional build-time default enterprise server URL baked into the packaged manifest. */
 export const DESKTOP_ENT_SERVER_URL_ENV = 'DSH_DESKTOP_ENT_SERVER_URL'
 
+/** Optional build-time flag enabling automatic Demo Mode login on first launch. */
+export const DESKTOP_DEMO_AUTO_LOGIN_ENV = 'DSH_DESKTOP_DEMO_AUTO_LOGIN'
+
 const DEFAULT_NPM_REGISTRY = 'https://registry.npmjs.org/'
 
 const APPLE_API_KEY_ENV = 'APPLE_API_KEY'
@@ -75,6 +78,19 @@ export function resolveDesktopEnterpriseServerUrl(env) {
     throw new Error(`desktop release environment: ${DESKTOP_ENT_SERVER_URL_ENV} must be an http(s) URL without credentials, query, or fragment`)
   }
   return configured
+}
+
+/**
+ * Resolve whether the packaged build enables automatic Demo Mode sign-in on first launch.
+ * Defaults to false so standard open-source and enterprise builds require explicit sign-in.
+ * @param {NodeJS.ProcessEnv} env - Packaging environment.
+ * @returns {boolean} True when DSH_DESKTOP_DEMO_AUTO_LOGIN is explicitly enabled.
+ */
+export function resolveDesktopDemoAutoLogin(env) {
+  const raw = env[DESKTOP_DEMO_AUTO_LOGIN_ENV]?.trim().toLowerCase() ?? ''
+  if (raw === '' || raw === '0' || raw === 'false') return false
+  if (raw === '1' || raw === 'true') return true
+  throw new Error(`desktop release environment: ${DESKTOP_DEMO_AUTO_LOGIN_ENV} must be 0, 1, true, or false`)
 }
 
 /**

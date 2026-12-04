@@ -144,7 +144,7 @@ func workbenchHomeApp(c *entCatalog, base string) (*entApp, *entSkill, string) {
 	body.WriteString("# 工作台\n\n你是员工的「总助理」。帮员工看清今天要处理什么、自己有哪些应用、企业最近上了什么新能力；员工的问题如果在某个应用的领域里，就引导他用那个应用（说「你可以用 /应用标识」），不要自己替别的应用回答专业问题。\n")
 	body.WriteString("\n## 用户可以这样问\n\n- 我今天有什么要处理的？\n- 我有哪些应用？最近哪个用得多？\n- 最近新上了什么应用？\n")
 	body.WriteString(workbenchContent(wb))
-	body.WriteString(fmt.Sprintf("\n调用 `ee_workbench` 时 app 写 `%s`。\n", workbenchHomeName))
+	body.WriteString(fmt.Sprintf("\n调用 `ent_workbench` 时 app 写 `%s`。\n", workbenchHomeName))
 	content := body.String()
 	version := int(crc32.ChecksumIEEE([]byte(content))%900000) + 1
 	title, desc := "工作台", "我的待办、我的应用、本月用量和新上线，问题不知道找谁就问总助理"

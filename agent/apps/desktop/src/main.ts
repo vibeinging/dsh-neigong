@@ -537,11 +537,16 @@ async function main(): Promise<void> {
     && 'dshEnterpriseServerUrl' in manifest && typeof manifest.dshEnterpriseServerUrl === 'string'
     ? manifest.dshEnterpriseServerUrl.trim().replace(/\/+$/u, '') || undefined
     : undefined
+  const packagedDemoAutoLogin = typeof manifest === 'object' && manifest !== null
+    && 'dshDemoAutoLogin' in manifest && manifest.dshDemoAutoLogin === true
   const backend = new DesktopBackendController((onFailure) => {
     const hostInspectPort = developmentHostInspectPort(development)
     const hostEnv: NodeJS.ProcessEnv = { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() }
     if (packagedEnterpriseServerUrl !== undefined && (hostEnv.ENT_SERVER_URL?.trim() ?? '') === '') {
       hostEnv.ENT_SERVER_URL = packagedEnterpriseServerUrl
+    }
+    if (packagedDemoAutoLogin && (hostEnv.ENT_DEMO_AUTO_LOGIN?.trim() ?? '') === '') {
+      hostEnv.ENT_DEMO_AUTO_LOGIN = '1'
     }
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject,
       hostInspectPort, hostEnv, onFailure,

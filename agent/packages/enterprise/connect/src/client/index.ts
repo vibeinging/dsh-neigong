@@ -193,6 +193,19 @@ export async function apply(ctx: any): Promise<void> {
       const base = unwrapRemote(await remote.serverSettings())?.base
       return typeof base === 'string' ? base.trim() : ''
     }
+    const readDemoAutoLogin = async (): Promise<boolean> => {
+      return unwrapRemote(await remote.serverSettings())?.demoAutoLogin === true
+    }
+    const isManualLogout = (): boolean => {
+      try { return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('ent-demo-manual-logout') === '1' } catch { return false }
+    }
+    const setManualLogout = (value: boolean) => {
+      try {
+        if (typeof sessionStorage === 'undefined') return
+        if (value) sessionStorage.setItem('ent-demo-manual-logout', '1')
+        else sessionStorage.removeItem('ent-demo-manual-logout')
+      } catch { /* ignore storage errors */ }
+    }
     const session = createDesktopSession(async () => unwrapRemote(await remote.connectionStatus()))
     const refreshAccount = () => {
       void session.reset()
@@ -203,6 +216,7 @@ export async function apply(ctx: any): Promise<void> {
       if (result?.kind !== 'success') {
         throw new AccountAuthError(result?.text || '登录失败，请重试。', result?.registered === true)
       }
+      setManualLogout(false)
       refreshAccount()
     }
     const browserLogin: BrowserLoginActions = {
@@ -218,6 +232,7 @@ export async function apply(ctx: any): Promise<void> {
       waitBrowserLogin: async (id: string) => {
         const result = unwrapRemote(await remote.waitBrowserLogin({ id }))
         if (result?.kind !== 'success') throw new Error(result?.text || '统一登录失败，请重试。')
+        setManualLogout(false)
         refreshAccount()
       },
       cancelBrowserLogin: async () => {
@@ -225,6 +240,7 @@ export async function apply(ctx: any): Promise<void> {
       },
     }
     const logoutAccount = async () => {
+      setManualLogout(true)
       const result = unwrapRemote(await remote.logout())
       refreshAccount()
       if (result?.kind === 'error') throw new Error(result?.text || '退出登录失败，请重试。')
@@ -232,10 +248,20 @@ export async function apply(ctx: any): Promise<void> {
     }
     const saveBase = async (base: string) => {
       unwrapRemote(await remote.saveServer({ base }))
+      setManualLogout(false)
       refreshAccount()
     }
     ctx.slots.inject('desktop.entry', () => ctx.slots.register({ name: 'desktop.entry' },
-      ({ workspace }: { workspace: ReactNode }) => createElement(DesktopEntry, { workspace, session, readBase, saveBase, authenticate, browserLogin })))
+      ({ workspace }: { workspace: ReactNode }) => createElement(DesktopEntry, {
+        workspace,
+        session,
+        readBase,
+        saveBase,
+        authenticate,
+        browserLogin,
+        demoAutoLogin: readDemoAutoLogin,
+        isManualLogout,
+      })))
     let openSettingsSection: ((sectionId: string) => void) | undefined
     function ConnectionControls() {
       return createElement(AccountForm, {
@@ -284,6 +310,18 @@ export async function apply(ctx: any): Promise<void> {
       const off = overview.onLogin(owner => {
         apps.setOwner(owner)
         if (!owner && session.snapshot().state === 'authenticated') void session.check()
+        if (owner) {
+          void readDemoAutoLogin().then((enabled) => {
+            if (!enabled) return
+            let alreadyLanded = false
+            try { alreadyLanded = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('ent-demo-landed') === owner } catch { /* ignore */ }
+            if (alreadyLanded) return
+            try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('ent-demo-landed', owner) } catch { /* ignore */ }
+            setTimeout(() => {
+              try { ctx.layout?.selectPanel?.('ent-workbench') } catch { /* panel not mounted yet */ }
+            }, 0)
+          }).catch(() => undefined)
+        }
       })
       return () => { clearInterval(timer); off() }
     })

@@ -666,10 +666,10 @@ func workbenchContent(wb *appWorkbench) string {
 		}
 	}
 	if board {
-		b.WriteString("\n处理完一件事以后，用 `ee_workbench` 工具（action 为 `board`）把结果写到 AI 看板上：用简短的文字、清单或表格概括本轮结论，不要重复整段对话。看板只显示最新一次写入的内容。\n")
+		b.WriteString("\n处理完一件事以后，用 `ent_workbench` 工具（action 为 `board`）把结果写到 AI 看板上：用简短的文字、清单或表格概括本轮结论，不要重复整段对话。看板只显示最新一次写入的内容。\n")
 	}
 	for _, c := range checklists {
-		fmt.Fprintf(&b, "\n清单「%s」：用户确认某一项已经办完时，用 `ee_workbench` 工具（action 为 `checklist`，title 写「%s」）把它标成完成：done 填条目编号，标错了用 undone 撤回。", c.Title, c.Title)
+		fmt.Fprintf(&b, "\n清单「%s」：用户确认某一项已经办完时，用 `ent_workbench` 工具（action 为 `checklist`，title 写「%s」）把它标成完成：done 填条目编号，标错了用 undone 撤回。", c.Title, c.Title)
 		if len(c.Items) > 0 {
 			b.WriteString("条目编号：")
 			for i, it := range c.Items {

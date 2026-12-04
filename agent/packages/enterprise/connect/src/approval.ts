@@ -5,7 +5,7 @@ import type { DshContext } from './dsh.js'
 export function describeArgs(args: any, zh = true): string {
   if (!args || typeof args !== 'object') return ''
   const parts: string[] = []
-  for (const key of ['id', 'slug', 'kind', 'name', 'path', 'username', 'user_id', 'department', 'decision', 'enabled', 'reason']) {
+  for (const key of ['id', 'slug', 'kind', 'name', 'path', 'username', 'user_id', 'department', 'decision', 'enabled', 'pr_no', 'sku', 'item_name', 'qty', 'supplier', 'total_cny', 'repo', 'title', 'city', 'days', 'amount', 'customer', 'category', 'priority', 'reason']) {
     const value = args[key]
     if (typeof value === 'string' || typeof value === 'number') {
       const text = String(value)

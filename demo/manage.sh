@@ -21,7 +21,7 @@ if [[ -f "$ENV_FILE" ]]; then
 fi
 
 NET="${DEMO_NET:-dsh-neigong-demo-net}"
-NEIGONG_IMAGE="${NEIGONG_IMAGE:-${DSH_NEIGONG_IMAGE:-ghcr.io/vibeinging/dsh-neigong:v0.1.2}}"
+NEIGONG_IMAGE="${NEIGONG_IMAGE:-${DSH_NEIGONG_IMAGE:-ghcr.io/vibeinging/dsh-neigong:v0.1.3}}"
 LLM_IMAGE="${LLM_IMAGE:-dsh-neigong-demo-llm:v0.1.1}"
 NOCODB_IMAGE="${NOCODB_IMAGE:-nocodb/nocodb:latest}"
 GITEA_IMAGE="${GITEA_IMAGE:-gitea/gitea:1.22-rootless}"
@@ -241,6 +241,7 @@ run_seed() {
     -v "$BASE/seed-demo.mjs:/seed.mjs:ro" \
     -v "$DATA_DIR:/out" \
     -e "NEIGONG_URL=http://${SEED_SRV_NAME}:8080" \
+    -e "DEMO_PUBLIC_URL=$DEMO_PUBLIC_URL" \
     -e "ADMIN_USER=$DEMO_ADMIN_USER" \
     -e "ADMIN_PASSWORD=$DEMO_ADMIN_PASS" \
     -e "LLM_FETCH_URL=http://${LLM_NAME}:9001" \
