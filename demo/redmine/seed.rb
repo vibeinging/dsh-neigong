@@ -18,7 +18,7 @@ Setting.welcome_text = <<~MD
   本实例已通过 **内功台（DSH Neigong）** 接入：
   - 网关侧开启 **L3 员工本人身份映射 + `X-Redmine-Switch-User` 代理切人**，完整保留 Redmine 原生私有项目与只读角色权限；
   - 公开项目（供应链采购、IT 运维服务台）可直接免登浏览项目列表、工单、**甘特图**、**日历**与 **Wiki**；
-  - 私有项目 **「Q4 财务合规与差旅审计」** 仅管理员与财务部 `chen.yi` 可见——在内功台分别以 **陈一（财务部）** 与 **刘洋（IT 部）** 身份打开工作台 `/a/redmine-pm`，即可直观验真原生权限隔离！
+  - 私有项目 **「Q4 财务合规与差旅审计」** 仅管理员与财务部 `chen.yi` 可见——在内功台分别以 **陈一（财务部）** 与 **刘洋（IT 部）** 身份打开工作台 `/a/redmine-workbench`，即可直观验真原生权限隔离！
   - 返回内功台管理后台：[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)
 MD
 Setting.rest_api_enabled = 1

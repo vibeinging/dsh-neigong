@@ -350,7 +350,7 @@ async function ensureConnection(client, { slug, category, secret, spec, enableTo
   }
 
   const list = await client.req('GET', '/api/hub?kind=connection');
-  let asset = (list.json?.items || []).find((a) => a.slug === slug);
+  let asset = (list.json?.assets || list.json?.items || []).find((a) => a.slug === slug);
   if (!asset) {
     const created = await client.req('POST', '/api/hub', {
       kind: 'connection',
@@ -380,7 +380,7 @@ async function ensureConnection(client, { slug, category, secret, spec, enableTo
 
 async function ensurePublishedApp(client, { slug, category, ownerDeptId, allDeptRules, spec }) {
   const list = await client.req('GET', '/api/hub?kind=app');
-  let asset = (list.json?.items || []).find((a) => a.slug === slug);
+  let asset = (list.json?.assets || list.json?.items || []).find((a) => a.slug === slug);
   if (asset) {
     console.log(`[seed] 微应用已存在: ${slug} (id=${asset.id})`);
     return asset;
@@ -569,7 +569,7 @@ async function main() {
 
     if (redmineReady) {
       await ensurePublishedApp(client, {
-        slug: 'redmine-pm',
+        slug: 'redmine-workbench',
         category: '真实开源老系统',
         ownerDeptId: itDept.id,
         allDeptRules,
@@ -746,7 +746,7 @@ async function main() {
 
     // 7. 预热一次真实 Redmine 6 工作台查询验证连通
     if (redmineReady) {
-      const warm = await client.req('POST', '/api/me/apps/redmine-pm/source', {
+      const warm = await client.req('POST', '/api/me/apps/redmine-workbench/source', {
         pane: 'overview',
         widget: 0,
       });
