@@ -38,7 +38,7 @@ jobs:
           - target: mac-x64
             variant: standard
             label: macOS Intel (Standard)
-            os: macos-15-intel
+            os: macos-15
             script: package:desktop:mac:x64:unsigned
             ext: dmg
             asset_name: DSH-Neigong-mac-x64.dmg
@@ -62,7 +62,7 @@ jobs:
           - target: mac-x64
             variant: demo
             label: macOS Intel (Demo)
-            os: macos-15-intel
+            os: macos-15
             script: package:desktop:mac:x64:unsigned
             ext: dmg
             asset_name: DSH-Neigong-Demo-mac-x64.dmg
@@ -101,6 +101,14 @@ jobs:
         working-directory: agent
         run: pnpm --filter @deepseek-ai/dsh-desktop run check:package -- ${{ matrix.target }} --unsigned
 
+      - name: Ensure Rosetta 2 is available for mac-x64 on Apple Silicon
+        if: matrix.target == 'mac-x64'
+        run: |
+          if ! arch -x86_64 uname -m >/dev/null 2>&1; then
+            softwareupdate --install-rosetta --agree-to-license
+          fi
+          arch -x86_64 uname -m
+
       - name: Package ${{ matrix.label }}
         working-directory: agent
         run: pnpm run ${{ matrix.script }}
@@ -125,13 +133,12 @@ jobs:
           fi
           cp "$SRC_FILE" "$OUT_DIR/$ASSET_NAME"
           ls -lh "$OUT_DIR/$ASSET_NAME"
-          if [ "$TARGET" = "win-x64" ]; then
-            ASAR_PATH="$ARTIFACT_DIR/win-unpacked/resources/app.asar"
-          elif [ "$TARGET" = "mac-arm64" ]; then
-            ASAR_PATH="$ARTIFACT_DIR/mac-arm64/DSH-Neigong.app/Contents/Resources/app.asar"
-          else
-            ASAR_PATH="$ARTIFACT_DIR/mac/DSH-Neigong.app/Contents/Resources/app.asar"
+          ASAR_PATH="$(find "$ARTIFACT_DIR" -maxdepth 6 -type f -name 'app.asar' | head -n 1)"
+          if [ -z "$ASAR_PATH" ] || [ ! -f "$ASAR_PATH" ]; then
+            echo "ERROR: Expected app.asar inside ${ARTIFACT_DIR}" >&2
+            exit 1
           fi
+          echo "Inspecting manifest in $ASAR_PATH"
           node -e "
             const fs = require('fs');
             const buf = fs.readFileSync(process.argv[1]);
