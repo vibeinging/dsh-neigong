@@ -227,14 +227,14 @@ async function seedNocoDB() {
     ],
   );
 
-  // 5. 开启整个业务库的免登公开浏览链接（Shared Base，访客点击直达三张真实表格！）
+  // 5. 开启整个业务库的免登公开浏览链接（先查已有 UUID 保持稳定，没有再新建）
   let shareUuid = '';
-  const sh = await nocoReq('POST', `/api/v2/meta/bases/${base.id}/shared`, { roles: 'viewer' }, th, { allowStatus: [400, 409] });
-  if (sh.status === 200 && sh.json?.uuid) {
-    shareUuid = sh.json.uuid;
+  const shGet = await nocoReq('GET', `/api/v2/meta/bases/${base.id}/shared`, undefined, th, { allowStatus: [404] });
+  if (shGet.status === 200 && shGet.json?.uuid) {
+    shareUuid = shGet.json.uuid;
   } else {
-    const shGet = await nocoReq('GET', `/api/v2/meta/bases/${base.id}/shared`, undefined, th, { allowStatus: [404] });
-    shareUuid = shGet.json?.uuid || '';
+    const sh = await nocoReq('POST', `/api/v2/meta/bases/${base.id}/shared`, { roles: 'viewer' }, th, { allowStatus: [400, 409] });
+    shareUuid = sh.json?.uuid || '';
   }
   const sharePath = shareUuid ? `/nc/base/${shareUuid}` : '/demo-nocodb/';
   console.log(`[seed] 已启用 NocoDB 免登公开业务库: ${sharePath}`);
@@ -357,42 +357,292 @@ async function seedGitea() {
   console.log(`[seed] 等待 Gitea 就绪: ${GITEA_FETCH_URL}`);
   await waitHTTP(`${GITEA_FETCH_URL}/api/v1/version`, 'Gitea', 45);
 
+  const upsertFile = async (repoName, filePath, content, message, branch = 'main') => {
+    const contentB64 = Buffer.from(content, 'utf8').toString('base64');
+    const info = await giteaReq('GET', `/repos/${GITEA_OWNER}/${repoName}/contents/${filePath}?ref=${encodeURIComponent(branch)}`, undefined, { allowStatus: [404] });
+    if (info.status === 200 && info.json?.sha) {
+      await giteaReq('PUT', `/repos/${GITEA_OWNER}/${repoName}/contents/${filePath}`, {
+        message,
+        content: contentB64,
+        sha: info.json.sha,
+        branch,
+      });
+    } else {
+      await giteaReq('POST', `/repos/${GITEA_OWNER}/${repoName}/contents/${filePath}`, {
+        message,
+        content: contentB64,
+        branch,
+      });
+    }
+  };
+
   const repos = [
     {
-      name: 'nocodb-erp-bridge',
-      description: '星河科技 NocoDB 业务库对接规范、采购风控与内功台 OpenAPI 治理配置',
-      readme: `# 星河科技 NocoDB 业务库接入与治理仓库\n\n本仓库运行在**官方原版 Gitea 1.22** 中，并与**官方原版 NocoDB**（\`/demo-nocodb/\`）一同由 **内功台（DSH Neigong）** 统一纳管：\n\n- 读接口（查库存预警、查供应商比价、查研发工单）开放给授权员工\n- 写接口（\`create_purchase_request\` / \`create_issue\`）强制开启 **服务端写前人工确认**\n- NocoDB \`xc-token\` 与 Gitea PAT 全部加密托管在内功台服务端，终端零密钥落地\n`,
+      name: 'erp-procurement-service',
+      description: '星河供应链采购风控核心服务（Go 微服务 · 对接 NocoDB 业务库与内功台写前确认网关）',
+      labels: [
+        { name: 'P0-线上故障', color: '#dc2626', description: '阻塞生产业务或触发资金风控红线' },
+        { name: 'P1-高优需求', color: '#ea580c', description: '当期迭代必须交付的核心功能' },
+        { name: '供应链风控', color: '#2563eb', description: '采购比价、安全库存与供应商准入' },
+        { name: '安全合规', color: '#7c3aed', description: '密钥收口、写前确认与审计留痕' },
+        { name: '待评审', color: '#ca8a04', description: '等待研发负责人代码评审' },
+      ],
+      milestones: [
+        { title: 'v2.4.0 Q4 采购风控升级', description: '修复 +5% 溢价红标边界漏洞，接入内功台写前确认与 NocoDB 联动' },
+        { title: 'v2.5.0 全链路审计自动化', description: '请购单提交自动写入不可篡改审计流水' },
+      ],
+      files: [
+        {
+          path: 'README.md',
+          msg: 'docs: add erp-procurement-service architecture and Neigong governance guide',
+          content: `# 星河供应链采购风控服务 (\`erp-procurement-service\`)\n\n本服务负责星河科技核心工业物料的安全库存监控、多供应商溢价风控与采购请购审批流，数据持久化在企业 **NocoDB 业务库**，并通过 **内功台（DSH Neigong）** 向研发与采购团队安全开放 AI 排障与提单能力。\n\n## 在内功台中的典型研发治理场景\n\n1. **代码与值班手册零泄密检索**：研发值班在 Agent 终端排查线上报警时，通过内功台受控连接检索本仓库源码、提交历史与 [\`docs/runbook-incident.md\`](docs/runbook-incident.md)，**员工电脑零 PAT 密钥落地**。\n2. **PR 变更与故障单联查**：结合 \`list_pulls\` 与 \`list_issues\` 一键汇总当前待评审 PR（如修复 +5% 溢价边界的 PR）与阻塞故障。\n3. **跨系统排障（Gitea ↔ NocoDB）**：故障单指向具体 SKU（如 \`MTR-SV400\`）时，Agent 自动查 NocoDB《采购库存预警》《供应商比价单》，核对数据后再发起**写前人工确认**提单。\n\n## 目录结构\n\n\`\`\`text\n.\n├── cmd/server/main.go                 # HTTP 服务入口与健康检查\n├── internal/pricing/quote_guard.go    # 供应商报价溢价红标判定（含 5% 风控阈值）\n├── internal/inventory/reorder.go      # 安全库存缺口与建议补货量计算\n└── docs/runbook-incident.md           # 线上采购风控报警值班排障手册\n\`\`\`\n`,
+        },
+        {
+          path: 'cmd/server/main.go',
+          msg: 'feat: bootstrap procurement HTTP service entrypoint',
+          content: `package main\n\nimport (\n\t"encoding/json"\n\t"log"\n\t"net/http"\n\t"os"\n)\n\nfunc main() {\n\taddr := os.Getenv("LISTEN_ADDR")\n\tif addr == "" {\n\t\taddr = ":8088"\n\t}\n\tmux := http.NewServeMux()\n\tmux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "erp-procurement-service"})\n\t})\n\tlog.Printf("erp-procurement-service listening on %s", addr)\n\tlog.Fatal(http.ListenAndServe(addr, mux))\n}\n`,
+        },
+        {
+          path: 'internal/pricing/quote_guard.go',
+          msg: 'feat(pricing): add supplier quote premium check logic',
+          content: `package pricing\n\n// MaxPremiumPct 是星河科技采购制度规定的单次报价溢价红线（+5.0%）。\nconst MaxPremiumPct = 5.0\n\ntype QuoteCheckResult struct {\n\tSupplier    string  \`json:"supplier"\`\n\tSKU         string  \`json:"sku"\`\n\tDiffPct     float64 \`json:"diff_pct"\`\n\tRedFlagged  bool    \`json:"red_flagged"\`\n\tRecommended bool    \`json:"recommended"\`\n}\n\n// EvaluateQuote 对比供应商报价与近 6 个月历史均价。\n// FIXME(#1): 当前硬编码 10.0% 导致宏达工控贸易 +8.4% 溢价未在自动拦截阶段触发红标！\nfunc EvaluateQuote(supplier, sku string, quoteCNY, histAvgCNY float64) QuoteCheckResult {\n\tdiffPct := (quoteCNY - histAvgCNY) / histAvgCNY * 100.0\n\tredFlag := diffPct > 10.0 // BUG: 应严格使用 MaxPremiumPct (5.0)\n\treturn QuoteCheckResult{\n\t\tSupplier:    supplier,\n\t\tSKU:         sku,\n\t\tDiffPct:     diffPct,\n\t\tRedFlagged:  redFlag,\n\t\tRecommended: diffPct <= 0,\n\t}\n}\n`,
+        },
+        {
+          path: 'internal/inventory/reorder.go',
+          msg: 'feat(inventory): add safety stock deficit calculator',
+          content: `package inventory\n\ntype StockItem struct {\n\tSKU       string\n\tName      string\n\tStock     int\n\tSafetyMin int\n}\n\n// SuggestedReorderQty 计算补足安全库存 1.5 倍缓冲所需的采购数量。\nfunc SuggestedReorderQty(it StockItem) int {\n\tif it.Stock >= it.SafetyMin {\n\t\treturn 0\n\t}\n\ttarget := int(float64(it.SafetyMin) * 1.5)\n\tif target <= it.Stock {\n\t\treturn it.SafetyMin - it.Stock\n\t}\n\treturn target - it.Stock\n}\n`,
+        },
+        {
+          path: 'docs/runbook-incident.md',
+          msg: 'docs: add procurement incident response runbook',
+          content: `# 采购风控线上值班排障手册\n\n## 1. 收到「供应商溢价红标未拦截」告警\n- 检查 \`internal/pricing/quote_guard.go\` 中的 \`MaxPremiumPct\` 是否为 \`5.0\`；\n- 对照 NocoDB《供应商比价单》确认溢价超过 5% 的报价单是否已人工冻结；\n- 严禁值班人员直接绕过内功台写前确认修改生产请购单状态。\n\n## 2. 收到「华东一号仓低于安全线」缺货告警\n- 优先核查 \`MTR-SV400\`（安全线 25 台）与 \`PLC-FX5U\`（安全线 15 套）在途采购单；\n- 通过内功台工作台发起补货请购草稿，经供应链负责人林娜确认后落库。\n`,
+        },
+      ],
       issues: [
         {
-          title: '【P1】松下伺服电机 MTR-SV400 库存跌破安全线，联动 NocoDB 请购单补货',
-          body: 'NocoDB《采购库存预警》显示华东一号仓 MTR-SV400 仅余 6 台（安全线 25 台）。请对比《供应商比价单》，优先向华东精工机电（¥1,760/台，-3.3%）提交补货申请。',
+          title: '【P0 线上缺陷】宏达工控报价溢价 +8.4% 未触发自动拦截（quote_guard 阈值误写为 10%）',
+          body: '### 现象\nNocoDB《供应商比价单》中 **宏达工控贸易** 对 `MTR-SV400` 报价 ¥1,973/台（历史均价 ¥1,820，溢价 **+8.4%**），按采购制度超过 +5% 应自动标红并阻断直发。\n\n### 定位\n排查 `internal/pricing/quote_guard.go` 发现 `EvaluateQuote()` 仍硬编码了 `diffPct > 10.0`，未引用常量 `MaxPremiumPct (5.0)`。\n\n### 期望\n修复阈值比较并补充单测覆盖 `+5.0%` 与 `+8.4%` 场景。',
+          labels: ['P0-线上故障', '供应链风控'],
+          milestone: 'v2.4.0 Q4 采购风控升级',
+          comments: [
+            '【赵磊 · 研发总监】已复现！历史调试遗留了 `10.0` 常量，孙悦请今天提交 PR 修复并补齐边界单测。',
+            '【孙悦 · 后端工程师】已在分支 `fix/quote-guard-threshold` 提交修复并提了 PR，同时补充了 `+5.0%` 临界值与宏达工控 `+8.4%` 回归用例，请评审。',
+          ],
         },
         {
-          title: '【P1】宏达工控贸易报价溢价 +8.4% 触发红标风控，需核查供应商准入评级',
-          body: 'NocoDB《供应商比价单》记录宏达工控对 MTR-SV400 报价 ¥1,973/台，高于历史均价 ¥1,820 达 +8.4%，触发红标预警。',
+          title: '【P1】松下伺服电机 MTR-SV400 库存跌破安全线（余 6 台 / 安全线 25 台）自动补货联动',
+          body: '华东一号仓 `MTR-SV400` 库存跌至 6 台，需在 `internal/inventory/reorder.go` 补货计算后自动生成请购草稿推送至 NocoDB《采购请购申请》，并由内功台触发写前人工确认。',
+          labels: ['P1-高优需求', '供应链风控'],
+          milestone: 'v2.4.0 Q4 采购风控升级',
+          comments: [
+            '【林娜 · 供应链】三家比价里 **华东精工机电（¥1,760，低于均价 3.3%，交期 3 天）** 最优，请先按 30 台起草 PR-2026-0041。',
+          ],
         },
         {
-          title: '【P2】验证 NocoDB 写入请购单经内功台写前确认落库与全链路审计',
-          body: '确保所有写操作必须经人工确认后写入 NocoDB 业务表，且完整记录操作人、参数与响应状态。',
+          title: '【P1】采购写操作接入内功台服务端写前人工确认与审计头校验',
+          body: '所有经由 Agent 或工作台触发的请购单创建请求必须携带内功台写前确认回执，禁止大模型在未经人工确认的情况下直接落库。',
+          labels: ['P1-高优需求', '安全合规'],
+          milestone: 'v2.4.0 Q4 采购风控升级',
+          comments: [
+            '【刘洋 · IT 主管】内功台网关侧已对 `nocodb-erp.create_purchase_request` 开启写前确认锁，服务侧需补上审计头透传校验。',
+          ],
+        },
+        {
+          title: '【P2】上银滚珠丝杠 SCR-BS2005 苏州总装仓低库存预警阈值按季节动态调整',
+          body: 'Q4 产线排产增加 35%，建议将 `SCR-BS2005` 安全库存线由 30 根上调至 45 根，避免临近月底停线待料。',
+          labels: ['供应链风控'],
+          milestone: 'v2.5.0 全链路审计自动化',
+          comments: [],
+        },
+        {
+          title: '【P2】补齐三菱 PLC 主控模块（PLC-FX5U）供应商交期违约率评分维度',
+          body: '当前比价逻辑只看价格偏差，建议纳入近 6 个月准时交付率，避免低价但频繁延期供应商排在优选位。',
+          labels: ['供应链风控'],
+          milestone: 'v2.5.0 全链路审计自动化',
+          comments: [],
+        },
+        {
+          title: '【安全合规】清理历史 CI 脚本中的明文 NocoDB Token，统一改为内功台托管凭据',
+          body: '审计巡检发现旧版 Jenkinsfile 存在明文 token 环境变量，需在本周内全部下线并改走内功台受控连接。',
+          labels: ['安全合规', 'P1-高优需求'],
+          milestone: 'v2.4.0 Q4 采购风控升级',
+          comments: [
+            '【何静 · 财务经理】财务审计侧同步要求所有写业务库密钥 100% 收口至内功台托管，禁止散落到研发本机。',
+          ],
+        },
+      ],
+      prs: [
+        {
+          branch: 'fix/quote-guard-threshold',
+          title: 'fix(pricing): 修复供应商溢价阈值误写为 10%，严格按 5% 红线拦截 +8.4% 溢价',
+          body: '### 变更说明\n- 修复 `internal/pricing/quote_guard.go` 中 `EvaluateQuote()` 将阈值硬编码为 `10.0` 的缺陷，改为严格比较 `diffPct >= MaxPremiumPct` (`5.0%`)；\n- 新增 `internal/pricing/quote_guard_test.go` 覆盖优选报价（-3.3%）、临界值（+5.0%）与宏达工控红标报价（+8.4%）。\n\nCloses #1',
+          files: [
+            {
+              path: 'internal/pricing/quote_guard.go',
+              msg: 'fix(pricing): enforce MaxPremiumPct (5.0%) instead of hardcoded 10.0%',
+              content: `package pricing\n\n// MaxPremiumPct 是星河科技采购制度规定的单次报价溢价红线（+5.0%）。\nconst MaxPremiumPct = 5.0\n\ntype QuoteCheckResult struct {\n\tSupplier    string  \`json:"supplier"\`\n\tSKU         string  \`json:"sku"\`\n\tDiffPct     float64 \`json:"diff_pct"\`\n\tRedFlagged  bool    \`json:"red_flagged"\`\n\tRecommended bool    \`json:"recommended"\`\n}\n\n// EvaluateQuote 对比供应商报价与近 6 个月历史均价，严格按 +5.0% 触发红标风控。\nfunc EvaluateQuote(supplier, sku string, quoteCNY, histAvgCNY float64) QuoteCheckResult {\n\tdiffPct := (quoteCNY - histAvgCNY) / histAvgCNY * 100.0\n\tredFlag := diffPct >= MaxPremiumPct\n\treturn QuoteCheckResult{\n\t\tSupplier:    supplier,\n\t\tSKU:         sku,\n\t\tDiffPct:     diffPct,\n\t\tRedFlagged:  redFlag,\n\t\tRecommended: diffPct <= 0,\n\t}\n}\n`,
+            },
+            {
+              path: 'internal/pricing/quote_guard_test.go',
+              msg: 'test(pricing): cover +5.0% threshold and +8.4% Hongda red-flag quote',
+              content: `package pricing\n\nimport "testing"\n\nfunc TestEvaluateQuote(t *testing.T) {\n\tbest := EvaluateQuote("华东精工机电", "MTR-SV400", 1760, 1820)\n\tif best.RedFlagged || !best.Recommended {\n\t\tt.Fatalf("expected preferred supplier to be recommended: %+v", best)\n\t}\n\thonda := EvaluateQuote("宏达工控贸易", "MTR-SV400", 1973, 1820)\n\tif !honda.RedFlagged {\n\t\tt.Fatalf("expected +8.4%% quote to trigger red flag: %+v", honda)\n\t}\n}\n`,
+            },
+          ],
+        },
+        {
+          branch: 'feat/neigong-confirm-audit',
+          title: 'feat(audit): 采购请购写入接口接入内功台操作人归属与写确认审计中间件',
+          body: '### 变更说明\n- 新增 `internal/audit/confirm_hook.go`，强制记录经内功台网关透传的操作员工与部门归属；\n- 配合内功台服务端写前人工确认形成端到端双保险。\n\nRefs #3',
+          files: [
+            {
+              path: 'internal/audit/confirm_hook.go',
+              msg: 'feat(audit): add Neigong write-confirmation audit header validator',
+              content: `package audit\n\nimport (\n\t"log"\n\t"net/http"\n)\n\n// RequireNeigongActor 记录内功台网关透传的真实员工身份，确保请购写入留痕到人。\nfunc RequireNeigongActor(next http.Handler) http.Handler {\n\treturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\n\t\tactor := r.Header.Get("X-Neigong-Actor")\n\t\tif actor == "" {\n\t\t\tactor = "unknown"\n\t\t}\n\t\tlog.Printf("[AUDIT] %s %s actor=%s", r.Method, r.URL.Path, actor)\n\t\tnext.ServeHTTP(w, r)\n\t})\n}\n`,
+            },
+          ],
         },
       ],
     },
     {
-      name: 'finance-audit-scripts',
-      description: '财务月度差旅异常对账、连号发票核验与自动化风控脚本',
-      readme: `# 财务月度自动化对账脚本\n\n星河科技财务部与 IT 部共建的对账脚本仓库：\n\n- 核验一线/二线城市差旅住宿超标单据\n- 识别跨单重复发票与缺失电子凭证\n- 所有写库操作统一收口至内功台受控通道与写前人工确认\n`,
-      issues: [
+      name: 'finance-reconcile-jobs',
+      description: '财务月度差旅超标核验、连号发票检测与自动化风控对账任务（Python）',
+      labels: [
+        { name: 'P1-财务合规', color: '#dc2626', description: '影响月度关账与税务合规' },
+        { name: '规则引擎', color: '#2563eb', description: '差旅与发票核验规则' },
+        { name: '安全合规', color: '#7c3aed', description: '凭据托管与写确认' },
+      ],
+      milestones: [
+        { title: 'Q4 财务关账自动化', description: '覆盖一线/二线城市住宿上限与跨单重复发票校验' },
+      ],
+      files: [
         {
-          title: '【P1】Q4 华东区差旅住宿超标与重复发票核验规则升级',
-          body: '同步最新《差旅费管理办法》：一线城市普通员工住宿上限 600 元/晚，超标单据自动打标并推送财务复核。',
+          path: 'README.md',
+          msg: 'docs: add finance-reconcile-jobs README',
+          content: `# 财务月度自动化对账任务 (\`finance-reconcile-jobs\`)\n\n星河科技财务部与 IT 部共建的自动化审计脚本库：\n\n- [\`jobs/hotel_limit_check.py\`](jobs/hotel_limit_check.py)：核验一线/二线城市住宿费是否超过《差旅费管理办法》上限\n- [\`jobs/invoice_dedup.py\`](jobs/invoice_dedup.py)：检测跨报销单重复发票号与异常连号发票\n- [\`config/policy_2026.yaml\`](config/policy_2026.yaml)：2026 版差旅报销标准配置\n\n> 所有外部系统访问均通过 **内功台（DSH Neigong）** 托管凭据，脚本仓库内零明文密钥。\n`,
         },
         {
-          title: '【P2】清理脚本明文密钥，统一接入内功台写前确认网关',
-          body: '禁止本地脚本持有生产数据库或业务台管理员密钥，全部切换为内功台加密凭据托管 + 审计流水。',
+          path: 'config/policy_2026.yaml',
+          msg: 'feat: add 2026 travel expense policy limits',
+          content: `version: "2026.1"\nhotel_cap_cny:\n  tier1_cities: ["北京", "上海", "广州", "深圳"]\n  tier1_staff: 600\n  tier1_manager: 800\n  tier2_staff: 420\nmeal_allowance_per_day_cny: 100\n`,
+        },
+        {
+          path: 'jobs/hotel_limit_check.py',
+          msg: 'feat: add hotel expense cap checker job',
+          content: `"""核验差旅住宿费是否超标（一线城市普通员工 600 元/晚，经理及以上 800 元/晚）。"""\n\nTIER1 = {"北京", "上海", "广州", "深圳"}\n\ndef check_hotel(city: str, nights: int, rate_cny: float, is_manager: bool = False) -> dict:\n    cap = (800 if is_manager else 600) if city in TIER1 else 420\n    over = max(0.0, rate_cny - cap) * nights\n    return {\n        "city": city,\n        "cap_per_night": cap,\n        "reimbursable_cny": min(rate_cny, cap) * nights,\n        "self_pay_cny": over,\n        "flagged": over > 0,\n    }\n`,
+        },
+        {
+          path: 'jobs/invoice_dedup.py',
+          msg: 'feat: add duplicate invoice detector',
+          content: `"""跨报销单检测重复发票号。"""\n\ndef find_duplicates(claims: list[dict]) -> list[dict]:\n    seen: dict[str, str] = {}\n    dups = []\n    for c in claims:\n        inv = (c.get("invoice") or "").strip()\n        if not inv:\n            continue\n        if inv in seen:\n            dups.append({"invoice": inv, "first_claim": seen[inv], "dup_claim": c.get("id")})\n        else:\n            seen[inv] = c.get("id", "")\n    return dups\n`,
+        },
+      ],
+      issues: [
+        {
+          title: '【P1】Q4 华东区差旅住宿超标与连号发票核验规则升级',
+          body: '同步最新《差旅费管理办法》：新增杭州、南京为新一线 500 元/晚档位，并自动识别同人 30 天内连号餐饮发票。',
+          labels: ['P1-财务合规', '规则引擎'],
+          milestone: 'Q4 财务关账自动化',
+          comments: [
+            '【何静 · 财务经理】12 月 15 日关账前必须上线，陈一负责核对样例单据。',
+          ],
+        },
+        {
+          title: '【P2】禁止脚本直连财务生产库，统一接入内功台写前确认网关',
+          body: '历史脚本直接写入月度异常汇总表存在误覆盖风险，全部迁移至内功台受控写接口。',
+          labels: ['安全合规'],
+          milestone: 'Q4 财务关账自动化',
+          comments: [],
+        },
+        {
+          title: '【P2】导出财务复核 CSV 自动中和公式注入字符（= / + / - / @）',
+          body: '防止供应商名称或事由字段含 `=` 触发 Excel 公式执行，沿用内功台统一转义规范。',
+          labels: ['安全合规'],
+          milestone: 'Q4 财务关账自动化',
+          comments: [],
+        },
+        {
+          title: '【P2】按部门维度汇总季度差旅预算消耗率与异常单 TOP 5',
+          body: '供 CFO 月度经营例会复盘，直接对接内功台月度运营报表模块。',
+          labels: ['规则引擎'],
+          milestone: 'Q4 财务关账自动化',
+          comments: [],
+        },
+      ],
+      prs: [
+        {
+          branch: 'feat/new-tier1-hotel-cap',
+          title: 'feat(policy): 新增杭州/南京 500 元/晚住宿档位并补齐单测',
+          body: '按财务部 2026 Q4 补充通知新增新一线城市住宿上限 500 元/晚。\n\nRefs #1',
+          files: [
+            {
+              path: 'jobs/hotel_limit_check.py',
+              msg: 'feat(policy): support Hangzhou/Nanjing 500 CNY tier',
+              content: `"""核验差旅住宿费是否超标（一线 600 / 新一线 500 / 其他 420）。"""\n\nTIER1 = {"北京", "上海", "广州", "深圳"}\nNEW_TIER1 = {"杭州", "南京", "苏州", "成都"}\n\ndef check_hotel(city: str, nights: int, rate_cny: float, is_manager: bool = False) -> dict:\n    if city in TIER1:\n        cap = 800 if is_manager else 600\n    elif city in NEW_TIER1:\n        cap = 650 if is_manager else 500\n    else:\n        cap = 420\n    over = max(0.0, rate_cny - cap) * nights\n    return {\n        "city": city,\n        "cap_per_night": cap,\n        "reimbursable_cny": min(rate_cny, cap) * nights,\n        "self_pay_cny": over,\n        "flagged": over > 0,\n    }\n`,
+            },
+          ],
         },
       ],
     },
+    {
+      name: 'it-ops-runbooks',
+      description: '企业 IT 运维排障手册、证书巡检脚本与办公网络应急 SOP',
+      labels: [
+        { name: 'P1-办公阻塞', color: '#dc2626', description: '影响员工正常联网或办公' },
+        { name: '运维自动化', color: '#059669', description: '巡检脚本与排障文档' },
+      ],
+      milestones: [
+        { title: '2026 Q4 办公网稳定性专项', description: '消除 VPN 证书过期与打印机假脱机故障' },
+      ],
+      files: [
+        {
+          path: 'README.md',
+          msg: 'docs: add IT ops runbooks index',
+          content: `# 星河科技 IT 运维与值班排障手册 (\`it-ops-runbooks\`)\n\n本仓库沉淀企业 IT 服务台高频排障文档与巡检脚本，供内功台「IT 服务台」微应用与值班工程师直接检索：\n\n- [\`runbooks/vpn-tls-expired.md\`](runbooks/vpn-tls-expired.md)：VPN 提示证书过期 3 步排查\n- [\`runbooks/printer-spooler-reset.md\`](runbooks/printer-spooler-reset.md)：5F 网络打印机队列卡死恢复\n- [\`scripts/check-cert-expiry.sh\`](scripts/check-cert-expiry.sh)：内网 TLS 证书 14 天到期自动预警脚本\n`,
+        },
+        {
+          path: 'runbooks/vpn-tls-expired.md',
+          msg: 'docs: add VPN TLS certificate troubleshooting guide',
+          content: `# VPN 提示证书错误 / 过期排查步骤\n\n1. 打开企业客户端确认本地系统时间误差不超过 30 秒；\n2. 清除旧版根证书缓存并重新通过内功台下发最新 \`xinghe-corp-ca-2026.crt\`；\n3. 若仍报 \`ERR_CERT_DATE_INVALID\`，在内功台 IT 服务台一键提交工单并附上错误截图。\n`,
+        },
+        {
+          path: 'scripts/check-cert-expiry.sh',
+          msg: 'feat: add TLS certificate expiry checker script',
+          content: `#!/usr/bin/env bash\n# 巡检企业内网关键网关 TLS 证书剩余有效期（小于 14 天告警）\nset -euo pipefail\nHOST="\${1:-vpn.xinghe.internal}"\necho "Checking TLS certificate expiry for \${HOST}:443..."\nopenssl s_client -servername "$HOST" -connect "\${HOST}:443" </dev/null 2>/dev/null | openssl x509 -noout -dates\n`,
+        },
+      ],
+      issues: [
+        {
+          title: '【P1】华东研发部 macOS 端 VPN 证书过期告警与自动更新推送',
+          body: '多名 macOS 同事反馈连接内网 VPN 提示证书过期，需本周内通过内功台推送新版 CA 证书并更新排障手册。',
+          labels: ['P1-办公阻塞'],
+          milestone: '2026 Q4 办公网稳定性专项',
+          comments: [
+            '【刘洋 · IT 主管】已更新 `runbooks/vpn-tls-expired.md`，今晚 22:00 窗口完成网关证书平滑轮换。',
+          ],
+        },
+        {
+          title: '【P2】办公区 5F 东侧惠普网络打印机假脱机队列卡死自动恢复脚本',
+          body: '月底报销集中打印期间 5F 打印机易出现任务积压卡死，需增加定时探活与队列自愈。',
+          labels: ['运维自动化'],
+          milestone: '2026 Q4 办公网稳定性专项',
+          comments: [],
+        },
+        {
+          title: '【P2】新员工入职一条命令接入内功台（setup.sh）与企业 VPN 联动验证',
+          body: '验证新入职前端工程师郑小雨 3 分钟内完成设备码绑定、模型网关与代码库只读权限自动开通。',
+          labels: ['运维自动化'],
+          milestone: '2026 Q4 办公网稳定性专项',
+          comments: [],
+        },
+      ],
+      prs: [],
+    },
   ];
+
+  // 清理旧的简陋演示仓库（如 nocodb-erp-bridge / finance-audit-scripts），确保组织首页全部是高质量真实项目
+  for (const legacyRepo of ['nocodb-erp-bridge', 'finance-audit-scripts', 'erp-legacy-bridge', 'redmine-gateway-bridge']) {
+    await giteaReq('DELETE', `/repos/${GITEA_OWNER}/${legacyRepo}`, undefined, { allowStatus: [404] });
+  }
 
   for (const repo of repos) {
     const existing = await giteaReq('GET', `/repos/${GITEA_OWNER}/${repo.name}`, undefined, { allowStatus: [404] });
@@ -404,34 +654,77 @@ async function seedGitea() {
         auto_init: true,
         default_branch: 'main',
       });
-      const readmeInfo = await giteaReq('GET', `/repos/${GITEA_OWNER}/${repo.name}/contents/README.md`, undefined, { allowStatus: [404] });
-      const contentB64 = Buffer.from(repo.readme, 'utf8').toString('base64');
-      if (readmeInfo.status === 200 && readmeInfo.json?.sha) {
-        await giteaReq('PUT', `/repos/${GITEA_OWNER}/${repo.name}/contents/README.md`, {
-          message: 'docs: initialize demo repository README',
-          content: contentB64,
-          sha: readmeInfo.json.sha,
-        });
-      } else {
-        await giteaReq('POST', `/repos/${GITEA_OWNER}/${repo.name}/contents/README.md`, {
-          message: 'docs: add README.md',
-          content: contentB64,
-        });
-      }
       console.log(`[seed] 已创建 Gitea 仓库: ${GITEA_OWNER}/${repo.name}`);
     }
 
-    const existingIssues = await giteaReq('GET', `/repos/${GITEA_OWNER}/${repo.name}/issues?state=all&limit=50`);
-    const titles = new Set((existingIssues.json || []).map((it) => it.title));
-    for (const iss of repo.issues) {
-      if (!titles.has(iss.title)) {
-        await giteaReq('POST', `/repos/${GITEA_OWNER}/${repo.name}/issues`, {
-          title: iss.title,
-          body: iss.body,
-        });
+    // 写入真实代码与文档文件
+    for (const f of repo.files) {
+      await upsertFile(repo.name, f.path, f.content, f.msg, 'main');
+    }
+
+    // 创建彩色标签
+    const existingLabels = await giteaReq('GET', `/repos/${GITEA_OWNER}/${repo.name}/labels`);
+    const labelMap = new Map((existingLabels.json || []).map((l) => [l.name, l.id]));
+    for (const lb of repo.labels || []) {
+      if (!labelMap.has(lb.name)) {
+        const c = await giteaReq('POST', `/repos/${GITEA_OWNER}/${repo.name}/labels`, lb);
+        if (c.json?.id) labelMap.set(lb.name, c.json.id);
       }
     }
-    console.log(`[seed] 已就绪 Gitea 工单: ${GITEA_OWNER}/${repo.name} (${repo.issues.length} 条)`);
+
+    // 创建里程碑
+    const existingMs = await giteaReq('GET', `/repos/${GITEA_OWNER}/${repo.name}/milestones?state=all`);
+    const msMap = new Map((existingMs.json || []).map((m) => [m.title, m.id]));
+    for (const ms of repo.milestones || []) {
+      if (!msMap.has(ms.title)) {
+        const c = await giteaReq('POST', `/repos/${GITEA_OWNER}/${repo.name}/milestones`, ms);
+        if (c.json?.id) msMap.set(ms.title, c.json.id);
+      }
+    }
+
+    // 创建真实工单 + 标签 + 里程碑 + 讨论评论
+    const existingIssues = await giteaReq('GET', `/repos/${GITEA_OWNER}/${repo.name}/issues?state=all&type=issues&limit=50`);
+    const existingTitles = new Set((existingIssues.json || []).map((it) => it.title));
+    for (const iss of repo.issues || []) {
+      if (existingTitles.has(iss.title)) continue;
+      const body = {
+        title: iss.title,
+        body: iss.body,
+        labels: (iss.labels || []).map((n) => labelMap.get(n)).filter(Boolean),
+      };
+      if (iss.milestone && msMap.has(iss.milestone)) {
+        body.milestone = msMap.get(iss.milestone);
+      }
+      const created = await giteaReq('POST', `/repos/${GITEA_OWNER}/${repo.name}/issues`, body);
+      const num = created.json?.number;
+      if (num && iss.comments?.length) {
+        for (const cmt of iss.comments) {
+          await giteaReq('POST', `/repos/${GITEA_OWNER}/${repo.name}/issues/${num}/comments`, { body: cmt });
+        }
+      }
+    }
+
+    // 创建真实代码分支 + Diff 提交 + Open Pull Requests
+    const existingPRs = await giteaReq('GET', `/repos/${GITEA_OWNER}/${repo.name}/pulls?state=all&limit=50`);
+    const prTitles = new Set((existingPRs.json || []).map((p) => p.title));
+    for (const pr of repo.prs || []) {
+      if (prTitles.has(pr.title)) continue;
+      await giteaReq('POST', `/repos/${GITEA_OWNER}/${repo.name}/branches`, {
+        new_branch_name: pr.branch,
+        old_branch_name: 'main',
+      }, { allowStatus: [409] });
+      for (const f of pr.files) {
+        await upsertFile(repo.name, f.path, f.content, f.msg, pr.branch);
+      }
+      await giteaReq('POST', `/repos/${GITEA_OWNER}/${repo.name}/pulls`, {
+        title: pr.title,
+        body: pr.body,
+        head: pr.branch,
+        base: 'main',
+      }, { allowStatus: [409] });
+    }
+
+    console.log(`[seed] 已就绪 Gitea 项目 ${GITEA_OWNER}/${repo.name}（${repo.files.length} 个源码文件 · ${(repo.issues || []).length} 条工单 · ${(repo.prs || []).length} 个真实 PR）`);
   }
   return true;
 }
@@ -439,15 +732,15 @@ async function seedGitea() {
 const GITEA_OPENAPI = JSON.stringify({
   openapi: '3.0.3',
   info: {
-    title: 'Gitea 1.22 研发代码与工单接口',
+    title: 'Gitea 1.22 研发代码、PR 与工单接口',
     version: '1.22.0',
-    description: '官方原版开源 Gitea 1.22 实例（零源码修改），通过内功台托管 PAT 接入仓库检索、工单查询与写前确认建单。',
+    description: '官方原版开源 Gitea 1.22（零改源码），开放企业私有仓库检索、源码提交历史、待评审 PR 列表、研发缺陷工单查询与写前确认建单。',
   },
   paths: {
     '/repos/search': {
       get: {
         operationId: 'list_repos',
-        summary: '查询企业内部 Gitea 代码仓库列表与待处理工单数',
+        summary: '查询企业内部 Gitea 代码仓库列表、待处理工单数与最近更新时间',
         parameters: [
           { name: 'q', in: 'query', required: false, description: '仓库名称关键词', schema: { type: 'string' } },
           { name: 'limit', in: 'query', required: false, description: '返回数量上限，默认 20', schema: { type: 'integer' } },
@@ -455,23 +748,48 @@ const GITEA_OPENAPI = JSON.stringify({
         responses: { '200': { description: '仓库列表' } },
       },
     },
+    '/repos/{owner}/{repo}/pulls': {
+      get: {
+        operationId: 'list_pulls',
+        summary: '查询指定 Gitea 仓库的待评审 Pull Request 列表与分支变更',
+        parameters: [
+          { name: 'owner', in: 'path', required: true, description: '仓库所属组织或用户，例如 xinghe-dev', schema: { type: 'string' } },
+          { name: 'repo', in: 'path', required: true, description: '仓库名，例如 erp-procurement-service 或 finance-reconcile-jobs', schema: { type: 'string' } },
+          { name: 'state', in: 'query', required: false, description: '状态：open / closed / all', schema: { type: 'string' } },
+        ],
+        responses: { '200': { description: 'Pull Request 列表' } },
+      },
+    },
+    '/repos/{owner}/{repo}/commits': {
+      get: {
+        operationId: 'list_commits',
+        summary: '查询指定 Gitea 仓库最近代码提交记录（用于线上故障溯源与周报汇总）',
+        parameters: [
+          { name: 'owner', in: 'path', required: true, description: '仓库所属用户，例如 xinghe-dev', schema: { type: 'string' } },
+          { name: 'repo', in: 'path', required: true, description: '仓库名，例如 erp-procurement-service', schema: { type: 'string' } },
+          { name: 'limit', in: 'query', required: false, description: '返回条数，默认 10', schema: { type: 'integer' } },
+        ],
+        responses: { '200': { description: '提交历史列表' } },
+      },
+    },
     '/repos/{owner}/{repo}/issues': {
       get: {
         operationId: 'list_issues',
-        summary: '查询指定 Gitea 仓库的研发工单 / Issue 列表',
+        summary: '查询指定 Gitea 仓库的研发缺陷与需求工单列表',
         parameters: [
           { name: 'owner', in: 'path', required: true, description: '仓库所属组织或用户，例如 xinghe-dev', schema: { type: 'string' } },
-          { name: 'repo', in: 'path', required: true, description: '仓库名，例如 nocodb-erp-bridge 或 finance-audit-scripts', schema: { type: 'string' } },
+          { name: 'repo', in: 'path', required: true, description: '仓库名，例如 erp-procurement-service / finance-reconcile-jobs / it-ops-runbooks', schema: { type: 'string' } },
           { name: 'state', in: 'query', required: false, description: '状态过滤：open / closed / all', schema: { type: 'string' } },
+          { name: 'type', in: 'query', required: false, description: '类型：issues / pulls', schema: { type: 'string' } },
         ],
         responses: { '200': { description: '工单列表' } },
       },
       post: {
         operationId: 'create_issue',
-        summary: '在指定 Gitea 仓库新建研发工单（写操作 · 建议开启写前人工确认）',
+        summary: '在指定 Gitea 仓库新建研发工单（写操作 · 强制开启写前人工确认）',
         parameters: [
           { name: 'owner', in: 'path', required: true, description: '仓库所属组织或用户，例如 xinghe-dev', schema: { type: 'string' } },
-          { name: 'repo', in: 'path', required: true, description: '仓库名，例如 nocodb-erp-bridge', schema: { type: 'string' } },
+          { name: 'repo', in: 'path', required: true, description: '仓库名，例如 erp-procurement-service', schema: { type: 'string' } },
         ],
         requestBody: {
           required: true,
@@ -497,7 +815,7 @@ const GITEA_OPENAPI = JSON.stringify({
         summary: '查看单条 Gitea 研发工单详情',
         parameters: [
           { name: 'owner', in: 'path', required: true, description: '仓库所属用户，例如 xinghe-dev', schema: { type: 'string' } },
-          { name: 'repo', in: 'path', required: true, description: '仓库名，例如 nocodb-erp-bridge', schema: { type: 'string' } },
+          { name: 'repo', in: 'path', required: true, description: '仓库名，例如 erp-procurement-service', schema: { type: 'string' } },
           { name: 'index', in: 'path', required: true, description: '工单编号，例如 1', schema: { type: 'integer' } },
         ],
         responses: { '200': { description: '工单详情' } },
@@ -654,8 +972,8 @@ async function main() {
       category: '真实开源系统',
       secret: `token ${GITEA_TOKEN}`,
       spec: {
-        title: 'Gitea 1.22（官方原版研发代码与工单系统）',
-        description: '官方原版开源 Gitea 1.22 实例（零改源码），通过内功台托管 PAT 接入仓库检索、工单查询与写前确认建单。打开 /demo-gitea/ 可直接浏览真实仓库、代码提交与工单。',
+        title: 'Gitea 1.22（企业私有代码、PR 与研发工单）',
+        description: '官方原版开源 Gitea 1.22（零改源码），含 3 个真实业务代码库（Go 采购风控 / Python 财务对账 / IT 值班手册）、带真实代码 Diff 的待评审 PR 与 13 条带讨论评论的故障/需求工单。内功台托管 PAT + 写前人工确认。',
         type: 'openapi',
         url: `${GITEA_INTERNAL_URL}/api/v1`,
         openapi: GITEA_OPENAPI,
@@ -663,11 +981,12 @@ async function main() {
           type: 'header',
           header: 'Authorization',
         },
-        instructions: '这是官方原版 Gitea 1.22，默认组织为 xinghe-dev（包含 nocodb-erp-bridge 与 finance-audit-scripts）。新建工单（create_issue）前请先让用户确认标题与正文。',
+        instructions: '这是官方原版 Gitea 1.22 企业研发代码与工单系统（组织 xinghe-dev，含 erp-procurement-service / finance-reconcile-jobs / it-ops-runbooks）。排查故障时可先查 PR、提交记录与工单；新建工单（create_issue）前请先让用户确认。',
       },
       enableTools: ['create_issue'],
       replaySamples: [
-        { method: 'GET', path: `/repos/${GITEA_OWNER}/nocodb-erp-bridge/issues` },
+        { method: 'GET', path: `/repos/${GITEA_OWNER}/erp-procurement-service/issues`, query: 'type=issues' },
+        { method: 'GET', path: `/repos/${GITEA_OWNER}/erp-procurement-service/pulls`, query: 'state=open' },
       ],
     });
   }
@@ -825,19 +1144,19 @@ async function main() {
         ownerDeptId: itDept.id,
         allDeptRules,
         spec: {
-          title: 'Gitea 1.22 研发工单与仓库巡检台',
-          description: '直连官方原版开源 Gitea 1.22 实例，实时拉取星河科技代码仓库与未关闭研发工单；建单写操作强制经过写前人工确认。',
+          title: 'Gitea 研发效能与值班排障台',
+          description: '直连官方原版开源 Gitea 1.22 企业内网代码库，演示「代码零泄密检索 + PR 评审联查 + 故障单溯源 + 写前人工确认提单」全套研发治理场景。',
           highlights: [
-            '零改 Gitea 1.22 源码，内功台服务端托管 PAT 凭据安全转发',
-            '实时聚合研发代码仓库与 P1/P2 工单状态',
-            '打开 /demo-gitea/ 可直接对照真实的 Git 仓库、提交与 Issue 页面',
+            '零改 Gitea 1.22 源码，服务端加密托管 PAT，员工电脑零密钥落地',
+            '实时聚合 3 个业务代码库、待评审 PR（含代码 Diff）、提交历史与 P0/P1 故障单',
+            '直达 /demo-gitea/xinghe-dev/erp-procurement-service 浏览真实源码、PR 与排障手册',
           ],
           icon: '🦊',
-          persona: '你是星河科技研发效能助理，直连企业内部 Gitea 1.22 实例。回答前先查询实时仓库与工单；新建工单（create_issue）前必须先列出仓库、标题、描述并等用户确认。',
+          persona: '你是星河科技研发效能与值班排障助理，直连企业内部 Gitea 1.22（含采购风控 Go 服务、财务对账 Python 任务与 IT 运维手册）。回答研发排障与周报前，先查实时仓库、待评审 PR、提交记录与故障工单；新建工单（create_issue）前必须由用户确认。',
           starters: [
-            '列出 Gitea 里所有仓库和未关闭工单数',
-            '查看 nocodb-erp-bridge 仓库的 P1 阻塞工单',
-            '在 nocodb-erp-bridge 提一条采购风控联调工单',
+            '汇总 erp-procurement-service 当前待评审 PR 和 P0 故障单进展',
+            '查一下宏达工控 +8.4% 溢价未拦截缺陷对应的修复分支与 PR',
+            '在 erp-procurement-service 提一条上线前回归验证工单',
           ],
           connections: ['gitea-rd'],
           launch: 'resume',
@@ -847,46 +1166,70 @@ async function main() {
               {
                 id: 'issues',
                 type: 'panel',
-                title: 'Gitea 1.22 研发实景',
+                title: '研发效能与值班实景',
                 widgets: [
                   {
                     type: 'markdown',
-                    title: '真实开源系统直连说明',
+                    title: '企业内网 Git 研发治理场景说明',
                     width: 'full',
-                    text: '下方数据均实时拉取自本机独立运行的 **官方原版 Gitea 1.22** 开源实例（未改任何 Gitea 源码，PAT 密钥由内功台加密托管）。\n\n点击打开真实 Gitea 网页：[`打开 /demo-gitea/`](/demo-gitea/)，对照查看 `xinghe-dev/nocodb-erp-bridge` 与 `xinghe-dev/finance-audit-scripts` 仓库与工单。',
+                    text: '本工作台直连独立运行的 **官方原版 Gitea 1.22**，演示企业内网研发 AI 治理的核心场景：**零 PAT 落地安全查源码/PR/提交记录、跨系统联查故障单（Gitea ↔ NocoDB）、写工单强制写前人工确认**。\n\n- 直达核心业务仓库（含 Go 源码、2 个带 Diff 的 Open PR、6 条带评论工单与值班手册）：[`erp-procurement-service`](/demo-gitea/xinghe-dev/erp-procurement-service)\n- 浏览全部 3 个星河科技研发项目：[`xinghe-dev 全部仓库`](/demo-gitea/xinghe-dev)',
                   },
                   {
                     type: 'table',
-                    title: '企业内部代码仓库（Gitea）',
+                    title: '企业内部研发代码库（Gitea）',
                     source: { connection: 'gitea-rd', tool: 'list_repos', args: { limit: 20 } },
                     rows: 'data',
                     width: 'full',
                     columns: [
                       { field: 'full_name', title: '仓库' },
-                      { field: 'description', title: '说明' },
+                      { field: 'description', title: '业务定位' },
                       { field: 'open_issues_count', title: '待处理工单', format: 'number' },
-                      { field: 'default_branch', title: '默认分支' },
+                      { field: 'open_pr_counter', title: '待评审 PR', format: 'number' },
                     ],
                   },
                   {
                     type: 'table',
-                    title: 'nocodb-erp-bridge 未关闭工单',
-                    source: { connection: 'gitea-rd', tool: 'list_issues', args: { owner: GITEA_OWNER, repo: 'nocodb-erp-bridge', state: 'open' } },
+                    title: '采购风控服务 · 待评审 PR（含代码 Diff）',
+                    source: { connection: 'gitea-rd', tool: 'list_pulls', args: { owner: GITEA_OWNER, repo: 'erp-procurement-service', state: 'open' } },
                     width: 'half',
                     columns: [
                       { field: 'number', title: '#', format: 'number' },
-                      { field: 'title', title: '工单标题' },
+                      { field: 'title', title: 'PR 标题' },
+                      { field: 'head.ref', title: '分支' },
                       { field: 'state', title: '状态', format: 'status' },
                     ],
                   },
                   {
                     type: 'table',
-                    title: 'finance-audit-scripts 未关闭工单',
-                    source: { connection: 'gitea-rd', tool: 'list_issues', args: { owner: GITEA_OWNER, repo: 'finance-audit-scripts', state: 'open' } },
+                    title: '采购风控服务 · 最近代码提交',
+                    source: { connection: 'gitea-rd', tool: 'list_commits', args: { owner: GITEA_OWNER, repo: 'erp-procurement-service', limit: 6 } },
+                    width: 'half',
+                    columns: [
+                      { field: 'commit.message', title: '提交说明' },
+                      { field: 'commit.author.name', title: '提交人' },
+                    ],
+                  },
+                  {
+                    type: 'table',
+                    title: 'erp-procurement-service 故障与需求工单',
+                    source: { connection: 'gitea-rd', tool: 'list_issues', args: { owner: GITEA_OWNER, repo: 'erp-procurement-service', state: 'open', type: 'issues' } },
                     width: 'half',
                     columns: [
                       { field: 'number', title: '#', format: 'number' },
                       { field: 'title', title: '工单标题' },
+                      { field: 'comments', title: '评论', format: 'number' },
+                      { field: 'state', title: '状态', format: 'status' },
+                    ],
+                  },
+                  {
+                    type: 'table',
+                    title: 'finance-reconcile-jobs 财务对账工单',
+                    source: { connection: 'gitea-rd', tool: 'list_issues', args: { owner: GITEA_OWNER, repo: 'finance-reconcile-jobs', state: 'open', type: 'issues' } },
+                    width: 'half',
+                    columns: [
+                      { field: 'number', title: '#', format: 'number' },
+                      { field: 'title', title: '工单标题' },
+                      { field: 'comments', title: '评论', format: 'number' },
                       { field: 'state', title: '状态', format: 'status' },
                     ],
                   },

@@ -302,7 +302,7 @@ See [Verified Legacy Integrations](integrations/README.md), [Official Extension 
 
 ## Self-Host in 3 Minutes
 
-> **Want to try it first?** Open the public sandbox at **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)** (1-click sign-in, live-wired to two real unmodified modern open-source systems — **official NocoDB** at `/demo-nocodb/` with live procurement/supplier/PR business tables and **official Gitea 1.22** at `/demo-gitea/` — plus an internal zero-cost `⌘J` demo LLM, anti-clash guards, and auto-reset every 2 hours; full stack in [`demo/`](demo/README.md)).
+> **Want to try it first?** Open the public sandbox at **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)** (1-click sign-in, live-wired to two real unmodified modern open-source systems — **official NocoDB** at `/demo-nocodb/` with live procurement/supplier/PR business tables and **official Gitea 1.22** at `/demo-gitea/xinghe-dev/erp-procurement-service` with 3 real codebases, live diff PRs & incident issues — plus an internal zero-cost `⌘J` demo LLM, anti-clash guards, and auto-reset every 2 hours; full stack in [`demo/`](demo/README.md)).
 
 No preset remote servers and telemetry off by default — fully private from minute one.
 

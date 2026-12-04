@@ -76,7 +76,7 @@ build_demo_systems_json() {
       noco_url="$sp"
     fi
   fi
-  printf '[{"name":"NocoDB 企业业务台（采购库存与供应商）","tag":"开源多维库 · 免登直达","url":"%s","desc":"零改源码运行官方 NocoDB（采购库存预警 / 供应商比价 / 请购申请），托管 xc-token + 写前人工确认"},{"name":"Gitea 1.22（开源研发代码与工单）","tag":"托管 PAT + 写确认","url":"/demo-gitea/","desc":"零改源码运行官方 Gitea 1.22 仓库与 Issue 系统，由内功台托管密钥并对写操作强制人工确认"}]' "$noco_url"
+  printf '[{"name":"NocoDB 企业业务台（采购库存与供应商）","tag":"开源多维库 · 免登直达","url":"%s","desc":"零改源码运行官方 NocoDB（采购库存预警 / 供应商比价 / 请购申请），托管 xc-token + 写前人工确认"},{"name":"Gitea 1.22（内网代码、PR 与研发工单）","tag":"研发效能 · 直达项目","url":"/demo-gitea/xinghe-dev/erp-procurement-service","desc":"3 个真实业务代码库（Go 采购风控 / Python 财务对账 / IT 排障手册），含真实代码 Diff PR 与 13 条故障单"}]' "$noco_url"
 }
 
 ensure_dirs_and_net() {

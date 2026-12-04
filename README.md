@@ -302,7 +302,7 @@ flowchart LR
 
 ## 内网部署：三分钟跑起双端底座
 
-> **先在线试用？** 可直接打开公开体验站 **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)**（一键免填密码进入，零改源码真实对接两套现代开源系统：**NocoDB 企业业务台** `/demo-nocodb/` 采购库存/供应商比价/请购申请多维库 + **Gitea 1.22** `/demo-gitea/` 研发代码与工单，内置纯内网零成本 `⌘J` 演示模型、防打架锁与每 2 小时自动重置；完整沙盒见 [`demo/`](demo/README.md)）。
+> **先在线试用？** 可直接打开公开体验站 **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)**（一键免填密码进入，零改源码真实对接两套现代开源系统：**NocoDB 企业业务台** `/demo-nocodb/` 采购库存/供应商比价/请购申请多维库 + **Gitea 1.22 研发代码库** `/demo-gitea/xinghe-dev/erp-procurement-service` 含 3 个真实业务项目、带 Diff 的 PR 与故障排障工单，内置纯内网零成本 `⌘J` 演示模型、防打架锁与每 2 小时自动重置；完整沙盒见 [`demo/`](demo/README.md)）。
 
 默认不预设任何外部云端地址，遥测默认关闭，完整私有化可控。
 
