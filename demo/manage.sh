@@ -1,18 +1,13 @@
 #!/usr/bin/env bash
-# 公开体验站全栈运维脚本（纯 docker 命令，零 docker compose 依赖）
-# 管理 5 个完全隔离的容器（全部对接真实官方开源老系统，无自写 mock 网页）：
-#   - neigong-demo-postgres (PostgreSQL)
-#   - neigong-demo-redmine  (官方原版 Redmine 6，SQLite，挂在 /demo-redmine/)
-#   - neigong-demo-gitea    (官方原版 Gitea 1.22，SQLite，挂在 /demo-gitea/)
-#   - neigong-demo-llm      (纯内网零成本演示 LLM，仅供 ⌘J 管理助手，不对外暴露)
+# 公开体验站全栈运维脚本（纯 docker 命令，并行启动提速，零 docker compose 依赖）
+# 管理 5 个隔离容器（两套现代官方原版开源系统，零自写 mock 网页）：
+#   - neigong-demo-postgres (PostgreSQL 17)
+#   - neigong-demo-nocodb   (官方原版 NocoDB 企业业务台 / 多维库，免登 Shared Base)
+#   - neigong-demo-gitea    (官方原版 Gitea 1.22 研发代码与工单，挂在 /demo-gitea/)
+#   - neigong-demo-llm      (纯内网 2MB 零成本演示模型，仅供 ⌘J 助手，不对外暴露)
 #   - neigong-demo-server   (内功台单容器，公开体验站防打架安全锁开启)
 #
-# 用法：
-#   ./manage.sh start    # 启动整套栈（不清空现有数据）
-#   ./manage.sh stop     # 停止体验站全部容器
-#   ./manage.sh seed     # 仅重新执行老系统接入与工作台初始化
-#   ./manage.sh reset    # 定时重置：清空数据并重新初始化两套开源老系统与工作台
-#   ./manage.sh status   # 查看容器状态与健康检查
+# 用法：./manage.sh {start|stop|seed|reset|status}
 
 set -euo pipefail
 
@@ -28,14 +23,14 @@ fi
 NET="${DEMO_NET:-dsh-neigong-demo-net}"
 NEIGONG_IMAGE="${NEIGONG_IMAGE:-${DSH_NEIGONG_IMAGE:-ghcr.io/vibeinging/dsh-neigong:v0.1.1}}"
 LLM_IMAGE="${LLM_IMAGE:-dsh-neigong-demo-llm:v0.1.1}"
-REDMINE_IMAGE="${REDMINE_IMAGE:-redmine:6-alpine}"
+NOCODB_IMAGE="${NOCODB_IMAGE:-nocodb/nocodb:latest}"
 GITEA_IMAGE="${GITEA_IMAGE:-gitea/gitea:1.22-rootless}"
 PG_IMAGE="${PG_IMAGE:-postgres:17-alpine}"
 NODE_IMAGE="${NODE_IMAGE:-node:22-bookworm-slim}"
 
 PG_NAME="neigong-demo-postgres"
 LLM_NAME="neigong-demo-llm"
-REDMINE_NAME="neigong-demo-redmine"
+NOCODB_NAME="neigong-demo-nocodb"
 GITEA_NAME="neigong-demo-gitea"
 SRV_NAME="neigong-demo-server"
 SEED_SRV_NAME="neigong-demo-seeder-srv"
@@ -51,8 +46,8 @@ DEMO_COOKIE_SECURE="${DEMO_COOKIE_SECURE:-${DSH_NEIGONG_COOKIE_SECURE:-true}}"
 DEMO_RESET_LABEL="${DEMO_RESET_LABEL:-${DSH_NEIGONG_DEMO_RESET:-每 2 小时}}"
 DEMO_RESET_EVERY="${DEMO_RESET_EVERY:-${DSH_NEIGONG_DEMO_RESET_EVERY:-2h}}"
 
-REDMINE_SECRET_KEY_BASE="${REDMINE_SECRET_KEY_BASE:-xinghe-redmine6-demo-secret-key-base-2026-0123456789abcdef}"
-REDMINE_PREFIX="${REDMINE_PREFIX:-/demo-redmine}"
+NOCODB_EMAIL="${NOCODB_EMAIL:-admin@xinghe.local}"
+NOCODB_PASSWORD="${NOCODB_PASSWORD:-XingheNoco2026!}"
 GITEA_SECRET_KEY="${GITEA_SECRET_KEY:-neigong-demo-gitea-secret-key-2026}"
 GITEA_OWNER="${GITEA_OWNER:-xinghe-dev}"
 GITEA_ADMIN_PASS="${GITEA_ADMIN_PASS:-XingheGiteaDemo2026!}"
@@ -60,31 +55,39 @@ GITEA_ROOT_URL="${GITEA_ROOT_URL:-${DEMO_PUBLIC_URL%/}/demo-gitea/}"
 
 PORT_NEIGONG="${PORT_NEIGONG:-8091}"
 PORT_GITEA="${PORT_GITEA:-8093}"
-PORT_REDMINE="${PORT_REDMINE:-8094}"
+PORT_NOCODB="${PORT_NOCODB:-8094}"
 PORT_SEED="${PORT_SEED:-18091}"
 
 DATA_DIR="${DEMO_DATA_DIR:-$BASE/data}"
 STATS_DIR="${DEMO_STATS_DIR:-$BASE/stats}"
 LOCK_FILE="${DEMO_LOCK_FILE:-$BASE/.manage.lock}"
-
-DEFAULT_DEMO_SYSTEMS='[{"name":"Redmine 6（官方原版项目管理与工单）","tag":"L3 员工身份保权","url":"/demo-redmine/","desc":"零改源码运行官方 Redmine 6（含项目/工单/甘特图/日历/Wiki），支持切不同员工实时验真私有财务项目隔离"},{"name":"Gitea 1.22（官方原版研发代码与工单）","tag":"托管 PAT + 写确认","url":"/demo-gitea/","desc":"零改源码运行官方 Gitea 1.22 仓库与 Issue 系统，由内功台托管密钥并对写操作强制人工确认"}]'
-DEMO_SYSTEMS_JSON="${DSH_NEIGONG_DEMO_SYSTEMS:-$DEFAULT_DEMO_SYSTEMS}"
+SHARE_FILE="$DATA_DIR/nocodb-share-path.txt"
 
 log() {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"
 }
 
+build_demo_systems_json() {
+  local noco_url="/demo-nocodb/"
+  if [[ -f "$SHARE_FILE" ]]; then
+    local sp
+    sp="$(tr -d '\r\n' < "$SHARE_FILE")"
+    if [[ -n "$sp" ]]; then
+      noco_url="$sp"
+    fi
+  fi
+  printf '[{"name":"NocoDB 企业业务台（采购库存与供应商）","tag":"开源多维库 · 免登直达","url":"%s","desc":"零改源码运行官方 NocoDB（采购库存预警 / 供应商比价 / 请购申请），托管 xc-token + 写前人工确认"},{"name":"Gitea 1.22（开源研发代码与工单）","tag":"托管 PAT + 写确认","url":"/demo-gitea/","desc":"零改源码运行官方 Gitea 1.22 仓库与 Issue 系统，由内功台托管密钥并对写操作强制人工确认"}]' "$noco_url"
+}
+
 ensure_dirs_and_net() {
-  mkdir -p "$DATA_DIR/pg" "$DATA_DIR/neigong" "$DATA_DIR/gitea-data" "$DATA_DIR/gitea-config" "$DATA_DIR/redmine-sqlite" "$DATA_DIR/redmine-files" "$STATS_DIR"
+  mkdir -p "$DATA_DIR/pg" "$DATA_DIR/neigong" "$DATA_DIR/gitea-data" "$DATA_DIR/gitea-config" "$DATA_DIR/nocodb" "$STATS_DIR"
   chown -R 10001:10001 "$DATA_DIR/neigong" "$STATS_DIR" 2>/dev/null || true
   chown -R 1000:1000 "$DATA_DIR/gitea-data" "$DATA_DIR/gitea-config" 2>/dev/null || true
-  chown -R 999:999 "$DATA_DIR/redmine-sqlite" "$DATA_DIR/redmine-files" 2>/dev/null || true
-  chmod 0777 "$DATA_DIR/redmine-sqlite" "$DATA_DIR/redmine-files" 2>/dev/null || true
   docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
 }
 
 wait_http() {
-  local url="$1" name="$2" tries="${3:-60}"
+  local url="$1" name="$2" tries="${3:-70}"
   for _ in $(seq 1 "$tries"); do
     if curl -fsS "$url" >/dev/null 2>&1; then
       return 0
@@ -117,7 +120,7 @@ start_pg() {
 }
 
 start_llm() {
-  docker rm -f "$LLM_NAME" neigong-demo-erp >/dev/null 2>&1 || true
+  docker rm -f "$LLM_NAME" neigong-demo-erp neigong-demo-redmine >/dev/null 2>&1 || true
   docker run -d --name "$LLM_NAME" \
     --network "$NET" \
     --restart unless-stopped \
@@ -126,46 +129,19 @@ start_llm() {
     "$LLM_IMAGE" >/dev/null
 }
 
-start_redmine() {
-  docker rm -f "$REDMINE_NAME" >/dev/null 2>&1 || true
-  mkdir -p "$DATA_DIR/redmine-cfg"
-  cp "$BASE/redmine/config.ru" "$DATA_DIR/redmine-cfg/config.ru"
-  cp "$BASE/redmine/additional_environment.rb" "$DATA_DIR/redmine-cfg/additional_environment.rb"
-  chmod 666 "$DATA_DIR/redmine-cfg/config.ru" "$DATA_DIR/redmine-cfg/additional_environment.rb"
-  docker run -d --name "$REDMINE_NAME" \
+start_nocodb() {
+  docker rm -f "$NOCODB_NAME" >/dev/null 2>&1 || true
+  docker run -d --name "$NOCODB_NAME" \
     --network "$NET" \
     --restart unless-stopped \
-    --memory 384m \
-    -p "127.0.0.1:${PORT_REDMINE}:3000" \
-    -e "RAILS_RELATIVE_URL_ROOT=$REDMINE_PREFIX" \
-    -e "REDMINE_SECRET_KEY_BASE=$REDMINE_SECRET_KEY_BASE" \
-    -e "SECRET_KEY_BASE=$REDMINE_SECRET_KEY_BASE" \
-    -v "$DATA_DIR/redmine-sqlite:/usr/src/redmine/sqlite" \
-    -v "$DATA_DIR/redmine-files:/usr/src/redmine/files" \
-    -v "$DATA_DIR/redmine-cfg/config.ru:/usr/src/redmine/config.ru" \
-    -v "$DATA_DIR/redmine-cfg/additional_environment.rb:/usr/src/redmine/config/additional_environment.rb" \
-    "$REDMINE_IMAGE" >/dev/null
-  wait_http "http://127.0.0.1:${PORT_REDMINE}${REDMINE_PREFIX}/" "Redmine 6" 90
-}
-
-seed_redmine_and_get_key() {
-  docker cp "$BASE/redmine/seed.rb" "${REDMINE_NAME}:/tmp/redmine-seed-run.rb"
-  local out
-  out="$(docker exec "$REDMINE_NAME" bundle exec rails runner /tmp/redmine-seed-run.rb 2>&1)"
-  local line
-  line="$(echo "$out" | grep '^SEED_JSON=' | tail -n 1 || true)"
-  if [[ -z "$line" ]]; then
-    log "ERROR: Redmine 6 seed.rb 未输出 SEED_JSON:"
-    echo "$out" | tail -n 30 >&2
-    return 1
-  fi
-  local key
-  key="$(echo "${line#SEED_JSON=}" | sed -n 's/.*"admin_api_key":"\([^"]*\)".*/\1/p')"
-  if [[ -z "$key" ]]; then
-    log "ERROR: 无法从 Redmine SEED_JSON 提取 admin_api_key: $line"
-    return 1
-  fi
-  echo "$key"
+    --memory 768m \
+    -p "127.0.0.1:${PORT_NOCODB}:8080" \
+    -e NODE_OPTIONS="--max-old-space-size=640" \
+    -e "NC_PUBLIC_URL=$DEMO_PUBLIC_URL" \
+    -e NC_DISABLE_TELE=true \
+    -v "$DATA_DIR/nocodb:/usr/app/data" \
+    "$NOCODB_IMAGE" >/dev/null
+  wait_http "http://127.0.0.1:${PORT_NOCODB}/api/v1/health" "NocoDB" 75
 }
 
 start_gitea() {
@@ -213,6 +189,8 @@ ensure_gitea_token() {
 }
 
 start_live_server() {
+  local systems_json
+  systems_json="${DSH_NEIGONG_DEMO_SYSTEMS:-$(build_demo_systems_json)}"
   docker rm -f "$SEED_SRV_NAME" "$SRV_NAME" >/dev/null 2>&1 || true
   docker run -d --name "$SRV_NAME" \
     --network "$NET" \
@@ -229,8 +207,8 @@ start_live_server() {
     -e "DSH_NEIGONG_DEMO_RESET=$DEMO_RESET_LABEL" \
     -e "DSH_NEIGONG_DEMO_RESET_EVERY=$DEMO_RESET_EVERY" \
     -e "DSH_NEIGONG_DEMO_STATS_FILE=/stats/demo-events.jsonl" \
-    -e "DSH_NEIGONG_DEMO_ALLOWED_HOSTS=${LLM_NAME}:9001,${REDMINE_NAME}:3000,${GITEA_NAME}:3000" \
-    -e "DSH_NEIGONG_DEMO_SYSTEMS=$DEMO_SYSTEMS_JSON" \
+    -e "DSH_NEIGONG_DEMO_ALLOWED_HOSTS=${LLM_NAME}:9001,${NOCODB_NAME}:8080,${GITEA_NAME}:3000" \
+    -e "DSH_NEIGONG_DEMO_SYSTEMS=$systems_json" \
     -v "$DATA_DIR/neigong:/data" \
     -v "$STATS_DIR:/stats" \
     "$NEIGONG_IMAGE" >/dev/null
@@ -238,11 +216,7 @@ start_live_server() {
 }
 
 run_seed() {
-  local redmine_key gitea_token
-  log "正在灌入 Redmine 6 真实企业项目、用户、工单与甘特图数据..."
-  redmine_key="$(seed_redmine_and_get_key)"
-  log "已获取 Redmine 6 API Key（长度 ${#redmine_key}）"
-
+  local gitea_token
   gitea_token="$(ensure_gitea_token)"
   log "已签发 Gitea 1.22 托管 PAT（长度 ${#gitea_token}）"
 
@@ -265,19 +239,35 @@ run_seed() {
 
   docker run --rm --network "$NET" \
     -v "$BASE/seed-demo.mjs:/seed.mjs:ro" \
+    -v "$DATA_DIR:/out" \
     -e "NEIGONG_URL=http://${SEED_SRV_NAME}:8080" \
     -e "ADMIN_USER=$DEMO_ADMIN_USER" \
     -e "ADMIN_PASSWORD=$DEMO_ADMIN_PASS" \
     -e "LLM_FETCH_URL=http://${LLM_NAME}:9001" \
     -e "LLM_INTERNAL_URL=http://${LLM_NAME}:9001" \
-    -e "REDMINE_FETCH_URL=http://${REDMINE_NAME}:3000${REDMINE_PREFIX}" \
-    -e "REDMINE_INTERNAL_URL=http://${REDMINE_NAME}:3000${REDMINE_PREFIX}" \
-    -e "REDMINE_API_KEY=$redmine_key" \
+    -e "NOCODB_FETCH_URL=http://${NOCODB_NAME}:8080" \
+    -e "NOCODB_INTERNAL_URL=http://${NOCODB_NAME}:8080" \
+    -e "NOCODB_EMAIL=$NOCODB_EMAIL" \
+    -e "NOCODB_PASSWORD=$NOCODB_PASSWORD" \
+    -e "NOCODB_SHARE_OUT=/out/nocodb-share-path.txt" \
     -e "GITEA_FETCH_URL=http://${GITEA_NAME}:3000" \
     -e "GITEA_INTERNAL_URL=http://${GITEA_NAME}:3000" \
     -e "GITEA_TOKEN=$gitea_token" \
     -e "GITEA_OWNER=$GITEA_OWNER" \
     "$NODE_IMAGE" node /seed.mjs
+
+  # 更新 Nginx /demo-nocodb/ 直达公开业务库的跳转配置（若已配置 include）
+  if [[ -f "$SHARE_FILE" ]]; then
+    local sp
+    sp="$(tr -d '\r\n' < "$SHARE_FILE")"
+    if [[ -n "$sp" ]]; then
+      cat >"$DATA_DIR/nocodb-redirect.conf" <<EOF
+location = /demo-nocodb { return 302 ${DEMO_PUBLIC_URL%/}${sp}; }
+location = /demo-nocodb/ { return 302 ${DEMO_PUBLIC_URL%/}${sp}; }
+EOF
+      nginx -t >/dev/null 2>&1 && systemctl reload nginx 2>/dev/null || true
+    fi
+  fi
 
   docker rm -f "$SEED_SRV_NAME" >/dev/null 2>&1 || true
   start_live_server
@@ -285,10 +275,10 @@ run_seed() {
 
 cmd_start() {
   ensure_dirs_and_net
-  log "并行启动 Postgres / demo-llm / Redmine 6 / Gitea 1.22..."
+  log "并行启动 Postgres / demo-llm / NocoDB / Gitea 1.22..."
   start_pg & local p1=$!
   start_llm & local p2=$!
-  start_redmine & local p3=$!
+  start_nocodb & local p3=$!
   start_gitea & local p4=$!
   wait "$p1" "$p2" "$p3" "$p4"
   start_live_server
@@ -296,7 +286,7 @@ cmd_start() {
 }
 
 cmd_stop() {
-  docker rm -f "$SRV_NAME" "$SEED_SRV_NAME" "$REDMINE_NAME" "$GITEA_NAME" "$LLM_NAME" neigong-demo-erp "$PG_NAME" >/dev/null 2>&1 || true
+  docker rm -f "$SRV_NAME" "$SEED_SRV_NAME" "$NOCODB_NAME" "$GITEA_NAME" "$LLM_NAME" neigong-demo-redmine neigong-demo-erp "$PG_NAME" >/dev/null 2>&1 || true
   log "✅ 已停止全部体验站容器"
 }
 
@@ -307,14 +297,14 @@ cmd_seed() {
 }
 
 cmd_reset() {
-  log "开始重置公开体验站（清空数据库、Redmine 6 与 Gitea 1.22 实例）..."
-  docker rm -f "$SRV_NAME" "$SEED_SRV_NAME" "$REDMINE_NAME" "$GITEA_NAME" "$LLM_NAME" neigong-demo-erp "$PG_NAME" >/dev/null 2>&1 || true
-  rm -rf "$DATA_DIR/pg" "$DATA_DIR/neigong" "$DATA_DIR/gitea-data" "$DATA_DIR/gitea-config" "$DATA_DIR/redmine-sqlite" "$DATA_DIR/redmine-files"
+  log "开始重置公开体验站（清空数据库、NocoDB 与 Gitea 1.22 实例）..."
+  docker rm -f "$SRV_NAME" "$SEED_SRV_NAME" "$NOCODB_NAME" "$GITEA_NAME" "$LLM_NAME" neigong-demo-redmine neigong-demo-erp "$PG_NAME" >/dev/null 2>&1 || true
+  rm -rf "$DATA_DIR/pg" "$DATA_DIR/neigong" "$DATA_DIR/gitea-data" "$DATA_DIR/gitea-config" "$DATA_DIR/nocodb" "$SHARE_FILE"
   ensure_dirs_and_net
-  log "并行启动 Postgres / demo-llm / Redmine 6 / Gitea 1.22..."
+  log "并行启动 Postgres / demo-llm / NocoDB / Gitea 1.22..."
   start_pg & local p1=$!
   start_llm & local p2=$!
-  start_redmine & local p3=$!
+  start_nocodb & local p3=$!
   start_gitea & local p4=$!
   wait "$p1" "$p2" "$p3" "$p4"
   run_seed
@@ -325,7 +315,7 @@ cmd_status() {
   docker ps --filter "name=neigong-demo-" --format "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"
   echo "--- Health Checks ---"
   printf "dsh-neigong (:%s): " "$PORT_NEIGONG"; curl -fsS "http://127.0.0.1:${PORT_NEIGONG}/healthz" || echo "DOWN"; echo
-  printf "redmine 6   (:%s): " "$PORT_REDMINE"; curl -fsS -o /dev/null -w "HTTP %{http_code}" "http://127.0.0.1:${PORT_REDMINE}${REDMINE_PREFIX}/" || echo "DOWN"; echo
+  printf "nocodb      (:%s): " "$PORT_NOCODB";  curl -fsS "http://127.0.0.1:${PORT_NOCODB}/api/v1/health" || echo "DOWN"; echo
   printf "gitea 1.22  (:%s): " "$PORT_GITEA";   curl -fsS "http://127.0.0.1:${PORT_GITEA}/api/v1/version" || echo "DOWN"; echo
 }
 

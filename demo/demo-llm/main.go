@@ -78,7 +78,7 @@ func pickDemoTool(userPrompt string, tools []openAITool) (string, string) {
 	}
 
 	switch {
-	case strings.Contains(q, "redmine") || strings.Contains(q, "gitea") || strings.Contains(q, "连接") || strings.Contains(q, "老系统") || strings.Contains(q, "工单") || strings.Contains(q, "仓库") || strings.Contains(q, "项目"):
+	case strings.Contains(q, "nocodb") || strings.Contains(q, "gitea") || strings.Contains(q, "erp") || strings.Contains(q, "连接") || strings.Contains(q, "老系统") || strings.Contains(q, "工单") || strings.Contains(q, "仓库") || strings.Contains(q, "采购"):
 		if hasTool("ent_hub") {
 			return "ent_hub", `{"action":"search","kind":"connection"}`
 		}
@@ -183,7 +183,7 @@ func summarizeToolOutputs(toolPayloads []string) string {
 		b.WriteString(fmt.Sprintf("- 工具返回 #%d：`%s`\n", idx+1, snippet))
 	}
 	b.WriteString("\n---\n")
-	b.WriteString("> 💡 **体验站说明**：当前由内置零成本演示模型驱动（已真实调用服务端只读治理工具并流式返回）。本体验站已零改源码对接 **官方原版 Redmine 6**（`/demo-redmine/`，L3 员工身份映射 + 私有项目隔离）与 **官方原版 Gitea 1.22**（`/demo-gitea/`，托管 PAT + 写前确认）。你还可以继续问我 **「查看部门组织架构」**、**「查看应用市场」** 或 **「查最近 10 条审计日志」**。")
+	b.WriteString("> 💡 **体验站说明**：当前由内置零成本演示模型驱动（已真实调用服务端只读治理工具并流式返回）。本体验站已零改源码对接 **官方原版 NocoDB**（`/demo-nocodb/`，采购库存/供应商比价/请购申请多维库 + 自动 OpenAPI）与 **官方原版 Gitea 1.22**（`/demo-gitea/`，托管 PAT + 写前确认）。你还可以继续问我 **「查看部门组织架构」**、**「查看应用市场」** 或 **「查最近 10 条审计日志」**。")
 	return b.String()
 }
 
@@ -338,7 +338,7 @@ func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	if len(toolPayloads) > 0 {
 		reply = summarizeToolOutputs(toolPayloads)
 	} else {
-		reply = fmt.Sprintf("收到你的问题：「%s」。\n\n本体验站已零改源码真实接入两套开源老系统：\n1. **官方原版 Redmine 6**（`/demo-redmine/`）：企业项目管理、工单、甘特图与 Wiki，接入内功台 **L3 员工身份映射 + `X-Redmine-Switch-User` 私有项目隔离**；\n2. **官方原版 Gitea 1.22**（`/demo-gitea/`）：企业研发代码与工单仓库，托管 PAT + 写前人工确认。\n\n试着问我：**「查当前已接入的企业连接」**、**「查看部门组织架构」** 或 **「查最近 10 条审计日志」**，我会真实调用受控工具并返回实时数据。", strings.TrimSpace(lastUserText))
+		reply = fmt.Sprintf("收到你的问题：「%s」。\n\n本体验站已零改源码真实接入两套现代开源企业系统：\n1. **官方原版 NocoDB**（`/demo-nocodb/`）：企业采购库存、供应商比价与请购申请多维业务库，自动生成 OpenAPI 3.0 + 服务端托管 `xc-token`；\n2. **官方原版 Gitea 1.22**（`/demo-gitea/`）：企业研发代码与工单仓库，托管 PAT + 写前人工确认。\n\n试着问我：**「查当前已接入的企业连接」**、**「查看部门组织架构」** 或 **「查最近 10 条审计日志」**，我会真实调用受控工具并返回实时数据。", strings.TrimSpace(lastUserText))
 	}
 
 	if req.Stream {

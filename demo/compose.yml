@@ -1,6 +1,6 @@
-# 内功台（DSH Neigong）双真实开源老系统体验栈（零 mock 网页）：
-#   1. postgres      — PostgreSQL
-#   2. redmine       — 官方原版 Redmine 6（项目管理 / 工单 / 甘特图 / 日历 / Wiki）
+# 内功台（DSH Neigong）双现代开源企业系统体验栈（零 mock 网页）：
+#   1. postgres      — PostgreSQL 17
+#   2. nocodb        — 官方原版 NocoDB（开源企业业务台 / 多维库，采购/供应商/请购表）
 #   3. gitea         — 官方原版 Gitea 1.22（企业研发代码仓库与工单）
 #   4. demo-llm      — 纯内网零成本演示模型（仅供 ⌘J 管理助手，不对外暴露）
 #   5. dsh-neigong   — 内功台单容器
@@ -8,11 +8,11 @@
 # 本地一键启动：
 #   cd demo
 #   docker compose up -d --build
-#   # 按 demo/README.md 灌入 Redmine 6 与 Gitea 1.22 数据并运行 node ./seed-demo.mjs
+#   # 按 demo/README.md 运行 node ./seed-demo.mjs 完成两套开源系统自动对接
 #
 # 本地访问入口：
 #   - 内功台：      http://127.0.0.1:8091
-#   - Redmine 6：   http://127.0.0.1:8094
+#   - NocoDB：      http://127.0.0.1:8094
 #   - Gitea 1.22：  http://127.0.0.1:8093
 
 services:
@@ -39,18 +39,17 @@ services:
     environment:
       LLM_ADDR: 0.0.0.0:9001
 
-  redmine:
-    image: redmine:6-alpine
+  nocodb:
+    image: nocodb/nocodb:latest
     restart: unless-stopped
     environment:
-      REDMINE_SECRET_KEY_BASE: ${REDMINE_SECRET_KEY_BASE:-xinghe-redmine6-demo-secret-key-base-2026-0123456789abcdef}
-      SECRET_KEY_BASE: ${REDMINE_SECRET_KEY_BASE:-xinghe-redmine6-demo-secret-key-base-2026-0123456789abcdef}
+      NODE_OPTIONS: "--max-old-space-size=640"
+      NC_PUBLIC_URL: ${NOCODB_PUBLIC_URL:-http://127.0.0.1:8094}
+      NC_DISABLE_TELE: "true"
     ports:
-      - "127.0.0.1:8094:3000"
+      - "127.0.0.1:8094:8080"
     volumes:
-      - redmine-sqlite:/usr/src/redmine/sqlite
-      - redmine-files:/usr/src/redmine/files
-      - ./redmine/seed.rb:/tmp/redmine-seed.rb:ro
+      - nocodb-data:/usr/app/data
 
   gitea:
     image: gitea/gitea:1.22-rootless
@@ -85,8 +84,8 @@ services:
       DSH_NEIGONG_BOOTSTRAP_ADMIN: ${DEMO_ADMIN_USER:-admin}
       DSH_NEIGONG_BOOTSTRAP_ADMIN_PASSWORD: ${DEMO_ADMIN_PASS:-DemoNeigong2026!}
       DSH_NEIGONG_DEMO_MODE: ${DSH_NEIGONG_DEMO_MODE:-false}
-      DSH_NEIGONG_DEMO_ALLOWED_HOSTS: "demo-llm:9001,redmine:3000,gitea:3000"
-      DSH_NEIGONG_DEMO_SYSTEMS: '[{"name":"Redmine 6（官方原版项目管理与工单）","tag":"L3 员工身份保权","url":"http://127.0.0.1:8094/","desc":"零改源码运行官方 Redmine 6（项目/工单/甘特图/日历/Wiki），支持切角色验真私有项目隔离"},{"name":"Gitea 1.22（官方原版研发代码与工单）","tag":"托管 PAT + 写确认","url":"http://127.0.0.1:8093/","desc":"零改源码运行官方 Gitea 1.22 仓库与 Issue，写操作强制人工确认"}]'
+      DSH_NEIGONG_DEMO_ALLOWED_HOSTS: "demo-llm:9001,nocodb:8080,gitea:3000"
+      DSH_NEIGONG_DEMO_SYSTEMS: '[{"name":"NocoDB 企业业务台（采购库存与供应商）","tag":"开源多维库","url":"http://127.0.0.1:8094/","desc":"零改源码运行官方 NocoDB 业务表 + 托管 xc-token + 写前确认"},{"name":"Gitea 1.22（开源研发代码与工单）","tag":"托管 PAT + 写确认","url":"http://127.0.0.1:8093/","desc":"零改源码运行官方 Gitea 1.22 仓库与 Issue，写操作强制人工确认"}]'
     ports:
       - "127.0.0.1:8091:8080"
     volumes:
@@ -94,8 +93,7 @@ services:
 
 volumes:
   pg-data:
-  redmine-sqlite:
-  redmine-files:
+  nocodb-data:
   gitea-data:
   gitea-config:
   neigong-data:
