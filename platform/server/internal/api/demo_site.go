@@ -32,8 +32,19 @@ type DemoSite struct {
 	VideoDir string
 	// 访问统计追加到这个文件，每行一个 JSON；空则不记。放在数据目录和日志轮换之外，重置不清它
 	StatsFile string
+	// 允许演示站额外拨号的伴随容器白名单（host:port，如 neigong-demo-erp:9001）；仍强制解析到私有/回环 IP（拒绝公网与 169.254.0.0/16 云元数据）
+	AllowedHosts []string
+	// 演示站登录页展示的已对接真实老系统入口列表（JSON 数组）
+	SystemsJSON string
 	// dsh-neigong 自己监听的端口：对外请求只许连本机的这个端口（示例连接就是连自己）
 	selfPort string
+}
+
+type demoExternalSystem struct {
+	Name string `json:"name"`
+	Tag  string `json:"tag,omitempty"`
+	URL  string `json:"url"`
+	Desc string `json:"desc,omitempty"`
 }
 
 // demoSiteBlocked 是演示站里关掉的接口（按路由表里的 pattern）。没列出的照常可用：
@@ -59,10 +70,31 @@ var demoSiteBlocked = map[string]bool{
 	"DELETE /api/admin/im/bindings/{id}":         true,
 	"PUT /api/admin/brand/logo":       true,
 	"POST /api/admin/ee-jwt/rotate":   true,
-	// 模型接入：访客填进来的 key 会被别人拿来用
+	// 模型接入：访客填进来的 key 会被别人拿来用；同时禁止删改体验站预置模型
 	"POST /api/admin/providers":            true,
 	"PATCH /api/admin/providers/{id}":      true,
+	"DELETE /api/admin/providers/{id}":     true,
 	"POST /api/admin/providers/{id}/check": true,
+	"PATCH /api/admin/models/{id}":         true,
+	"DELETE /api/admin/models/{id}":        true,
+	"PUT /api/admin/models/default":        true,
+	// 防多人体验互相破坏预置老系统连接、微应用、组织架构与系统配置
+	"DELETE /api/admin/demo":                                    true,
+	"DELETE /api/hub/{id}":                                      true,
+	"PATCH /api/hub/{id}":                                       true,
+	"PUT /api/hub/{id}/ownership":                               true,
+	"PATCH /api/admin/connections/{id}/tools/{name}":            true,
+	"DELETE /api/admin/connections/{id}/shared-credentials/{name}": true,
+	"PUT /api/admin/settings":                                   true,
+	"PUT /api/admin/write-confirm":                              true,
+	"PUT /api/admin/policy":                                     true,
+	"PUT /api/admin/assistant/config":                           true,
+	"PATCH /api/admin/org/departments/{id}":                     true,
+	"PUT /api/admin/org/projects/{id}":                          true,
+	"PUT /api/admin/org/users/{id}/appointments":                true,
+	"DELETE /api/admin/keys/{id}":                               true,
+	"DELETE /api/admin/clients/{id}":                            true,
+	"DELETE /api/admin/invites/{id}":                            true,
 	// 上传文件、从外网拉东西
 	"POST /api/me/packages":                      true,
 	"POST /api/agent/packages":                   true,
@@ -91,13 +123,20 @@ func (s *Server) demoSiteNpmWrite(w http.ResponseWriter, r *http.Request) bool {
 
 var errDemoSiteDial = errors.New("演示站不允许访问外部地址")
 
-// guard 让对外请求只能连 dsh-neigong 自己：按真正要连的 IP 判断（DNS 解析之后），代理也一样被拦。
+// guard 让对外请求只能连 dsh-neigong 自己或显式白名单里的同网段私有伴随容器：
+// 按真正要连的 IP 判断（DNS 解析之后），代理也一样被拦，杜绝 SSRF 和云元数据探测。
 // 正常部署（d 为 nil）原样返回。
 func (d *DemoSite) guard(t *http.Transport) *http.Transport {
 	if d == nil {
 		return t
 	}
-	dialer := &net.Dialer{
+	allowed := map[string]bool{}
+	for _, h := range d.AllowedHosts {
+		if k := strings.ToLower(strings.TrimSpace(h)); k != "" {
+			allowed[k] = true
+		}
+	}
+	selfDialer := &net.Dialer{
 		Timeout: 10 * time.Second,
 		Control: func(network, address string, _ syscall.RawConn) error {
 			host, port, err := net.SplitHostPort(address)
@@ -111,8 +150,25 @@ func (d *DemoSite) guard(t *http.Transport) *http.Transport {
 			return nil
 		},
 	}
+	peerDialer := &net.Dialer{
+		Timeout: 10 * time.Second,
+		Control: func(network, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return errDemoSiteDial
+			}
+			ip := net.ParseIP(host)
+			if ip == nil || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || (!ip.IsLoopback() && !ip.IsPrivate()) {
+				return fmt.Errorf("%w：%s", errDemoSiteDial, address)
+			}
+			return nil
+		},
+	}
 	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		return dialer.DialContext(ctx, network, addr)
+		if len(allowed) > 0 && allowed[strings.ToLower(addr)] {
+			return peerDialer.DialContext(ctx, network, addr)
+		}
+		return selfDialer.DialContext(ctx, network, addr)
 	}
 	t.Proxy = nil
 	return t
@@ -154,6 +210,8 @@ type demoSiteInfo struct {
 	Personas []demoGuideStep `json:"personas"`
 	// 有介绍视频的语言（zh / en），首页按界面语言挑一个播放；没有就不给
 	Videos []string `json:"videos,omitempty"`
+	// 已对接的真实老系统公网预览入口（便于访客对照验真）
+	Systems []demoExternalSystem `json:"systems,omitempty"`
 }
 
 // nextDemoReset 按 cron「0 */N * * *」的规律算下次重置：从当地零点起每隔 every 一次，到第二天零点重新对齐。
@@ -175,6 +233,12 @@ func (s *Server) demoSiteInfo() *demoSiteInfo {
 		return nil
 	}
 	info := &demoSiteInfo{Username: d.Username, Password: d.Password, Reset: d.Reset, Personas: demoGuide(), Videos: d.videos()}
+	if d.SystemsJSON != "" {
+		var sys []demoExternalSystem
+		if err := json.Unmarshal([]byte(d.SystemsJSON), &sys); err == nil && len(sys) > 0 {
+			info.Systems = sys
+		}
+	}
 	if d.ResetEvery > 0 {
 		next := nextDemoReset(time.Now(), d.ResetEvery)
 		info.NextReset = &next

@@ -45,6 +45,11 @@ type Config struct {
 	DemoVideoDir string
 	// DemoStatsFile：演示站的访问统计追加到这个文件（每行一个 JSON）；空则不记。
 	DemoStatsFile string
+	// DemoAllowedHosts：演示站额外允许拨号的内网伴随容器（逗号分隔 host:port，如 neigong-demo-erp:9001,neigong-demo-gitea:3000）；
+	// 仍受内网私有 IP 限制，绝不允许访问公网或云元数据地址。
+	DemoAllowedHosts []string
+	// DemoSystemsJSON：演示站首页展示的已对接真实老系统入口列表（JSON 数组）。
+	DemoSystemsJSON string
 }
 
 func Load() (*Config, error) {
@@ -89,6 +94,14 @@ func Load() (*Config, error) {
 	c.DemoReset = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_RESET"))
 	c.DemoVideoDir = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_VIDEO_DIR"))
 	c.DemoStatsFile = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_STATS_FILE"))
+	c.DemoSystemsJSON = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_SYSTEMS"))
+	if rawHosts := strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_ALLOWED_HOSTS")); rawHosts != "" {
+		for _, item := range strings.Split(rawHosts, ",") {
+			if h := strings.TrimSpace(item); h != "" {
+				c.DemoAllowedHosts = append(c.DemoAllowedHosts, h)
+			}
+		}
+	}
 	if v := os.Getenv("DSH_NEIGONG_DEMO_RESET_EVERY"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil {

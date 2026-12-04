@@ -166,3 +166,84 @@ func TestDemoSite(t *testing.T) {
 		t.Fatalf("应说明演示站不许访问外部地址：%s", body)
 	}
 }
+
+// 演示站增强：显式白名单伴随容器可拨号、非白名单仍拦、防访客打架的破坏性接口一律 403、systems 元数据透传登录页。
+func TestDemoSiteAllowedHostsAndAntiClash(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	if _, err := api.Bootstrap(ctx, st, "admin", "admin-password-123"); err != nil {
+		t.Fatal(err)
+	}
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	box, _ := secret.NewBox(key)
+
+	allowedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer allowedSrv.Close()
+	allowedHost := strings.TrimPrefix(allowedSrv.URL, "http://")
+
+	blockedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("非白名单伴随端口不应被拨通")
+	}))
+	defer blockedSrv.Close()
+
+	ts := httptest.NewUnstartedServer(nil)
+	srv := api.New(st, box, api.Options{
+		DataDir: t.TempDir(),
+		Addr:    ts.Listener.Addr().String(),
+		DemoSite: &api.DemoSite{
+			Username:     "admin",
+			Password:     "admin-password-123",
+			Reset:        "每 2 小时",
+			ResetEvery:   2 * time.Hour,
+			AllowedHosts: []string{allowedHost},
+			SystemsJSON:  `[{"name":"星河 ERP V4.2","tag":"SM3 签名","url":"/legacy-erp/","desc":"6 个真实采购库存接口"}]`,
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts.Config.Handler = srv.Handler()
+	ts.Start()
+	defer ts.Close()
+
+	anon := newClient(t, ts.URL)
+	code, body := anon.do("GET", "/api/auth/methods", nil, nil)
+	expect(t, "登录方式含老系统入口", code, 200, body)
+	if !strings.Contains(string(body), "星河 ERP V4.2") || !strings.Contains(string(body), "/legacy-erp/") {
+		t.Fatalf("应返回预置老系统入口：%s", body)
+	}
+
+	admin := newClient(t, ts.URL)
+	code, body = admin.do("POST", "/api/auth/login", map[string]string{"username": "admin", "password": "admin-password-123"}, nil)
+	expect(t, "管理员登录", code, 200, body)
+
+	// 防打架：清空示例、改全局设置、删资产一律 403
+	for _, tc := range []struct {
+		method, path string
+	}{
+		{"DELETE", "/api/admin/demo"},
+		{"DELETE", "/api/hub/1"},
+		{"PATCH", "/api/hub/1"},
+		{"PUT", "/api/admin/settings"},
+		{"PUT", "/api/admin/write-confirm"},
+	} {
+		code, body = admin.do(tc.method, tc.path, map[string]any{}, nil)
+		expect(t, "防打架拦截 "+tc.method+" "+tc.path, code, 403, body)
+	}
+
+	// 白名单内的本地伴随服务可正常测试连通；非白名单仍拦截
+	okSpec := map[string]any{"title": "ERP", "description": "erp", "type": "openapi", "url": allowedSrv.URL, "openapi": "openapi: 3.0.3\ninfo:\n  title: ERP\n  version: '1'\npaths:\n  /ping:\n    get:\n      operationId: ping\n      responses:\n        '200':\n          description: ok\n", "auth": map[string]any{"type": "none"}}
+	code, body = admin.do("POST", "/api/admin/connections/test", map[string]any{"spec": okSpec}, nil)
+	expect(t, "白名单测试连接", code, 200, body)
+	if strings.Contains(string(body), "演示站不允许访问外部地址") {
+		t.Fatalf("白名单内的老系统不应被拦：%s", body)
+	}
+
+	badSpec := map[string]any{"title": "X", "description": "x", "type": "mcp", "url": blockedSrv.URL, "auth": map[string]any{"type": "bearer"}}
+	code, body = admin.do("POST", "/api/admin/connections/test", map[string]any{"spec": badSpec, "secret": "s"}, nil)
+	expect(t, "非白名单拦截", code, 200, body)
+	if !strings.Contains(string(body), "演示站不允许访问外部地址") {
+		t.Fatalf("非白名单应被拦截：%s", body)
+	}
+}

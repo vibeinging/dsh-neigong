@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
-import { ArrowRight, CircleAlert, Info } from "lucide-react";
+import { ArrowRight, CircleAlert, ExternalLink, Info, ShieldCheck, Sparkles, Terminal } from "lucide-react";
 import { EntMark } from "../components/ent-mark";
 import { useAuth } from "../lib/auth";
 import { isEmployeeAuthNext, safeAuthNext } from "../lib/auth-next";
@@ -55,6 +55,161 @@ export default function Login() {
       setBusy(false);
     }
   };
+
+  const enterDemoAdmin = async () => {
+    if (!demo || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await login(demo.username, demo.password);
+      navigate(next, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (demo && !employeeAuth) {
+    const systems = demo.systems && demo.systems.length > 0 ? demo.systems : [];
+    return (
+      <main className="demo-portal">
+        <div className="demo-portal-inner">
+          <header className="demo-portal-header">
+            <div className="flex items-center gap-2.5">
+              <EntMark size={28} className="text-[#f3f6f4]" />
+              <span className="text-[19px] font-semibold tracking-tight text-[#f3f6f4]">{t("common.productName")}</span>
+              <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] font-medium text-[#9aa6a0]">
+                {isZh ? "在线实景体验站" : "Live Sandbox"}
+              </span>
+            </div>
+            <div className="flex items-center gap-3 text-xs text-[#9aa6a0]">
+              <a href="https://vibeinging.github.io/dsh-neigong/" target="_blank" rel="noopener noreferrer" className="hidden hover:text-white sm:inline-flex sm:items-center sm:gap-1">
+                {isZh ? "项目官网" : "Website"} <ExternalLink size={12} />
+              </a>
+              <a href="https://github.com/vibeinging/dsh-neigong" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-white">
+                GitHub <ExternalLink size={12} />
+              </a>
+              <LangSwitch />
+            </div>
+          </header>
+
+          <div className="demo-portal-grid">
+            <section className="space-y-6">
+              <div className="demo-badge">
+                <span className="demo-dot" aria-hidden />
+                <span>{isZh ? `真实双老系统在线对接 · ${demo.reset || "定时"}自动重置` : `Real Legacy Systems Connected · Resets ${demo.reset || "periodically"}`}</span>
+                {demo.next_reset && (
+                  <span className="text-[#9aa6a0]">
+                    · <DemoResetCountdown at={demo.next_reset} />
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                <h1 className="text-[clamp(1.85rem,3.1vw,2.75rem)] leading-[1.18] font-bold tracking-tight text-[#f3f6f4]">
+                  {isZh ? "不做浮在表面的聊天框，\n亲手验证老系统如何零改造接进 AI" : "Real legacy systems, governed live"}
+                </h1>
+                <p className="max-w-xl text-[15px] leading-relaxed text-[#9aa6a0]">
+                  {isZh
+                    ? "当前体验站已真实接入两套独立运行的老系统，所有密钥与国密 SM3 签名全部锁在服务端，并内置零成本演示 AI 助手与只增不改审计日志，可直接点开两边对照验真。"
+                    : "Two real standalone legacy systems are wired live into this sandbox with server-held SM3 signing, write confirmation locks, append-only audit logs, and a zero-cost streaming demo assistant."}
+                </p>
+              </div>
+
+              {systems.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="text-xs font-medium tracking-wider text-[#6c7872] uppercase">
+                    {isZh ? "已真实对接的老系统（点击新窗口打开对照）" : "Connected Live Legacy Systems (Open Side by Side)"}
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {systems.map((sys) => (
+                      <a key={sys.url} href={sys.url} target="_blank" rel="noopener noreferrer" className="demo-sys-card">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-[#f3f6f4]">{sys.name}</span>
+                            {sys.tag && (
+                              <span className="rounded-full bg-[#10a37f]/15 px-2 py-0.5 text-[11px] font-medium text-[#2fd4a8]">{sys.tag}</span>
+                            )}
+                          </div>
+                          {sys.desc && <p className="text-xs leading-5 text-[#9aa6a0]">{sys.desc}</p>}
+                        </div>
+                        <ExternalLink size={15} className="mt-0.5 shrink-0 text-[#6c7872]" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-4 pt-1 text-xs text-[#9aa6a0]">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck size={14} className="text-[#2fd4a8]" />
+                  {isZh ? "已锁定破坏性删除，多人同时体验互不打架" : "Anti-clash protection enabled"}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles size={14} className="text-[#2fd4a8]" />
+                  {isZh ? "进后台按 ⌘J 可直接体验流式 AI 助手调真实工具" : "Press ⌘J inside to try the streaming AI assistant"}
+                </span>
+              </div>
+            </section>
+
+            <section className="demo-action-card space-y-5">
+              <div>
+                <h2 className="text-xl font-semibold text-[#f3f6f4]">{isZh ? "一键进入内功台管理后台" : "Enter Control Plane"}</h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#9aa6a0]">
+                  {isZh ? "免填密码直接登录，以管理员视角查看企业连接、接口回放、微应用、组织权限与审计日志。" : "Sign in with one click to explore real connections, live API replay, micro-apps, RBAC & audit logs."}
+                </p>
+              </div>
+
+              {(error ?? bootError ?? ssoError) && (
+                <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/12 px-3.5 py-2.5 text-sm text-red-200">
+                  <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />
+                  <span>{error ?? bootError ?? t("ssoLogin.failed", { error: ssoError })}</span>
+                </div>
+              )}
+
+              <button type="button" onClick={enterDemoAdmin} disabled={busy} className="demo-enter-btn">
+                {busy ? <Spinner size={16} /> : null}
+                <span>{busy ? (isZh ? "正在进入管理后台…" : "Entering…") : (isZh ? "一键免密进入管理后台" : "Enter Admin Console (1-Click)")}</span>
+                {!busy && <ArrowRight size={17} aria-hidden />}
+              </button>
+
+              <div className="rounded-xl border border-white/8 bg-black/25 px-4 py-3 text-xs leading-6 text-[#9aa6a0]">
+                <div className="mb-1.5 flex items-center gap-1.5 font-medium text-[#f3f6f4]">
+                  <Terminal size={13} className="text-[#2fd4a8]" />
+                  <span>{isZh ? "推荐 1 分钟体验路线" : "1-Minute Walkthrough"}</span>
+                </div>
+                <ol className="list-inside list-decimal space-y-1">
+                  <li>{isZh ? "打开「企业连接」查看星河 ERP V4.2 与 Gitea 1.22，点「回放」实时调老系统" : "Open Connections → replay live calls against Legacy ERP V4.2 & Gitea 1.22"}</li>
+                  <li>{isZh ? "切回左侧老系统页面刷新，实时看到国密 SM3 验签流水与工单数据" : "Refresh the legacy system portals to see verified SM3 audit trails live"}</li>
+                  <li>{isZh ? "按 ⌘J 唤出 AI 管理助手，输入「查看当前企业连接与部门」体验流式调工具" : "Press ⌘J to ask the AI assistant to inspect live connections & departments"}</li>
+                </ol>
+              </div>
+
+              <details className="group border-t border-white/10 pt-3 text-xs text-[#9aa6a0]">
+                <summary className="cursor-pointer select-none hover:text-[#f3f6f4]">
+                  {isZh ? `手动输入账号登录（默认体验账号：${demo.username} / ${demo.password}）` : `Manual sign-in (${demo.username} / ${demo.password})`}
+                </summary>
+                <form onSubmit={submit} className="mt-4 space-y-3">
+                  <div>
+                    <label htmlFor="login-username" className="mb-1.5 block text-xs font-medium text-[#d1d8d4]">{t("login.username")}</label>
+                    <input id="login-username" className="h-10 w-full rounded-lg border border-white/15 bg-black/40 px-3 text-sm text-white outline-none focus:border-[#2fd4a8]" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} />
+                  </div>
+                  <div>
+                    <label htmlFor="login-password" className="mb-1.5 block text-xs font-medium text-[#d1d8d4]">{t("login.password")}</label>
+                    <PasswordInput id="login-password" label={t("login.password")} className="h-10 w-full rounded-lg border border-white/15 bg-black/40 px-3 text-sm text-white outline-none focus:border-[#2fd4a8]" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+                  </div>
+                  <button type="submit" disabled={busy || !username || !password} className="h-10 w-full rounded-lg border border-white/15 bg-white/10 text-sm font-medium text-white hover:bg-white/15 disabled:opacity-40">
+                    {t("login.submit")}
+                  </button>
+                </form>
+              </details>
+            </section>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="login-page">

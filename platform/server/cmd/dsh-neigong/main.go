@@ -200,5 +200,14 @@ func demoSite(cfg *config.Config) *api.DemoSite {
 	if !cfg.DemoMode {
 		return nil
 	}
-	return &api.DemoSite{Username: cfg.BootstrapAdmin, Password: cfg.BootstrapAdminPassword, Reset: cfg.DemoReset, ResetEvery: cfg.DemoResetEvery, VideoDir: cfg.DemoVideoDir, StatsFile: cfg.DemoStatsFile}
+	return &api.DemoSite{
+		Username:     cfg.BootstrapAdmin,
+		Password:     cfg.BootstrapAdminPassword,
+		Reset:        cfg.DemoReset,
+		ResetEvery:   cfg.DemoResetEvery,
+		VideoDir:     cfg.DemoVideoDir,
+		StatsFile:    cfg.DemoStatsFile,
+		AllowedHosts: cfg.DemoAllowedHosts,
+		SystemsJSON:  cfg.DemoSystemsJSON,
+	}
 }

@@ -1,0 +1,96 @@
+# 内功台（DSH Neigong）完整实景体验栈：
+#   1. postgres      — PostgreSQL 16
+#   2. legacy-erp    — 星河 ERP V4.2（传统老系统 + 国密 SM3 验签 + 零成本流式演示模型）
+#   3. gitea         — 官方开源 Gitea 1.22（真实研发代码与工单系统）
+#   4. dsh-neigong   — 内功台单容器
+#
+# 本地一键启动：
+#   cd demo
+#   docker compose up -d --build
+#   ./setup-local.sh
+#
+# 访问入口：
+#   - 内功台：       http://127.0.0.1:8091
+#   - 星河 ERP V4.2：http://127.0.0.1:8092
+#   - Gitea 1.22：   http://127.0.0.1:8093
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dsh_neigong_demo
+      POSTGRES_USER: dsh_neigong
+      POSTGRES_PASSWORD: ${DEMO_PG_PASS:-neigong-demo-pg-pass}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dsh_neigong -d dsh_neigong_demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  legacy-erp:
+    build:
+      context: ./legacy-erp
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      ERP_ADDR: 0.0.0.0:9001
+      ERP_APP_ID: neigong-erp-v42
+      ERP_SM3_SECRET: ${ERP_SM3_SECRET:-xinghe-erp-v42-sm3-demo-secret-2026}
+    ports:
+      - "127.0.0.1:8092:9001"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9001/healthz >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  gitea:
+    image: gitea/gitea:1.22-rootless
+    restart: unless-stopped
+    environment:
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__security__SECRET_KEY: ${GITEA_SECRET_KEY:-neigong-demo-gitea-secret-key-2026}
+      GITEA__server__ROOT_URL: ${GITEA_ROOT_URL:-http://127.0.0.1:8093/}
+      GITEA__server__HTTP_PORT: "3000"
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__service__REQUIRE_SIGNIN_VIEW: "false"
+      GITEA__actions__ENABLED: "false"
+    ports:
+      - "127.0.0.1:8093:3000"
+    volumes:
+      - gitea-data:/var/lib/gitea
+      - gitea-config:/etc/gitea
+
+  dsh-neigong:
+    image: ${NEIGONG_IMAGE:-ghcr.io/vibeinging/dsh-neigong:latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      legacy-erp:
+        condition: service_healthy
+    environment:
+      DSH_NEIGONG_DSN: postgres://dsh_neigong:${DEMO_PG_PASS:-neigong-demo-pg-pass}@postgres:5432/dsh_neigong_demo?sslmode=disable
+      DSH_NEIGONG_MASTER_KEY: ${DEMO_MASTER_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      DSH_NEIGONG_PUBLIC_URL: ${DEMO_PUBLIC_URL:-http://127.0.0.1:8091}
+      DSH_NEIGONG_COOKIE_SECURE: "false"
+      DSH_NEIGONG_ADMIN_USER: ${DEMO_ADMIN_USER:-admin}
+      DSH_NEIGONG_ADMIN_PASSWORD: ${DEMO_ADMIN_PASS:-DemoNeigong2026!}
+      DSH_NEIGONG_DEMO_MODE: ${DSH_NEIGONG_DEMO_MODE:-false}
+      DSH_NEIGONG_DEMO_ALLOWED_HOSTS: "legacy-erp:9001,gitea:3000"
+      DSH_NEIGONG_DEMO_SYSTEMS: '[{"name":"星河 ERP V4.2（采购库存老系统）","tag":"国密 SM3 签名","url":"http://127.0.0.1:8092/","desc":"5 读 1 写老系统 + 实时 SM3 验签审计流水"},{"name":"Gitea 1.22（开源研发代码与工单）","tag":"真实开源系统","url":"http://127.0.0.1:8093/","desc":"零改源码对接真实仓库与工单 + 写前人工确认"}]'
+    ports:
+      - "127.0.0.1:8091:8080"
+    volumes:
+      - neigong-data:/data
+
+volumes:
+  pg-data:
+  gitea-data:
+  gitea-config:
+  neigong-data:

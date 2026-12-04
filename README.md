@@ -302,7 +302,7 @@ flowchart LR
 
 ## 内网部署：三分钟跑起双端底座
 
-> **先在线试用？** 可直接打开公开演示站 **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)**（登录页自带体验账号与多角色切换，内置「星河科技」全套组织、模拟老系统与微应用，每 6 小时自动重置）。
+> **先在线试用？** 可直接打开公开体验站 **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)**（一键免填密码进入，真实对接两套独立运行的老系统：**星河 ERP V4.2 国密 SM3 签名** `/legacy-erp/` 与 **开源 Gitea 1.22** `/demo-gitea/`，内置零成本 `⌘J` 演示模型、防打架锁与每 2 小时自动重置；完整 4 容器沙盒见 [`demo/`](demo/README.md)）。
 
 默认不预设任何外部云端地址，遥测默认关闭，完整私有化可控。
 
@@ -368,6 +368,7 @@ curl -sSL http://<server>/setup.sh | sh
 | [agent/](agent/README.zh.md) | 员工端桌面 / Web / CLI Agent（端侧推理执行） | TypeScript、Node ≥ 24.9、Electron、Python SDK | [MIT（上游）](agent/LICENSE) / [DSH Neigong](LICENSE) |
 | [neigong-market/](neigong-market/README.md) | 内功台严选插件市场（4 套行业装机包 + tarball 安检脚本） | Format-1 `index.json`、`packs.json`、SHA-256 审计报告 | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [integrations/](integrations/README.md) | 真实开源老系统兼容与保权验证中心（Redmine 6 · Gitea 1.22） | Docker Compose + 一键端到端保权验证脚本（`verify.mjs`） | [DSH Neigong (Apache-2.0+)](LICENSE) |
+| [demo/](demo/README.md) | 4 容器真实老系统实景体验栈（星河 ERP V4.2 SM3 + Gitea 1.22 + 零成本演示模型） | 纯 Go 老系统、官方 Gitea、Compose & `manage.sh` 定时重置脚本 | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [压测与红队实测报告](docs/reports/2026-12-03_real-scenario-stress-test.md) | 6 大真实老系统与高强度并发红队实测全记录 | 动态签名、RS256 `ee_jwt`、30 路并发额度、14 向量供应链与 `legacy-probe` | — |
 | [website/index.html](website/index.html) | 项目官方网站（暗室 3D 交互展台 + 8 集场景视频，中英双语 · [在线访问](https://vibeinging.github.io/dsh-neigong/)） | 纯静态零外链 HTML/CSS/JS，本地双击即可预览 | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [deck/index.html](deck/index.html) | 产品汇报演示 Deck（13 页决策者视角完整介绍 · 附 [PDF 版](deck/dsh-neigong-deck.pdf)） | 纯静态 HTML 幻灯片，支持键盘翻页 | [DSH Neigong (Apache-2.0+)](LICENSE) |

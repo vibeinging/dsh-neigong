@@ -33,6 +33,13 @@ export interface User {
 }
 
 /** 当前登录用户：带有效权限。前端据此决定显示什么，后端每个接口仍会自行校验。 */
+export interface DemoSystem {
+  name: string;
+  tag?: string;
+  url: string;
+  desc?: string;
+}
+
 /** 公开演示站的账号与重置周期；正常部署为 null。 */
 export interface DemoSite {
   username: string;
@@ -44,6 +51,8 @@ export interface DemoSite {
   personas?: DemoPersona[];
   /** 有介绍视频的语言（zh / en），首页播放 /demo/intro/<语言> */
   videos?: string[];
+  /** 已对接的真实老系统公网预览入口 */
+  systems?: DemoSystem[];
 }
 
 export interface DemoPersona {

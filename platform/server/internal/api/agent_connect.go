@@ -80,7 +80,11 @@ func (s *Server) handleConnectReplay(w http.ResponseWriter, r *http.Request) {
 	if sp.Auth != nil && sp.Auth.Type != "none" {
 		if sp.Auth.Type == "signature" {
 			uv, _, _ := s.resolveUserVars(r.Context(), a, &sp, v)
-			signer := s.openapiSigner(r.Context(), a, &sp, v, uv)
+			var override *string
+			if secret != "" {
+				override = &secret
+			}
+			signer := s.openapiSigner(r.Context(), a, &sp, v, uv, override)
 			if signer != nil {
 				var rawBody []byte
 				if req.Sample.Body != "" {

@@ -149,7 +149,7 @@ func sessionOf(v viewer) string {
 
 // openapiSigner 组装 AK/SK 签名回调。凭据（签名密钥）走连接的凭据链解密，
 // 只在回调内出现；头模板按名排序渲染，签名串最后渲染（可引用其余头），再按 digest 摘要。
-func (s *Server) openapiSigner(ctx context.Context, a *store.Asset, sp *assetSpec, v viewer, resolvedUser map[string]string) openapi.Signer {
+func (s *Server) openapiSigner(ctx context.Context, a *store.Asset, sp *assetSpec, v viewer, resolvedUser map[string]string, override ...*string) openapi.Signer {
 	if sp.Auth == nil || sp.Auth.Type != "signature" || sp.Auth.Sign == nil {
 		return nil
 	}
@@ -158,8 +158,12 @@ func (s *Server) openapiSigner(ctx context.Context, a *store.Asset, sp *assetSpe
 	if uv == nil {
 		uv = userVars(v)
 	}
+	var secretOverride *string
+	if len(override) > 0 {
+		secretOverride = override[0]
+	}
 	return func(req *http.Request, rawBody []byte) error {
-		secret, err := s.connSecret(ctx, assetIDOf(a), sp, nil)
+		secret, err := s.connSecret(ctx, assetIDOf(a), sp, secretOverride)
 		if err != nil {
 			return err
 		}
