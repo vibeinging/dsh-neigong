@@ -14,6 +14,7 @@
   <strong>简体中文</strong> ·
   <a href="README.en.md">English</a> ·
   <a href="https://vibeinging.github.io/dsh-neigong/">项目官网（在线交互展台）</a> ·
+  <a href="https://neigong.mediaprogram.cn">在线体验 Demo</a> ·
   <a href="#场景演示不同公司装成不同-ai-系统">场景视频</a> ·
   <a href="#接入原理传统系统只给-6-个接口如何-3-分钟长出专属-ai-应用">接入原理</a> ·
   <a href="#安全体系数据出不去流程管得住">安全体系</a> ·
@@ -300,6 +301,8 @@ flowchart LR
 ---
 
 ## 内网部署：三分钟跑起双端底座
+
+> **先在线试用？** 可直接打开公开演示站 **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)**（登录页自带体验账号与多角色切换，内置「星河科技」全套组织、模拟老系统与微应用，每 6 小时自动重置）。
 
 默认不预设任何外部云端地址，遥测默认关闭，完整私有化可控。
 

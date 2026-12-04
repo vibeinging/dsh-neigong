@@ -14,6 +14,7 @@
   <a href="README.md">简体中文</a> ·
   <strong>English</strong> ·
   <a href="https://vibeinging.github.io/dsh-neigong/">Live Website</a> ·
+  <a href="https://neigong.mediaprogram.cn">Live Demo</a> ·
   <a href="#company-scenarios-one-foundation-every-industry">Scenarios</a> ·
   <a href="#how-it-works-how-6-traditional-apis-become-a-live-ai-app">How It Works</a> ·
   <a href="#enterprise-security-data-stays-in-workflows-stay-governed">Security</a> ·
@@ -300,6 +301,8 @@ See [Verified Legacy Integrations](integrations/README.md), [Official Extension 
 ---
 
 ## Self-Host in 3 Minutes
+
+> **Want to try it first?** Open the public sandbox at **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)** (pre-seeded with demo org directory, simulated legacy systems & micro-apps; demo credentials shown on sign-in, auto-resets every 6 hours).
 
 No preset remote servers and telemetry off by default — fully private from minute one.
 
