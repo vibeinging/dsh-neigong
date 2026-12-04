@@ -64,7 +64,8 @@ DATA_DIR="${DEMO_DATA_DIR:-$BASE/data}"
 STATS_DIR="${DEMO_STATS_DIR:-$BASE/stats}"
 LOCK_FILE="${DEMO_LOCK_FILE:-$BASE/.manage.lock}"
 
-DEMO_SYSTEMS_JSON="${DSH_NEIGONG_DEMO_SYSTEMS:-[{\"name\":\"星河 ERP V4.2（采购库存老系统）\",\"tag\":\"国密 SM3 签名\",\"url\":\"/legacy-erp/\",\"desc\":\"5 读 1 写传统 ERP + 实时 SM3 验签审计流水与请购落库\"},{\"name\":\"Gitea 1.22（开源研发代码与工单）\",\"tag\":\"真实开源系统\",\"url\":\"/demo-gitea/\",\"desc\":\"零改源码对接真实仓库与工单，写操作强制写前人工确认\"}]}"
+DEFAULT_DEMO_SYSTEMS='[{"name":"星河 ERP V4.2（采购库存老系统）","tag":"国密 SM3 签名","url":"/legacy-erp/","desc":"5 读 1 写传统 ERP + 实时 SM3 验签审计流水与请购落库"},{"name":"Gitea 1.22（开源研发代码与工单）","tag":"真实开源系统","url":"/demo-gitea/","desc":"零改源码对接真实仓库与工单，写操作强制写前人工确认"}]'
+DEMO_SYSTEMS_JSON="${DSH_NEIGONG_DEMO_SYSTEMS:-$DEFAULT_DEMO_SYSTEMS}"
 
 log() {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"
