@@ -1,7 +1,18 @@
+---
+kind: upgrade-guide
+description: "移除内置默认目的地后，按需配置企业服务器地址、反馈链接、遥测端点和发布源。"
+---
+
 # 配置开源默认值
 
-现有部署应通过 `ENT_SERVER_URL` 或桌面企业连接设置提供自己的服务器地址。本发行版不再预设企业服务器或应用索引。如需在不设置启动变量的情况下使用索引，请显式覆盖插件市场配置。
+[English](guide.md) | 中文
 
-账号设置插件的 `contactFormUrl` 为空时隐藏反馈入口，设置 HTTPS 地址后才启用。会话遥测需要 `DSH_TELEMETRY_OTLP_URL`；桌面分析和产品遥测需要 `DSH_PRODUCT_ANALYTICS_OTLP_URL`。没有目的地时，对应的采集服务禁用。
+## 变更
 
-上游 CI 任务已停用。启用前先配置本项目的发布目标和凭据。npm 基线打包与发布脚本要求 `--registry`。安装更新验收用例使用示例目的地，远端发布前应配置并检查自己的测试环境。
+本发行版不再预设企业服务器、应用市场索引、反馈表单、遥测采集端或远端发布目标。账号设置插件的 `contactFormUrl` 为空时隐藏反馈入口；未配置 `DSH_TELEMETRY_OTLP_URL` 或 `DSH_PRODUCT_ANALYTICS_OTLP_URL` 时，对应采集服务保持禁用。上游 CI 发布任务已停用，npm 基线打包与发布脚本要求显式传入 `--registry`。
+
+## 迁移
+
+1. 通过 `ENT_SERVER_URL` 或桌面企业连接设置提供企业服务器地址；如需在不设置启动变量的情况下使用插件索引，请显式覆盖插件市场配置。
+2. 如需启用反馈或遥测，请显式配置 `contactFormUrl`、`DSH_TELEMETRY_OTLP_URL` 或 `DSH_PRODUCT_ANALYTICS_OTLP_URL`。
+3. 启用远端发布或安装更新验收任务前，请先配置自己的发布目标、`--registry` 与测试环境。
