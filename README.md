@@ -385,12 +385,12 @@ curl -sSL http://<server>/setup.sh | sh
 <table>
   <tr>
     <td align="center" width="320">
-      <img src="docs/assets/feishu-group-qr.png" alt="内功台飞书开源交流群永久二维码" width="200" /><br />
+      <img src="docs/assets/feishu-group-qr.png" alt="内功台飞书开源交流群永久二维码" width="180" /><br />
       <b>飞书开源交流群（永久有效）</b><br />
       <sub>飞书扫码直接加入话题群，技术问答沉淀不断链</sub>
     </td>
     <td align="center" width="320">
-      <img src="docs/assets/wechat-contact-qr.jpg" alt="作者个人微信二维码" width="200" /><br />
+      <img src="docs/assets/wechat-contact-qr.png" alt="作者个人微信二维码" width="180" /><br />
       <b>作者微信（进微信群 / 商业合作）</b><br />
       <sub>微信扫码添加作者，备注 <code>内功台</code> 拉进微信交流群或咨询商业授权</sub>
     </td>

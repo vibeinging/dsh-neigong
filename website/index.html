@@ -2416,11 +2416,12 @@
     }
 
     .lightbox.is-qr .lightbox-img {
-      width: min(460px, 86vw);
-      max-height: 82vh;
+      width: min(360px, 84vw);
+      max-height: 80vh;
       background: #FFFFFF;
-      padding: 14px;
+      padding: 12px;
       border-radius: 16px;
+      image-rendering: -webkit-optimize-contrast;
       cursor: zoom-out;
     }
 
@@ -3190,32 +3191,57 @@
       position: relative;
       z-index: 2;
       flex-shrink: 0;
-      width: 196px;
-      height: 196px;
-      padding: 6px;
+      width: 168px;
+      height: 168px;
+      padding: 4px;
       border-radius: 12px;
       background: #FFFFFF;
       display: flex;
       align-items: center;
       justify-content: center;
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
-      transform-origin: center center;
-      transition: transform 0.26s var(--ease-out-expo), box-shadow 0.26s var(--ease-out-expo);
+      transition: box-shadow 0.2s ease;
     }
 
-    .qr-card:hover .qr-frame,
-    .qr-card:focus-visible .qr-frame {
-      transform: scale(1.38);
-      z-index: 30;
-      box-shadow: 0 28px 68px rgba(0, 0, 0, 0.78), 0 0 0 2px var(--emerald-ring);
-    }
-
-    .qr-frame img {
+    .qr-frame > img {
       width: 100%;
       height: 100%;
       object-fit: contain;
       display: block;
-      border-radius: 6px;
+      border-radius: 8px;
+      image-rendering: -webkit-optimize-contrast;
+    }
+
+    .qr-pop {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 268px;
+      height: 268px;
+      padding: 8px;
+      border-radius: 16px;
+      background: #FFFFFF;
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.82), 0 0 0 2px var(--emerald-ring);
+      z-index: 40;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate(-50%, -50%) translateY(6px);
+      transition: opacity 0.18s ease, transform 0.22s var(--ease-out-expo);
+    }
+
+    .qr-pop img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      border-radius: 10px;
+      image-rendering: -webkit-optimize-contrast;
+    }
+
+    .qr-card:hover .qr-pop,
+    .qr-card:focus-visible .qr-pop {
+      opacity: 1;
+      transform: translate(-50%, -50%) translateY(0);
     }
 
     .qr-hint {
@@ -3290,8 +3316,8 @@
 
     @media (max-width: 720px) {
       .qr-card { flex-direction: column; text-align: center; }
-      .qr-card:hover .qr-frame, .qr-card:focus-visible .qr-frame { transform: scale(1.12); }
-      .qr-frame { width: 220px; height: 220px; }
+      .qr-pop { display: none; }
+      .qr-frame { width: 200px; height: 200px; }
       .qr-info { align-items: center; }
     }
   </style>
@@ -4310,6 +4336,9 @@ docker build -t dsh-neigong:latest .. &amp;&amp; ./install.sh pg</pre>
           <article class="qr-card" data-qr-card role="button" tabindex="0" aria-label="点击放大飞书开源交流群二维码">
             <div class="qr-frame">
               <img src="./assets/feishu-group-qr.png" alt="内功台飞书开源交流群永久二维码" loading="lazy" />
+              <div class="qr-pop" aria-hidden="true">
+                <img src="./assets/feishu-group-qr.png" alt="" loading="lazy" />
+              </div>
             </div>
             <div class="qr-info">
               <span class="qr-badge" data-i18n="commFeishuTag">永久有效 · 话题群</span>
@@ -4321,7 +4350,10 @@ docker build -t dsh-neigong:latest .. &amp;&amp; ./install.sh pg</pre>
 
           <article class="qr-card" data-qr-card role="button" tabindex="0" aria-label="点击放大作者微信二维码">
             <div class="qr-frame">
-              <img src="./assets/wechat-contact-qr.jpg" alt="作者个人微信二维码" loading="lazy" />
+              <img src="./assets/wechat-contact-qr.png" alt="作者个人微信二维码" loading="lazy" />
+              <div class="qr-pop" aria-hidden="true">
+                <img src="./assets/wechat-contact-qr.png" alt="" loading="lazy" />
+              </div>
             </div>
             <div class="qr-info">
               <span class="qr-badge" data-i18n="commWechatTag">作者直连 · 拉微信群</span>

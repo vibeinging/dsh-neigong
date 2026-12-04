@@ -385,12 +385,12 @@ Join our open-source community for self-hosting help, legacy system integration 
 <table>
   <tr>
     <td align="center" width="320">
-      <img src="docs/assets/feishu-group-qr.png" alt="DSH Neigong Feishu Open-Source Community QR" width="200" /><br />
+      <img src="docs/assets/feishu-group-qr.png" alt="DSH Neigong Feishu Open-Source Community QR" width="180" /><br />
       <b>Feishu Community Group (Permanent)</b><br />
       <sub>Scan with Feishu to join our topic-threaded Q&amp;A group directly</sub>
     </td>
     <td align="center" width="320">
-      <img src="docs/assets/wechat-contact-qr.jpg" alt="Author WeChat QR" width="200" /><br />
+      <img src="docs/assets/wechat-contact-qr.png" alt="Author WeChat QR" width="180" /><br />
       <b>WeChat (Group Invite / Commercial)</b><br />
       <sub>Scan on WeChat with note <code>Neigong</code> to join the WeChat group or inquire about commercial licensing</sub>
     </td>
