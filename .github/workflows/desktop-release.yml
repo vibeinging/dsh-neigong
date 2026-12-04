@@ -137,20 +137,39 @@ jobs:
             const buf = fs.readFileSync(process.argv[1]);
             const variant = process.argv[2];
             const expectedUrl = process.argv[3];
-            const hasUrl = buf.includes(Buffer.from('dshEnterpriseServerUrl'));
-            const hasAutoLogin = buf.includes(Buffer.from('\"dshDemoAutoLogin\":true'));
+            const headerEnd = 8 + buf.readUInt32LE(4);
+            const headerStrLen = buf.readUInt32LE(12);
+            const header = JSON.parse(buf.subarray(16, 16 + headerStrLen).toString('utf8'));
+            const entry = header.files && header.files['package.json'];
+            if (!entry) {
+              console.error('ERROR: package.json entry missing inside app.asar');
+              process.exit(1);
+            }
+            const pkg = JSON.parse(
+              buf.subarray(headerEnd + Number(entry.offset), headerEnd + Number(entry.offset) + entry.size).toString('utf8')
+            );
             if (variant === 'demo') {
-              if (!hasUrl || !buf.includes(Buffer.from(expectedUrl)) || !hasAutoLogin) {
-                console.error('ERROR: demo app.asar missing expected server URL or dshDemoAutoLogin=true');
+              if (pkg.dshEnterpriseServerUrl !== expectedUrl || pkg.dshDemoAutoLogin !== true) {
+                console.error('ERROR: demo app.asar package.json mismatch:', {
+                  dshEnterpriseServerUrl: pkg.dshEnterpriseServerUrl,
+                  dshDemoAutoLogin: pkg.dshDemoAutoLogin,
+                  expectedUrl,
+                });
                 process.exit(1);
               }
-              console.log('Verified Demo package: dshEnterpriseServerUrl=' + expectedUrl + ', dshDemoAutoLogin=true');
+              console.log('Verified Demo package manifest:', {
+                dshEnterpriseServerUrl: pkg.dshEnterpriseServerUrl,
+                dshDemoAutoLogin: pkg.dshDemoAutoLogin,
+              });
             } else {
-              if (hasUrl || hasAutoLogin) {
-                console.error('ERROR: standard enterprise package must not bake demo server URL or auto-login');
+              if (pkg.dshEnterpriseServerUrl !== undefined || pkg.dshDemoAutoLogin !== undefined) {
+                console.error('ERROR: standard enterprise package.json must not set demo fields:', {
+                  dshEnterpriseServerUrl: pkg.dshEnterpriseServerUrl,
+                  dshDemoAutoLogin: pkg.dshDemoAutoLogin,
+                });
                 process.exit(1);
               }
-              console.log('Verified Standard Enterprise package: clean unconfigured defaults');
+              console.log('Verified Standard Enterprise package manifest: clean unconfigured defaults');
             }
           " "$ASAR_PATH" "$VARIANT" "${DSH_DESKTOP_ENT_SERVER_URL:-}"
 
