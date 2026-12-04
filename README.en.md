@@ -18,7 +18,8 @@
   <a href="#how-it-works-how-6-traditional-apis-become-a-live-ai-app">How It Works</a> ·
   <a href="#enterprise-security-data-stays-in-workflows-stay-governed">Security</a> ·
   <a href="#control-plane-built-to-stay-governed-after-rollout">Product</a> ·
-  <a href="#self-host-in-3-minutes">Deploy in 3 Minutes</a>
+  <a href="#self-host-in-3-minutes">Deploy in 3 Minutes</a> ·
+  <a href="#community--contact">Community</a>
 </p>
 
 <p>
@@ -374,6 +375,27 @@ Replace `<server>` with your intranet URL. Automatically completes device-code s
 | [Plugins & Extensions](platform/docs/plugins.md) | Declarative/service extensions, credentials & governance | OpenAPI, OAuth, named secrets, deps | — |
 | [IM Channels (Zero Public Ports)](platform/docs/im-channels.md) | Feishu WebSocket / DingTalk Stream / WeCom Bot | Outbound connections, staff binding & write cards | — |
 | [Feishu & Directory](platform/docs/feishu.md) | Feishu SSO, org sync & approval cards | Plus LDAP & OIDC support | — |
+
+---
+
+## Community & Contact
+
+Join our open-source community for self-hosting help, legacy system integration tips, and plugin development, or reach out directly for enterprise delivery & commercial licensing (also open on [GitHub Discussions](https://github.com/vibeinging/dsh-neigong/discussions) & [Issues](https://github.com/vibeinging/dsh-neigong/issues)):
+
+<table>
+  <tr>
+    <td align="center" width="320">
+      <img src="docs/assets/feishu-group-qr.png" alt="DSH Neigong Feishu Open-Source Community QR" width="200" /><br />
+      <b>Feishu Community Group (Permanent)</b><br />
+      <sub>Scan with Feishu to join our topic-threaded Q&amp;A group directly</sub>
+    </td>
+    <td align="center" width="320">
+      <img src="docs/assets/wechat-contact-qr.jpg" alt="Author WeChat QR" width="200" /><br />
+      <b>WeChat (Group Invite / Commercial)</b><br />
+      <sub>Scan on WeChat with note <code>Neigong</code> to join the WeChat group or inquire about commercial licensing</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

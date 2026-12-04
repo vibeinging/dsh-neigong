@@ -18,7 +18,8 @@
   <a href="#接入原理传统系统只给-6-个接口如何-3-分钟长出专属-ai-应用">接入原理</a> ·
   <a href="#安全体系数据出不去流程管得住">安全体系</a> ·
   <a href="#产品实景上线后管得住">产品实景</a> ·
-  <a href="#内网部署三分钟跑起双端底座">三分钟内网部署</a>
+  <a href="#内网部署三分钟跑起双端底座">三分钟内网部署</a> ·
+  <a href="#交流群与联系作者">交流群</a>
 </p>
 
 <p>
@@ -374,6 +375,27 @@ curl -sSL http://<server>/setup.sh | sh
 | [插件与扩展协议](platform/docs/plugins.md) | 声明式/服务扩展、凭据托管与插件治理 | OpenAPI、OAuth、命名凭据、依赖检查 | — |
 | [国内 IM 开箱即用接入](platform/docs/im-channels.md) | 飞书长连接 / 钉钉 Stream / 企业微信智能机器人 | 零公网 IP、员工自绑定、微应用对话与写确认卡 | — |
 | [飞书与目录集成](platform/docs/feishu.md) | 飞书单点登录、通讯录同步与审批卡片 | 同步支持 LDAP / OIDC | — |
+
+---
+
+## 交流群与联系作者
+
+欢迎加入开源交流群讨论私有化部署、传统老系统接入与插件开发，或直接联系作者沟通企业定制交付与商业授权（也可以在 [GitHub Discussions](https://github.com/vibeinging/dsh-neigong/discussions) / [Issues](https://github.com/vibeinging/dsh-neigong/issues) 留言）：
+
+<table>
+  <tr>
+    <td align="center" width="320">
+      <img src="docs/assets/feishu-group-qr.png" alt="内功台飞书开源交流群永久二维码" width="200" /><br />
+      <b>飞书开源交流群（永久有效）</b><br />
+      <sub>飞书扫码直接加入话题群，技术问答沉淀不断链</sub>
+    </td>
+    <td align="center" width="320">
+      <img src="docs/assets/wechat-contact-qr.jpg" alt="作者个人微信二维码" width="200" /><br />
+      <b>作者微信（进微信群 / 商业合作）</b><br />
+      <sub>微信扫码添加作者，备注 <code>内功台</code> 拉进微信交流群或咨询商业授权</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
