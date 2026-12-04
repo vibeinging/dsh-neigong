@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P11 · 投入产出与三种方案对比</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .roi-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 22px;
+    padding: 22px 0 20px;
+  }
+  .punch-strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr 40px 1.25fr;
+    gap: 18px;
+    align-items: stretch;
+  }
+  .p-box {
+    background: var(--surface);
+    border: 1.5px solid #D5DDD9;
+    border-left: 6px solid var(--danger);
+    border-radius: 10px;
+    padding: 16px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+  }
+  .p-box.is-win {
+    background: #EFF9F5;
+    border: 2px solid var(--jade);
+    border-left: 7px solid var(--jade);
+  }
+  .p-k {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--danger);
+  }
+  .p-box.is-win .p-k {
+    color: var(--jade);
+  }
+  .p-v {
+    font-family: var(--font-mono);
+    font-size: 32px;
+    font-weight: 800;
+    color: var(--ink);
+    line-height: 1.15;
+  }
+  .p-box.is-win .p-v {
+    color: var(--jade);
+  }
+  .p-d {
+    font-size: 18px;
+    color: var(--ink-2);
+  }
+  .p-arr {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    font-weight: 800;
+    color: var(--jade);
+  }
+
+  table.cmp {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--surface);
+    border: 1.5px solid #C8D4CE;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  table.cmp th, table.cmp td {
+    padding: 20px 28px;
+    text-align: left;
+    border-bottom: 1px solid #DDE5E1;
+    vertical-align: middle;
+  }
+  table.cmp tr:last-child td { border-bottom: none; }
+  table.cmp thead th {
+    background: #EDF2F0;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--ink-2);
+    border-bottom: 2px solid var(--ink);
+  }
+  table.cmp thead th.is-hero {
+    background: var(--jade);
+    color: #FFFFFF;
+    font-size: 24px;
+  }
+  table.cmp tbody td:first-child {
+    width: 240px;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--ink);
+    background: #FAFDFB;
+  }
+  table.cmp tbody td {
+    font-size: 21px;
+    color: var(--ink-2);
+    line-height: 1.38;
+  }
+  table.cmp tbody td.is-bad {
+    color: var(--ink-3);
+  }
+  table.cmp tbody td.is-hero {
+    background: #EDF9F4;
+    border-left: 3px solid var(--jade);
+    color: #094E3C;
+    font-weight: 700;
+    font-size: 23px;
+  }
+  .big-val {
+    font-family: var(--font-mono);
+    font-size: 27px;
+    font-weight: 800;
+    color: var(--jade);
+    margin-right: 10px;
+  }
+  .bad-val {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--danger);
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="s-head">
+      <div class="s-head-left">
+        <div class="s-kicker">投入产出与决策账本 · 为什么企业老板与 IT 总监选内功台</div>
+        <h1 class="s-h1">打破外包「贵且慢」与公有云「不敢用」：三种方案一眼算清</h1>
+      </div>
+      <div class="s-head-right">快上线 / 低预算 / 全自主</div>
+    </header>
+
+    <main class="roi-wrap">
+      <section class="punch-strip">
+        <div class="p-box">
+          <span class="p-k">痛点一 · 传统外包二开</span>
+          <span class="p-v">¥38万 / 3个月</span>
+          <span class="p-d">单模块报价高、排期长、改老代码风险大</span>
+        </div>
+        <div class="p-box">
+          <span class="p-k">痛点二 · 公有云 AI SaaS</span>
+          <span class="p-v">机密严禁外传</span>
+          <span class="p-d">发票/合同/源码不能出网，更怕 AI 乱写库</span>
+        </div>
+        <div class="p-arr">→</div>
+        <div class="p-box is-win">
+          <span class="p-k">内功台 · 企业私有化破局</span>
+          <span class="p-v">3 分钟起跑 · 省 80%+</span>
+          <span class="p-d">0 行老代码改动 · 凭据零落地 · 写前人工确认闭环</span>
+        </div>
+      </section>
+
+      <table class="cmp">
+        <thead>
+          <tr>
+            <th>核心维度</th>
+            <th>传统外包二次开发</th>
+            <th>公有云 AI SaaS</th>
+            <th class="is-hero">内功台（企业私有化方案）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>上线周期</td>
+            <td class="is-bad"><span class="bad-val">3–6 个月</span> 驻场定制</td>
+            <td class="is-bad">数周，难接内网老系统</td>
+            <td class="is-hero"><span class="big-val">3 分钟</span> 启动，当天接通首套系统</td>
+          </tr>
+          <tr>
+            <td>综合投入成本</td>
+            <td class="is-bad"><span class="bad-val">¥38万–100万+</span> 单模块起</td>
+            <td class="is-bad">按人头年费，持续绑定</td>
+            <td class="is-hero"><span class="big-val">私有化授权</span> 远低于单模块外包定制</td>
+          </tr>
+          <tr>
+            <td>老系统与微应用</td>
+            <td class="is-bad">改源码、停机风险高</td>
+            <td class="is-bad">难接内网无文档系统</td>
+            <td class="is-hero"><span class="big-val">0 行改码</span> 有/无文档老系统全接 + 微应用上架</td>
+          </tr>
+          <tr>
+            <td>数据与密钥安全</td>
+            <td class="is-bad">需各系统重复定制鉴权</td>
+            <td class="is-bad">文件上公网，密钥难隔离</td>
+            <td class="is-hero"><span class="big-val">纯内网</span> SM3 托管 + 支持物理断网</td>
+          </tr>
+          <tr>
+            <td>写操作与插件治理</td>
+            <td class="is-bad">无统一 AI 审计与控费</td>
+            <td class="is-bad">易越权，难管野插件</td>
+            <td class="is-hero"><span class="big-val">全闭环</span> 写前确认 + 插件严审 + 审计</td>
+          </tr>
+        </tbody>
+      </table>
+    </main>
+
+    <footer class="s-foot">
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">省 80%+</span>
+        <span class="s-stat-lbl">对比传统外包单模块二次开发投入</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num">架构开放</span>
+        <span class="s-stat-lbl">核心可审计，模型与数据资产归属企业</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">可渐进</span>
+        <span class="s-stat-lbl">单部门低风险试点，见效再全员铺开</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P09 · 优势四：流程安全防线</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .proc-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 28px;
+    padding: 32px 0 24px;
+  }
+  .gates-row {
+    display: grid;
+    grid-template-columns: 1fr 34px 1fr 34px 1fr 34px 1fr;
+    align-items: stretch;
+  }
+  .gate-card {
+    background: var(--surface);
+    border: 1.5px solid #CFD9D4;
+    border-top: 6px solid var(--jade);
+    border-radius: 10px;
+    padding: 22px 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .gate-card.is-amber {
+    border-top-color: var(--amber-border);
+    background: #FFFDF7;
+  }
+  .g-step {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--jade);
+  }
+  .gate-card.is-amber .g-step { color: var(--amber); }
+  .g-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .g-desc {
+    font-size: 20px;
+    color: var(--ink-2);
+    line-height: 1.45;
+  }
+  .g-arr {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--jade);
+  }
+  .proof-row {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+  }
+  .proof-box {
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1.5px solid #BFCBC5;
+    background: #101513;
+    display: flex;
+    flex-direction: column;
+  }
+  .proof-box.is-jade { border: 2px solid var(--jade); }
+  .proof-img {
+    flex: 1;
+    overflow: hidden;
+  }
+  .proof-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+    display: block;
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="s-head">
+      <div class="s-head-left">
+        <div class="s-kicker">优势四 · 安全（二）· 解决「AI 幻觉误操作」焦虑</div>
+        <h1 class="s-h1">流程安全：写前必确认，发前必审核，全程可追溯</h1>
+      </div>
+      <div class="s-head-right">四道流程护栏</div>
+    </header>
+
+    <main class="proc-wrap">
+      <section class="gates-row">
+        <div class="gate-card is-amber">
+          <div class="g-step">GATE 01</div>
+          <div class="g-title">写前人工二次确认</div>
+          <div class="g-desc">只读自动提效；建单、报销与发布必经真人放行</div>
+        </div>
+        <div class="g-arr">→</div>
+        <div class="gate-card">
+          <div class="g-step">GATE 02</div>
+          <div class="g-title">审核上架 + 模拟任职</div>
+          <div class="g-desc">应用审批后按部门推送，发前可模拟员工视角预演</div>
+        </div>
+        <div class="g-arr">→</div>
+        <div class="gate-card">
+          <div class="g-step">GATE 03</div>
+          <div class="g-title">L2 / L3 供应链安检</div>
+          <div class="g-desc">插件入库前自动静态扫描，拦截野插件与高危脚本</div>
+        </div>
+        <div class="g-arr">→</div>
+        <div class="gate-card">
+          <div class="g-step">GATE 04</div>
+          <div class="g-title">只增不改全链路审计</div>
+          <div class="g-desc">每次对话、查数、写单确认与配置变更不可篡改留痕</div>
+        </div>
+      </section>
+
+      <section class="proof-row">
+        <div class="proof-box is-jade">
+          <div class="shot-chrome">
+            <span>管理后台 / 应用审核队列与模拟任职</span>
+            <span class="shot-tag">发前必审</span>
+          </div>
+          <div class="proof-img">
+            <img src="../../website/assets/console-review.png" alt="应用审核队列" />
+          </div>
+        </div>
+
+        <div class="proof-box">
+          <div class="shot-chrome">
+            <span>管理后台 / 严选行业包与 L2/L3 扫描</span>
+            <span class="shot-tag">供应链安检</span>
+          </div>
+          <div class="proof-img">
+            <img src="../../website/assets/console-dsh-market-import.png" alt="严选市场安全扫描" />
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="s-foot">
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">读写分离</span>
+        <span class="s-stat-lbl">所有写工具默认关闭，按角色逐个放开</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num">模拟任职</span>
+        <span class="s-stat-lbl">上线前 1 秒验证不同岗位实际可见范围</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">⌘J 助手</span>
+        <span class="s-stat-lbl">后台 AI 运维同样走人工确认卡与审计</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

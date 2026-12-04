@@ -1,0 +1,9 @@
+# 内功台老系统勘测工作台（仅建议面向研发 / 实施角色按需下发）
+# 默认关闭：零上下文占用、零后台进程，首次开启或输入 /probe 时再按需懒启动。
+- insert:
+    - id: ent-legacy-probe
+      name: '@dsh-neigong/legacy-probe'
+      config:
+        serverName: legacy_probe
+        defaultProfile: web
+        idleExitMs: 60000

@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P02 · 我们是什么：内功台产品定义与双端架构</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .intro-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 26px 0 22px;
+  }
+  .def-banner {
+    background: var(--surface);
+    border: 1.5px solid #C8D6CF;
+    border-left: 7px solid var(--jade);
+    border-radius: 10px;
+    padding: 20px 30px;
+    display: flex;
+    align-items: center;
+    gap: 26px;
+  }
+  .def-label {
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--jade);
+    background: var(--jade-soft);
+    border: 1px solid rgba(13, 122, 95, 0.28);
+    border-radius: 8px;
+    padding: 8px 18px;
+    white-space: nowrap;
+  }
+  .def-text {
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .def-text strong {
+    color: var(--ink);
+    font-weight: 800;
+  }
+  .def-text em {
+    font-style: normal;
+    color: var(--jade);
+    font-weight: 800;
+  }
+
+  .arch-split {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 136px 1fr;
+    align-items: stretch;
+  }
+  .end-card {
+    background: var(--surface);
+    border: 1.5px solid #CFD9D4;
+    border-top: 6px solid var(--ink);
+    border-radius: 10px;
+    padding: 24px 30px 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+    min-height: 0;
+  }
+  .end-card.is-jade {
+    border-top-color: var(--jade);
+  }
+  .end-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #E2EAE6;
+  }
+  .end-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--ink-3);
+    margin-bottom: 4px;
+  }
+  .end-card.is-jade .end-eyebrow {
+    color: var(--jade);
+  }
+  .end-title {
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .end-badge {
+    font-size: 18px;
+    font-weight: 700;
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: var(--surface-tint);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .end-card.is-jade .end-badge {
+    background: var(--jade-soft);
+    color: var(--jade);
+  }
+
+  .end-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .end-row {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    align-items: center;
+    gap: 16px;
+  }
+  .end-k {
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--rule-soft);
+    border-radius: 6px;
+    padding: 5px 0;
+    text-align: center;
+  }
+  .end-card.is-jade .end-k {
+    background: var(--jade-soft);
+    border-color: rgba(13, 122, 95, 0.28);
+    color: #0B5C47;
+  }
+  .end-v {
+    font-size: 23px;
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+
+  .end-shot {
+    flex: 1;
+    min-height: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1.5px solid #BFCBC5;
+    background: #101513;
+  }
+  .end-shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+    display: block;
+  }
+
+  .bridge-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 0 10px;
+  }
+  .bridge-pill {
+    background: var(--jade);
+    color: #FFFFFF;
+    border-radius: 8px;
+    padding: 12px 10px;
+    text-align: center;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.35;
+    width: 100%;
+  }
+  .bridge-sub {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink-3);
+    text-align: center;
+    line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="s-head">
+      <div class="s-head-left">
+        <div class="s-kicker">我们是什么 · 产品定位与双端架构</div>
+        <h1 class="s-h1">内功台：一套部署在企业内网的 AI 智能体业务系统</h1>
+      </div>
+      <div class="s-head-right">双端协同 · 私有化部署</div>
+    </header>
+
+    <main class="intro-wrap">
+      <section class="def-banner">
+        <div class="def-label">产品定位</div>
+        <p class="def-text">
+          <strong>机房管控底座 ＋ 员工桌面工作台</strong>，把<em>老系统、本机文件与大模型</em>安全串进企业真实业务。
+        </p>
+      </section>
+
+      <section class="arch-split">
+        <div class="end-card is-jade">
+          <div>
+            <div class="end-eyebrow">01 · 服务端底座（装在企业机房）</div>
+            <div class="end-head">
+              <h2 class="end-title">企业 AI 控制面与安全网关</h2>
+              <span class="end-badge">给老板与 IT 管</span>
+            </div>
+          </div>
+
+          <div class="end-rows">
+            <div class="end-row"><span class="end-k">接系统</span><span class="end-v">直连老 ERP / 费控 / CRM 与私有模型</span></div>
+            <div class="end-row"><span class="end-k">锁安全</span><span class="end-v">SM3 托管密钥、按部门隔离、离职断权</span></div>
+            <div class="end-row"><span class="end-k">管上架</span><span class="end-v">审核内部自建 App 与 DSH 生态插件</span></div>
+          </div>
+
+          <div class="end-shot">
+            <img src="../../website/assets/console-connections.png" alt="内功台服务端企业连接与管控台" />
+          </div>
+        </div>
+
+        <div class="bridge-col" aria-hidden="true">
+          <div class="bridge-sub">内网加密<br/>双向协同</div>
+          <div class="bridge-pill">协议直通<br/>安全受控</div>
+          <div class="bridge-sub">SM3 托管<br/>写前确认</div>
+        </div>
+
+        <div class="end-card">
+          <div>
+            <div class="end-eyebrow">02 · 员工桌面端（装在员工电脑）</div>
+            <div class="end-head">
+              <h2 class="end-title">桌面级 AI 业务工作台</h2>
+              <span class="end-badge">给各部门干活</span>
+            </div>
+          </div>
+
+          <div class="end-rows">
+            <div class="end-row"><span class="end-k">读本机</span><span class="end-v">直读 Excel、PDF 发票、合同与代码</span></div>
+            <div class="end-row"><span class="end-k">办业务</span><span class="end-v">联动老系统查数、比价、填单与看板</span></div>
+            <div class="end-row"><span class="end-k">造应用</span><span class="end-v">一句话创建岗位微应用，启用已审插件</span></div>
+          </div>
+
+          <div class="end-shot">
+            <img src="../../website/assets/agent-erp-procurement-workbench.png" alt="内功台员工桌面 AI 业务工作台" />
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="s-foot">
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">非聊天框</span>
+        <span class="s-stat-lbl">连老系统直接办完事的工作台</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num">非公有云</span>
+        <span class="s-stat-lbl">纯内网断网运行，数据零出网</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">非黑盒</span>
+        <span class="s-stat-lbl">架构开放可审计，资产归企业</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

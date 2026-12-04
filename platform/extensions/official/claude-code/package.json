@@ -1,0 +1,10 @@
+{
+  "name": "@dsh-neigong/claude-code",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Claude Code 适配器：把 dsh-neigong 的 /mcp、端侧扩展和 dsh-neigong 技能写进项目的 .mcp.json 和 .claude/skills",
+  "type": "module",
+  "bin": { "ent-claude-code": "setup.mjs" },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "engines": { "node": ">=20" }
+}

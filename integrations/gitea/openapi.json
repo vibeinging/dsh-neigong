@@ -1,0 +1,80 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Gitea Legacy REST API",
+    "version": "1.22"
+  },
+  "paths": {
+    "/api/v1/user": {
+      "get": {
+        "operationId": "whoami",
+        "summary": "获取当前调用对应的 Gitea 账号信息"
+      }
+    },
+    "/api/v1/user/repos": {
+      "get": {
+        "operationId": "listRepos",
+        "summary": "列出当前员工有权限访问的私有仓库（按 Gitea 组织与团队权限过滤）"
+      }
+    },
+    "/api/v1/repos/{owner}/{repo}/issues": {
+      "get": {
+        "operationId": "listRepoIssues",
+        "summary": "列出指定仓库下的议题",
+        "parameters": [
+          { "name": "owner", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "repo", "in": "path", "required": true, "schema": { "type": "string" } }
+        ]
+      },
+      "post": {
+        "operationId": "createRepoIssue",
+        "summary": "以当前员工本人身份在仓库下创建一条议题（写操作）",
+        "parameters": [
+          { "name": "owner", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "repo", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                  "title": { "type": "string" },
+                  "body": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repos/{owner}/{repo}/contents/{filepath}": {
+      "post": {
+        "operationId": "createRepoFile",
+        "summary": "以当前员工本人身份在仓库创建文件（校验团队写权限，只读团队将被拒绝）",
+        "parameters": [
+          { "name": "owner", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "repo", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "filepath", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["content", "message"],
+                "properties": {
+                  "content": { "type": "string" },
+                  "message": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

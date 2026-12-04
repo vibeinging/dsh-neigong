@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "自定义索引源",
+    "description": "在能力中心管理自定义索引源，浏览和安装第三方应用。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

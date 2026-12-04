@@ -1,0 +1,10 @@
+# 本地开发：只在 Docker 里跑 PostgreSQL，并把 5432 端口暴露到本机，服务端用 go run 在本机跑。
+#
+#   cd deploy
+#   docker compose -f compose.yml -f compose.pg.yml -f compose.dev.yml up -d postgres
+#
+# 然后 server/.env.local 里用 DSH_NEIGONG_DSN='postgres://dsh_ent:<密码>@127.0.0.1:5432/dsh_ent?sslmode=disable'。
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"

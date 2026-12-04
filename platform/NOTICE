@@ -1,0 +1,28 @@
+内功台服务端（DSH Neigong / platform）
+Copyright (c) 2026 DSH Neigong (内功台项目组)
+
+本产品（内功台 / DSH Neigong）整体及其新增与修改部分采用《DSH Neigong Open Source
+License》（基于 Apache License 2.0 附加商业限制条款），完整条款见本目录 LICENSE 或仓库
+根目录 LICENSE。
+
+上游开源归属与重大修改说明（依 Apache License 2.0 第 4 条保留）：
+1. 本服务端部分基础实现源自 dsh-ee（https://github.com/hikariming/dsh-ee，Apache
+   License 2.0）。在其基础上，内功台项目组进行了品牌化与中性层架构重构，并新增/改造了：
+   - 飞书 / 钉钉 / 企业微信三端零公网 WebSocket 长连接 IM 通道；
+   - 国密 SM3 请求签名托管与 body_lock 服务端硬注入边界；
+   - 多级组织架构、项目组、双汇报线、代理审核与管理后台 AI 助手；
+   - 平台级跨系统身份枢纽、工具级部门授权、模型网关并发配额预占与多实例同步任务租约；
+   - PostgreSQL 引擎级只增不改（Append-Only）审计触发器；
+   - 内功台严选市场（neigong-market）与纯离线可装的 L3 官方老系统勘测插件
+     （@dsh-neigong/legacy-probe）；
+   - 功能裁剪（移除知识库模块）与全套企业连接/保权治理能力。
+   未修改的 dsh-ee 原始上游代码仍可依其原 Apache License 2.0 协议使用。
+
+2. 配套客户端基础源自 DSH（DeepSeek Harness，https://github.com/deepseek-ai/deepseek-harness，
+   MIT License），其原始许可证与第三方声明保留在 agent/LICENSE 与
+   agent/THIRD_PARTY_NOTICES.md。
+
+3. 本产品包含的第三方依赖及其许可证见 server/go.mod 与 web/package.json。
+
+商业授权（白标贴牌、换皮转售、对外商业多租户 SaaS 托管或企业 SLA 支持）请联系：
+https://github.com/vibeinging/dsh-neigong

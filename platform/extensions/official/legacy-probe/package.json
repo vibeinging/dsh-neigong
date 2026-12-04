@@ -1,0 +1,50 @@
+{
+  "name": "@dsh-neigong/legacy-probe",
+  "version": "0.1.0",
+  "description": "内功台老系统勘测工作台：面向研发与实施角色的按需 REA 适配插件，聚焦 Web HAR/CDP 抓包脱敏、前端签名分析、Electron/.NET 协议摸底与离线仿真沙箱，直连内功台扩展生成链路。",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./profiles": "./lib/profiles.js",
+    "./runtime": "./lib/runtime.js",
+    "./sanitize": "./lib/sanitize.js",
+    "./gate": "./lib/gate.js",
+    "./daemon": "./lib/daemon.js",
+    "./workflows": "./lib/workflows.js",
+    "./command": "./lib/command.js"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "lib/",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0",
+    "node": "^22.23.4 || ^24.22.1 || >=26.12.1"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "entry": "./client.js",
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "dependencies": {
+    "rea-agents": "^7.0.0"
+  }
+}

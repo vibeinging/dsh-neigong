@@ -1,0 +1,1607 @@
+{
+  "format": 1,
+  "title": {
+    "zh": "内功台严选市场（neigong-market）",
+    "en": "DSH Neigong Curated Market (neigong-market)"
+  },
+  "description": {
+    "zh": "面向企业的 DSH 严选插件与行业装机包目录：从上游社区公海过滤风险与噪声包，经静态安检、版本锁定与行业分类后提供企业一键引入。",
+    "en": "Enterprise-curated DSH plugin & industry starter-pack registry: filtered from the public DSH ecosystem, statically scanned, version-pinned, and grouped by industry."
+  },
+  "metadata": {
+    "generatedAt": "2026-12-03T09:56:00.000Z",
+    "upstreamSource": "https://dshmarket.com/index.json",
+    "upstreamTotal": 7424,
+    "curatedTotal": 24,
+    "industries": [
+      {
+        "id": "traditional-enterprise",
+        "label": {
+          "zh": "传统企业与办公",
+          "en": "Enterprise & Office"
+        },
+        "tagline": {
+          "zh": "ERP / 费控 / CRM 零重构 + 老旧 Windows C/S 操控 + 本地知识库",
+          "en": "Legacy ERP/Finance/CRM + Windows UIA + local knowledge"
+        }
+      },
+      {
+        "id": "video-creative",
+        "label": {
+          "zh": "视频与内容制作",
+          "en": "Video & Creative"
+        },
+        "tagline": {
+          "zh": "短视频流水线、视觉识图、文生图、配音与合规投稿草稿",
+          "en": "Short-video pipelines, vision, image gen, TTS & safe draft upload"
+        }
+      },
+      {
+        "id": "software-engineering",
+        "label": {
+          "zh": "软件与研发团队",
+          "en": "Software Engineering"
+        },
+        "tagline": {
+          "zh": "逐块 Diff 审查、方案批注、红队评审、自检哨兵与项目记忆",
+          "en": "Diff review, plan notes, red-team review, test guard & project memory"
+        }
+      },
+      {
+        "id": "security-core",
+        "label": {
+          "zh": "安全与基础底座",
+          "en": "Security & Core"
+        },
+        "tagline": {
+          "zh": "审批前风险问询、敏感脱敏、验证回执与会话就地回退",
+          "en": "Pre-approval consult, telemetry redaction, receipts & session rewind"
+        }
+      }
+    ]
+  },
+  "plugins": [
+    {
+      "name": "@dsh-neigong/legacy-probe",
+      "title": "内功台老系统勘测工作台（Legacy Probe）",
+      "description": {
+        "zh": "内功台官方 L3 严选插件：面向无接口文档的传统 ERP / OA / 费控 / C/S 老系统，提供默认关闭的多会话安全门禁、1 秒本地 HAR 凭据脱敏、4 套中文向导与可选浏览器 CDP / 离线仿真沙箱能力，直接产出内功台声明式扩展。",
+        "en": "Official L3 DSH Neigong plugin for undocumented legacy ERP/OA/Finance/C/S systems: default-off per-session safety gate, 1s local HAR credential sanitization, 4 guided workflows, and optional CDP/sandbox analysis outputting DSH Neigong declarative extensions."
+      },
+      "author": "DSH Neigong",
+      "homepage": "https://github.com/vibeinging/dsh-neigong/tree/main/platform/extensions/official/legacy-probe",
+      "repository": {
+        "url": "https://github.com/vibeinging/dsh-neigong"
+      },
+      "metadata": {
+        "category": "enterprise",
+        "labels": [
+          "featured",
+          "official",
+          "trust:L3",
+          "offline-ready",
+          "industry:traditional-enterprise",
+          "industry:security-core"
+        ],
+        "keywords": [
+          "traditional-enterprise",
+          "security-core",
+          "L3",
+          "offline",
+          "legacy-probe",
+          "har",
+          "openapi"
+        ],
+        "sortKeys": {
+          "score": 99
+        },
+        "neigong": {
+          "industries": [
+            "traditional-enterprise",
+            "security-core"
+          ],
+          "trust": "L3",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "内功台官方 L3 严选老系统勘测插件（支持纯离线直接装入）：内置 1 秒本地 HAR 凭据脱敏与默认关闭的多会话安全门禁，按需开启浏览器 CDP 签名分析与离线仿真沙箱联调，直出内功台声明式扩展。",
+            "en": "First-party L3 curated Legacy Probe plugin (embedded for 100% offline install): 1s local HAR credential sanitization, default-off per-session safety gate, and optional CDP signature tracing & offline sandbox to generate DSH Neigong declarative extensions."
+          },
+          "sha256": "2f2e7f0d0fe56a6d8d32768c4465cbfec583a0b85b02f106b91d5c6a69fc8371",
+          "tarballSizeBytes": 35703,
+          "auditedAt": "2026-12-03T09:56:00.000Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1796291760,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=20.0.0",
+            "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+          },
+          "integritySha256": "2f2e7f0d0fe56a6d8d32768c4465cbfec583a0b85b02f106b91d5c6a69fc8371"
+        }
+      ]
+    },
+    {
+      "name": "dsh-approval-consult",
+      "title": "0tests/dsh-approval-consult",
+      "description": {
+        "zh": "审批等待期间，向执行 AI 提问，装了并启用 DSH 的自动审查插件时也可问自动审查 AI，问清风险与后果再决定；执行 AI 的回答会留在会话里。",
+        "en": "Ask the executing AI — and the auto-review AI when DSH's auto-review plugin is installed and enabled — about a pending tool approval before you allow or reject…"
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/0tests/dsh-approval-consult/",
+      "repository": {
+        "url": "https://github.com/0tests/dsh-approval-consult"
+      },
+      "metadata": {
+        "category": "security",
+        "labels": [
+          "featured",
+          "trust:L2",
+          "offline-ready",
+          "industry:security-core",
+          "industry:traditional-enterprise",
+          "industry:software-engineering"
+        ],
+        "keywords": [
+          "security-core",
+          "traditional-enterprise",
+          "software-engineering",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 98
+        },
+        "neigong": {
+          "industries": [
+            "security-core",
+            "traditional-enterprise",
+            "software-engineering"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "审批卡挂起期间可直接追问 AI 变更风险与后果再签认，与企业写前确认机制天然互补。",
+            "en": "Ask the agent about risks and side effects while an approval card is pending before confirming."
+          },
+          "sha256": "e1173299355c1ab837589d9e18da4ce696218048cf01aa0af7ee1e151a2fa898",
+          "tarballSizeBytes": 143602,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "1.3.1",
+          "publishTimestamp": 1794746330,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=20.0.0",
+            "dsh": ">=0.2.1-rc.2 <0.3.0-0"
+          },
+          "integritySha256": "e1173299355c1ab837589d9e18da4ce696218048cf01aa0af7ee1e151a2fa898"
+        }
+      ]
+    },
+    {
+      "name": "dsh-diff-approval",
+      "title": "9087/dsh-diff-approval",
+      "description": {
+        "zh": "DeepSeek Harness 的待处理改动审查：每次 edit/write/str_replace_editor 改动都会自动汇总到文件列表，可对单个差异块、选区内的多块或整个文件执行保留/回退，支持撤销重做。还能导入工作区的版本控制改动，以单栏或左右对照视图展示差异，并提供亦能保留/回退差异的 Markdown…",
+        "en": "Pending-change review for DeepSeek Harness: every `edit`, `write` and `str_replace_editor` change is collected automatically into the file list, where a single…"
+      },
+      "author": "Wu Zhiwei",
+      "homepage": "https://awesome-dsh-plugin.com/p/9087/dsh-diff-approval/",
+      "repository": {
+        "url": "https://github.com/9087/dsh-diff-approval"
+      },
+      "metadata": {
+        "category": "git",
+        "labels": [
+          "featured",
+          "trust:L2",
+          "offline-ready",
+          "industry:software-engineering"
+        ],
+        "keywords": [
+          "software-engineering",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 97
+        },
+        "neigong": {
+          "industries": [
+            "software-engineering"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "自动汇总每次代码改动，支持按差异块逐条保留或回退，满足研发团队变更审查要求。",
+            "en": "Aggregates file edits for hunk-by-hunk keep or revert review."
+          },
+          "sha256": "f2046cf2cdb45d4ca02101f2cb187c02585a32c17187e1da1ae3b5559beb1546",
+          "tarballSizeBytes": 15992158,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.37.6",
+          "publishTimestamp": 1796146361,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {},
+          "integritySha256": "f2046cf2cdb45d4ca02101f2cb187c02585a32c17187e1da1ae3b5559beb1546"
+        }
+      ]
+    },
+    {
+      "name": "dsh-telemetry-redactor",
+      "title": "030611/dsh-telemetry-redactor",
+      "description": {
+        "zh": "在已配置遥测后端接收前，对 `session-telemetry/record` 导出副本中的已支持秘密模式进行脱敏。",
+        "en": "Redacts supported secret patterns from the `session-telemetry/record` export copy before configured telemetry backends receive it."
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/030611/dsh-telemetry-redactor/",
+      "repository": {
+        "url": "https://github.com/030611/dsh-telemetry-redactor"
+      },
+      "metadata": {
+        "category": "security",
+        "labels": [
+          "featured",
+          "trust:L2",
+          "offline-ready",
+          "industry:security-core"
+        ],
+        "keywords": [
+          "security-core",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 96
+        },
+        "neigong": {
+          "industries": [
+            "security-core"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "在遥测与会话记录导出前自动脱敏常见密钥与令牌模式，防止敏感凭据外泄。",
+            "en": "Redacts supported secret patterns from exported session telemetry before transmission."
+          },
+          "sha256": "d23f428e84a352d40eed9f6382ec8e48cc523e6aa771e3602afdf690f0769355",
+          "tarballSizeBytes": 13468,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1786691347,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": "^22.19.0 || >=24.0.0"
+          },
+          "integritySha256": "d23f428e84a352d40eed9f6382ec8e48cc523e6aa771e3602afdf690f0769355"
+        }
+      ]
+    },
+    {
+      "name": "dsh-session-rewind",
+      "title": "2310770803/dsh-session-rewind",
+      "description": {
+        "zh": "就地回退已完成的回合：点你自己消息旁的按钮即可把这条消息及之后的内容从模型上下文中撤回，原文回到输入框可直接改完重发，并可一并恢复该回合经 DSH 文件系统服务改动过的文件。",
+        "en": "Rewinds a finished turn in place — a button next to your own message withdraws that message and everything after it from the model context, puts its text back…"
+      },
+      "author": "2310770803",
+      "homepage": "https://awesome-dsh-plugin.com/p/2310770803/dsh-session-rewind/",
+      "repository": {
+        "url": "https://github.com/2310770803/dsh-session-rewind"
+      },
+      "metadata": {
+        "category": "session",
+        "labels": [
+          "featured",
+          "trust:L2",
+          "offline-ready",
+          "industry:security-core",
+          "industry:software-engineering",
+          "industry:traditional-enterprise"
+        ],
+        "keywords": [
+          "security-core",
+          "software-engineering",
+          "traditional-enterprise",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 96
+        },
+        "neigong": {
+          "industries": [
+            "security-core",
+            "software-engineering",
+            "traditional-enterprise"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "就地回退对话回合及该轮改动过的本地文件，给日常办公与研发提供后悔药。",
+            "en": "Rewind completed turns and restore files edited during those turns in one click."
+          },
+          "sha256": "96e1529b28563a98df25d20571b6fd1a896c320f77bcf2b8d24e90e6ee53cb53",
+          "tarballSizeBytes": 45354,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "1.6.1",
+          "publishTimestamp": 1793868248,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=20"
+          },
+          "integritySha256": "96e1529b28563a98df25d20571b6fd1a896c320f77bcf2b8d24e90e6ee53cb53"
+        }
+      ]
+    },
+    {
+      "name": "dsh-ledger-memory",
+      "title": "18477514055/dsh-ledger-memory",
+      "description": {
+        "zh": "项目级记忆，核心是台账：台账的结构由 AI 按项目类型自行决定，插件只负责检测、注入、回写、归档与 Git 配合。记忆按语义分开放 —— 活跃台账是当前状态、回合流水只追加、关键决策/目标树/经验教训各是一卡一文件（另有卡片目录的多维索引表），根本原则只有用户本人能改。压缩方式只有一种（分流后压缩）：压缩前先让 AI…",
+        "en": "Project-level memory built around a ledger whose structure the AI designs per project; the plugin only handles detection, injection, write-back, archiving and…"
+      },
+      "author": "陈黛华",
+      "homepage": "https://awesome-dsh-plugin.com/p/18477514055/dsh-ledger-memory/",
+      "repository": {
+        "url": "https://github.com/18477514055/dsh-ledger-memory"
+      },
+      "metadata": {
+        "category": "memory",
+        "labels": [
+          "featured",
+          "trust:L2",
+          "offline-ready",
+          "industry:traditional-enterprise",
+          "industry:software-engineering"
+        ],
+        "keywords": [
+          "traditional-enterprise",
+          "software-engineering",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 95
+        },
+        "neigong": {
+          "industries": [
+            "traditional-enterprise",
+            "software-engineering"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "按台账结构沉淀项目现状、决策与流水，特别适合跨周跟进的业务与交付项目。",
+            "en": "Structured ledger memory separating active state, append-only logs, and key decisions."
+          },
+          "sha256": "84a039062b07f0d5366a2de198a6730b623c4acd2522c96cf8e685ff3331dcbb",
+          "tarballSizeBytes": 788878,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "1.7.0",
+          "publishTimestamp": 1794577264,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=22.19.0"
+          },
+          "integritySha256": "84a039062b07f0d5366a2de198a6730b623c4acd2522c96cf8e685ff3331dcbb"
+        }
+      ]
+    },
+    {
+      "name": "dsh-video-pipeline",
+      "title": "439436269-ctrl/dsh-video-pipeline",
+      "description": {
+        "zh": "把一条短视频生产流水线的 19 个 skill（1 总入口 + 1 编排 + 17 原子）内置进 agent 技能目录：中文配音读音校正、文生图与文生视频、图片运镜、成片合成、封面、成片核验、数据复盘、四平台发布。本包只提供 skill 与脚本，不安装任何工具：要真跑通流水线，还得本机装好 ffmpeg、Python…",
+        "en": "Bundles 19 short-video production skills (1 entry point, 1 orchestration, 17 atomic) into the agent skill catalog: Chinese TTS pronunciation fixes,…"
+      },
+      "author": "vfvrpq",
+      "homepage": "https://awesome-dsh-plugin.com/p/439436269-ctrl/dsh-video-pipeline/",
+      "repository": {
+        "url": "https://github.com/439436269-ctrl/dsh-video-pipeline"
+      },
+      "metadata": {
+        "category": "skill",
+        "labels": [
+          "featured",
+          "trust:L2",
+          "industry:video-creative"
+        ],
+        "keywords": [
+          "video-creative",
+          "L2"
+        ],
+        "sortKeys": {
+          "score": 95
+        },
+        "neigong": {
+          "industries": [
+            "video-creative"
+          ],
+          "trust": "L2",
+          "offlineReady": false,
+          "rationale": {
+            "zh": "内置 19 个短视频生产流水线技能（配音校正、分镜生图、运镜、成片合成、封面与复盘），开箱把底座变为视频制片台。",
+            "en": "19-skill short-video production pipeline covering voiceover QA, storyboard, camera motion, editing, and review."
+          },
+          "sha256": "b1793e0d8e5cfe06edd86f7d6bd261002db9aeef2ede468cdacf17c8590c1815",
+          "tarballSizeBytes": 505240,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.1.3",
+          "publishTimestamp": 1794013399,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=20"
+          },
+          "integritySha256": "b1793e0d8e5cfe06edd86f7d6bd261002db9aeef2ede468cdacf17c8590c1815"
+        }
+      ]
+    },
+    {
+      "name": "dsh-plan-note",
+      "title": "0-0-user/dsh-plan-note",
+      "description": {
+        "zh": "给 DSH 计划评审加选区批注：选中计划原文、逐条写意见，一次性把结构化反馈发回给 agent。",
+        "en": "Inline annotations for DSH plan review: select plan text, comment on any passage, and send one structured review back to the agent."
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/0-0-user/dsh-plan-note/",
+      "repository": {
+        "url": "https://github.com/0-0-user/dsh-plan-note"
+      },
+      "metadata": {
+        "category": "workflow",
+        "labels": [
+          "featured",
+          "trust:L2",
+          "offline-ready",
+          "industry:software-engineering",
+          "industry:traditional-enterprise"
+        ],
+        "keywords": [
+          "software-engineering",
+          "traditional-enterprise",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 95
+        },
+        "neigong": {
+          "industries": [
+            "software-engineering",
+            "traditional-enterprise"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "给 AI 方案/计划评审加选区批注，选中原文逐条提意见后一次性回传执行，适合架构与业务评审。",
+            "en": "Inline selection annotations on agent plans to send structured multi-point review feedback."
+          },
+          "sha256": "785185466aacdd214a90dc367ad27da3a2fa1c05b116720c10c1b304c4955ff2",
+          "tarballSizeBytes": 1374586,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.1.2",
+          "publishTimestamp": 1794238659,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=22.19.0"
+          },
+          "integritySha256": "785185466aacdd214a90dc367ad27da3a2fa1c05b116720c10c1b304c4955ff2"
+        }
+      ]
+    },
+    {
+      "name": "@yolk_vat-y/dsh-project-memory",
+      "title": "00080000/dsh-project-memory",
+      "description": {
+        "zh": "为 DeepSeek Harness提供持久化的项目级记忆。专门针对项目开发，原生融合 dsh 任务系统，会话内任务清单与读过的文件自动沉淀为跨会话任务记录，任务↔文件自动关联——开发工作流可切换、可续接，无需重复梳理整个项目。文档与代码符号在读取时索引，无需全量预扫；针对不同语言的项目，支持可选功能增强。经验笔记自动…",
+        "en": "Project memory for dsh with native task-system integration: session todos and file reads auto-condense into cross-session task records (task↔file links), so…"
+      },
+      "author": "00080000",
+      "homepage": "https://awesome-dsh-plugin.com/p/00080000/dsh-project-memory/",
+      "repository": {
+        "url": "https://github.com/00080000/dsh-project-memory"
+      },
+      "metadata": {
+        "category": "memory",
+        "labels": [
+          "featured",
+          "trust:L2",
+          "offline-ready",
+          "industry:software-engineering"
+        ],
+        "keywords": [
+          "software-engineering",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 95
+        },
+        "neigong": {
+          "industries": [
+            "software-engineering"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "原生融合 DSH 任务系统的持久化项目级记忆，跨会话自动关联任务与已读代码文件。",
+            "en": "Persistent project-level memory linking DSH tasks and inspected files across sessions."
+          },
+          "sha256": "a7787c1b490d725a99fb816474afa9b6eb4552fb23c7f356ed24fff9ff483e80",
+          "tarballSizeBytes": 616111,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.7.3",
+          "publishTimestamp": 1796057430,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=18"
+          },
+          "integritySha256": "a7787c1b490d725a99fb816474afa9b6eb4552fb23c7f356ed24fff9ff483e80"
+        }
+      ]
+    },
+    {
+      "name": "dsh-obsidian-board",
+      "title": "2026heshao/dsh-obsidian-board",
+      "description": {
+        "zh": "把本地 Obsidian 仓库变成专属 RAG 对话面板：侧栏一个完整页面，左侧笔记浏览、中间检索增强对话、右侧引用原文；检索用完全本地的 BM25 加中文 bigram，回答走 DSH 模型通道，[n] 引用可点击，索引按 mtime 增量更新。",
+        "en": "Turns a local Obsidian vault into a dedicated RAG chat panel: a sidebar page with the note browser, the retrieval-augmented chat and the cited source side by…"
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/2026heshao/dsh-obsidian-board/",
+      "repository": {
+        "url": "https://github.com/2026heshao/dsh-obsidian-board"
+      },
+      "metadata": {
+        "category": "tools",
+        "labels": [
+          "featured",
+          "trust:L2",
+          "offline-ready",
+          "industry:traditional-enterprise",
+          "industry:video-creative"
+        ],
+        "keywords": [
+          "traditional-enterprise",
+          "video-creative",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 94
+        },
+        "neigong": {
+          "industries": [
+            "traditional-enterprise",
+            "video-creative"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "把本地制度/知识库目录变成纯本地 BM25 中文检索 + 引用原文面板，数据不出内网。",
+            "en": "Local BM25 + Chinese bigram RAG panel over local Markdown vaults with inline citations."
+          },
+          "sha256": "89ace5f63000156da20354fdd72aed533a3d963d215814d843218097bba6df46",
+          "tarballSizeBytes": 115925,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.2.5",
+          "publishTimestamp": 1792592915,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {},
+          "integritySha256": "89ace5f63000156da20354fdd72aed533a3d963d215814d843218097bba6df46"
+        }
+      ]
+    },
+    {
+      "name": "@y9931666/dsh-plugin-crossfire",
+      "title": "9931666/dsh-plugin-crossfire",
+      "description": {
+        "zh": "对抗式评审：把一个已定稿的方案摆上台，让只读红队专家按维度分头攻击，再把发言拆成逐条可裁决的缺陷由你逐一认定或驳回。它不产出方案、不改代码、不自动修复。",
+        "en": "Adversarial review for DeepSeek Harness: put one settled plan on the stand, send read-only red-team experts at it by dimension, then split their findings into…"
+      },
+      "author": "y9931666",
+      "homepage": "https://awesome-dsh-plugin.com/p/9931666/dsh-plugin-crossfire/",
+      "repository": {
+        "url": "https://github.com/9931666/dsh-plugin-crossfire"
+      },
+      "metadata": {
+        "category": "workflow",
+        "labels": [
+          "featured",
+          "trust:L2",
+          "offline-ready",
+          "industry:software-engineering",
+          "industry:traditional-enterprise"
+        ],
+        "keywords": [
+          "software-engineering",
+          "traditional-enterprise",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 94
+        },
+        "neigong": {
+          "industries": [
+            "software-engineering",
+            "traditional-enterprise"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "只读红队对抗评审：从安全、边界与成本维度挑刺方案，不改文件，缺陷逐条交由人工裁决。",
+            "en": "Read-only red-team adversarial plan review surfacing actionable defects for human ruling."
+          },
+          "sha256": "0a1d8e4c2225f0bb66bcbc7fe66845a26d345431591657bb28c94c63484a0899",
+          "tarballSizeBytes": 180669,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.2.1",
+          "publishTimestamp": 1794725369,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=22.0.0"
+          },
+          "integritySha256": "0a1d8e4c2225f0bb66bcbc7fe66845a26d345431591657bb28c94c63484a0899"
+        }
+      ]
+    },
+    {
+      "name": "dsh-desktop-uia",
+      "title": "1jiegejiayouxuewangan1/dsh-desktop-uia",
+      "description": {
+        "zh": "通过 UI Automation 控制 Windows 桌面：九个工具读取窗口控件树、按 id 走控件自身的 UIA 模式操作，每次写入都受审批策略、动作日志与设置面板约束。",
+        "en": "Windows desktop control through UI Automation: nine tools that read a window control tree and drive elements by id through their own UI Automation patterns,…"
+      },
+      "author": "1jiegejiayouxuewangan1",
+      "homepage": "https://awesome-dsh-plugin.com/p/1jiegejiayouxuewangan1/dsh-desktop-uia/",
+      "repository": {
+        "url": "https://github.com/1jiegejiayouxuewangan1/dsh-desktop-uia"
+      },
+      "metadata": {
+        "category": "tools",
+        "labels": [
+          "featured",
+          "trust:L3",
+          "offline-ready",
+          "industry:traditional-enterprise"
+        ],
+        "keywords": [
+          "traditional-enterprise",
+          "L3",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 93
+        },
+        "neigong": {
+          "industries": [
+            "traditional-enterprise"
+          ],
+          "trust": "L3",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "针对实在无法开放 API 的老旧 Windows C/S 客户端，通过 UIA 控件树操作并受审批日志约束（建议按岗授权）。",
+            "en": "Controls legacy Windows desktop apps lacking APIs via UI Automation under approval & audit logs."
+          },
+          "sha256": "733218dcbe688c57ba67d4e18896021ec324f92d834bd7ab3884c2d34e0021d1",
+          "tarballSizeBytes": 169729,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "1.1.3",
+          "publishTimestamp": 1791292432,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=20"
+          },
+          "integritySha256": "733218dcbe688c57ba67d4e18896021ec324f92d834bd7ab3884c2d34e0021d1"
+        }
+      ]
+    },
+    {
+      "name": "dsh-vision-fallback",
+      "title": "1HelloMan1/dsh-vision-fallback",
+      "description": {
+        "zh": "将聊天图片交给固定的 OpenAI 兼容视觉模型，把事实性观察交给当前主模型，并在事件回放、上下文压缩和重启时复用会话内观察。",
+        "en": "Routes chat images to a fixed OpenAI-compatible vision model, returns factual observations to the selected main model, and reuses session-scoped observations…"
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/1HelloMan1/dsh-vision-fallback/",
+      "repository": {
+        "url": "https://github.com/1HelloMan1/dsh-vision-fallback"
+      },
+      "metadata": {
+        "category": "vision",
+        "labels": [
+          "featured",
+          "trust:L2",
+          "offline-ready",
+          "industry:video-creative",
+          "industry:traditional-enterprise"
+        ],
+        "keywords": [
+          "video-creative",
+          "traditional-enterprise",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 93
+        },
+        "neigong": {
+          "industries": [
+            "video-creative",
+            "traditional-enterprise"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "把图片/分镜帧交给企业自配的 OpenAI 兼容视觉模型提取事实观察，再喂给主模型推理，纯内网多模态友好。",
+            "en": "Routes images to any OpenAI-compatible vision endpoint and caches factual observations for the main model."
+          },
+          "sha256": "06608027b623f649d5d3aff0c571662948075cc2128baa646ffc90c81bbf4fe8",
+          "tarballSizeBytes": 32600,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.10.0",
+          "publishTimestamp": 1788417010,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=22.13.0"
+          },
+          "integritySha256": "06608027b623f649d5d3aff0c571662948075cc2128baa646ffc90c81bbf4fe8"
+        }
+      ]
+    },
+    {
+      "name": "dsh-verification-receipt",
+      "title": "030611/dsh-verification-receipt",
+      "description": {
+        "zh": "把每轮工具计数与粗粒度验证信号写入本地 JSONL，不保存提示词、工具参数或结果正文。",
+        "en": "Writes local JSONL summaries of per-turn tool counts and coarse verification signals without storing prompts, tool arguments, or result text."
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/030611/dsh-verification-receipt/",
+      "repository": {
+        "url": "https://github.com/030611/dsh-verification-receipt"
+      },
+      "metadata": {
+        "category": "security",
+        "labels": [
+          "trust:L2",
+          "offline-ready",
+          "industry:security-core",
+          "industry:software-engineering"
+        ],
+        "keywords": [
+          "security-core",
+          "software-engineering",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 92
+        },
+        "neigong": {
+          "industries": [
+            "security-core",
+            "software-engineering"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "将每轮工具调用计数与校验信号写入本地 JSONL，不落盘提示词正文，兼顾隐私与审计。",
+            "en": "Writes privacy-safe per-turn tool counts and verification signals to local JSONL."
+          },
+          "sha256": "8179996503491b2e8cc757eeaf779e92995c7d3bace732f76e56c6d0812a1a0d",
+          "tarballSizeBytes": 15155,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1786684679,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": "^22.19.0 || >=24.0.0"
+          },
+          "integritySha256": "8179996503491b2e8cc757eeaf779e92995c7d3bace732f76e56c6d0812a1a0d"
+        }
+      ]
+    },
+    {
+      "name": "dsh-test-autofix",
+      "title": "1250589385/dsh-test-autofix",
+      "description": {
+        "zh": "提供一个 run_tests 工具，把失败的测试运行变成精确上下文，而不是原始大段输出。自动识别测试框架（pytest、jest、vitest、cargo、go、npm），提取每个失败的 file、line 与断言；同一失败签名反复出现时停止循环。输出经过解码，Windows 编码与非拉丁断言文字都能正常显示。",
+        "en": "A run_tests tool that turns a failing test run into precise context instead of a raw dump. It detects the runner (pytest, jest, vitest, cargo, go, npm),…"
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/1250589385/dsh-test-autofix/",
+      "repository": {
+        "url": "https://github.com/1250589385/dsh-test-autofix"
+      },
+      "metadata": {
+        "category": "dev",
+        "labels": [
+          "trust:L2",
+          "offline-ready",
+          "industry:software-engineering"
+        ],
+        "keywords": [
+          "software-engineering",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 92
+        },
+        "neigong": {
+          "industries": [
+            "software-engineering"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "自动识别 Go / pytest / jest / vitest / cargo 失败用例并提取精确报错行，节省上下文 Token。",
+            "en": "Auto-detects test runners and extracts concise failure context instead of noisy logs."
+          },
+          "sha256": "7973c41f8d2c8d8031d7b313c8a92f94a5996735998e27ee5ad487a0309bb4c8",
+          "tarballSizeBytes": 21838,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.1.3",
+          "publishTimestamp": 1792522636,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {},
+          "integritySha256": "7973c41f8d2c8d8031d7b313c8a92f94a5996735998e27ee5ad487a0309bb4c8"
+        }
+      ]
+    },
+    {
+      "name": "dsh-memory-band",
+      "title": "13576751971/dsh-memory-band",
+      "description": {
+        "zh": "给 DeepSeek Harness 的本地三段式记忆带：24 小时保护带、按话题召回、场景回放，自动注入会话，不调用 embedding 或模型。",
+        "en": "Local three-band memory for DeepSeek Harness: a 24h protection band, query recall and scene replay, injected into sessions without embedding or model calls."
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/13576751971/dsh-memory-band/",
+      "repository": {
+        "url": "https://github.com/13576751971/dsh-memory-band"
+      },
+      "metadata": {
+        "category": "memory",
+        "labels": [
+          "trust:L2",
+          "offline-ready",
+          "industry:security-core",
+          "industry:traditional-enterprise"
+        ],
+        "keywords": [
+          "security-core",
+          "traditional-enterprise",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 91
+        },
+        "neigong": {
+          "industries": [
+            "security-core",
+            "traditional-enterprise"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "纯本地三段式记忆带，不依赖外部 Embedding 服务，适配物理隔离内网。",
+            "en": "Purely local 3-band session memory requiring no external embedding or cloud model."
+          },
+          "sha256": "b583de2af2b82b94a4e56459ded8f1820fc6153ce09d4805e9852858f0d96e33",
+          "tarballSizeBytes": 324392,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.2.3",
+          "publishTimestamp": 1793624770,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=18",
+            "dsh": ">=0.2.0"
+          },
+          "integritySha256": "b583de2af2b82b94a4e56459ded8f1820fc6153ce09d4805e9852858f0d96e33"
+        }
+      ]
+    },
+    {
+      "name": "dsh-wrapup-guard",
+      "title": "566001/dsh-wrapup-guard",
+      "description": {
+        "zh": "收尾自检哨兵：任务收尾时强制「全面检查 → 修复 → 再全面检查」循环，自动跑测试/lint/audit，有未修复的问题就打回，直到连续三轮零问题才判定完成并通知用户。",
+        "en": "Enforces a check-fix-recheck loop when a task is wrapping up: it auto-runs your tests/lint/audit, blocks any round that still has unfixed problems, and only…"
+      },
+      "author": "566001",
+      "homepage": "https://awesome-dsh-plugin.com/p/566001/dsh-wrapup-guard/",
+      "repository": {
+        "url": "https://github.com/566001/dsh-wrapup-guard"
+      },
+      "metadata": {
+        "category": "dev",
+        "labels": [
+          "trust:L2",
+          "offline-ready",
+          "industry:software-engineering"
+        ],
+        "keywords": [
+          "software-engineering",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 91
+        },
+        "neigong": {
+          "industries": [
+            "software-engineering"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "任务收尾哨兵，强制跑通测试/Lint/安全检查零残留后才允许交卷。",
+            "en": "Enforces test/lint/audit verification loops before marking a coding task complete."
+          },
+          "sha256": "4bdb7b7e6ecb3512fc3f4a78a25b2176464b99c36e7b10345bccc5659140f9ff",
+          "tarballSizeBytes": 20919,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1792052433,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=22"
+          },
+          "integritySha256": "4bdb7b7e6ecb3512fc3f4a78a25b2176464b99c36e7b10345bccc5659140f9ff"
+        }
+      ]
+    },
+    {
+      "name": "dsh-plugin-translation",
+      "title": "863683348/dsh-plugin-translation",
+      "description": {
+        "zh": "为 DSH agent 提供翻译工具包：句子分块、术语与术语表提取、译文质检（数字、单位、括号）、语气指南与工作区持久化翻译记忆。",
+        "en": "Translation toolkit for DSH agents: sentence segmentation, term and glossary extraction, source-target QA (numbers, units, brackets), tone guides, and a…"
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/863683348/dsh-plugin-translation/",
+      "repository": {
+        "url": "https://github.com/863683348/dsh-plugin-translation"
+      },
+      "metadata": {
+        "category": "tools",
+        "labels": [
+          "trust:L2",
+          "offline-ready",
+          "industry:traditional-enterprise",
+          "industry:video-creative"
+        ],
+        "keywords": [
+          "traditional-enterprise",
+          "video-creative",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 90
+        },
+        "neigong": {
+          "industries": [
+            "traditional-enterprise",
+            "video-creative"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "支持企业术语表、数字/单位一致性校验与工作区翻译记忆，适合出海与跨国合同场景。",
+            "en": "Enterprise glossary extraction, numeric/unit QA, and workspace translation memory."
+          },
+          "sha256": "93f51861c943de2b55c791428e9c5f9b7884369a12d8aae6965da602235bb497",
+          "tarballSizeBytes": 13085,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.3.2",
+          "publishTimestamp": 1789094707,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {},
+          "integritySha256": "93f51861c943de2b55c791428e9c5f9b7884369a12d8aae6965da602235bb497"
+        }
+      ]
+    },
+    {
+      "name": "dsh-gui-guard",
+      "title": "7gzgn/dsh-gui-guard",
+      "description": {
+        "zh": "Windows 窗口操作的可靠性层：先体检目标窗口是否最小化、是否在前台、有没有 DPI 缩放，再点击与输入——坐标口径和激活顺序由它处理。零依赖、纯本地、不联网。",
+        "en": "Windows GUI automation reliability layer: probes whether a window is minimized, foreground or DPI-scaled, then clicks and types with the coordinate space and…"
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/7gzgn/dsh-gui-guard/",
+      "repository": {
+        "url": "https://github.com/7gzgn/dsh-gui-guard"
+      },
+      "metadata": {
+        "category": "tools",
+        "labels": [
+          "trust:L2",
+          "offline-ready",
+          "industry:traditional-enterprise"
+        ],
+        "keywords": [
+          "traditional-enterprise",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 90
+        },
+        "neigong": {
+          "industries": [
+            "traditional-enterprise"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "桌面操控前的零依赖纯本地前置体检层（DPI、窗口激活、最小化校验），大幅降低误点率。",
+            "en": "Zero-dependency local pre-flight guard checking DPI scaling and focus before desktop clicks."
+          },
+          "sha256": "7e8dc34f9d64ccdd33123bb255c5c3ed745ec374568ce4f77167db0a86b2c105",
+          "tarballSizeBytes": 13041,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.1.1",
+          "publishTimestamp": 1792675692,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=18"
+          },
+          "integritySha256": "7e8dc34f9d64ccdd33123bb255c5c3ed745ec374568ce4f77167db0a86b2c105"
+        }
+      ]
+    },
+    {
+      "name": "dsh-image2-tool",
+      "title": "544244857/dsh-image2-plugin",
+      "description": {
+        "zh": "注册 `image2_generate` 工具：调用你自己的 OpenAI 兼容图片中转站生成或编辑图片（文生图走 POST /images/generations，图生图走 POST /images/edits 并接受本地 PNG/JPEG/WebP 参考图，兼容 b64_json 与图片 URL…",
+        "en": "Registers an `image2_generate` tool that calls your own OpenAI-compatible image relay to generate or edit pictures (text-to-image via POST /images/generations,…"
+      },
+      "author": "544244857",
+      "homepage": "https://awesome-dsh-plugin.com/p/544244857/dsh-image2-plugin/",
+      "repository": {
+        "url": "https://github.com/544244857/dsh-image2-plugin"
+      },
+      "metadata": {
+        "category": "vision",
+        "labels": [
+          "trust:L2",
+          "offline-ready",
+          "industry:video-creative"
+        ],
+        "keywords": [
+          "video-creative",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 90
+        },
+        "neigong": {
+          "industries": [
+            "video-creative"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "走企业自配的 OpenAI 兼容生图网关完成文生图与图生图，不绑定公网闭源 SaaS。",
+            "en": "Text-to-image and image-to-image via your own OpenAI-compatible image endpoint."
+          },
+          "sha256": "1308da6046a8351f620f65ef797bd1e83522fbf9f1b71bdd791b748183e48b7f",
+          "tarballSizeBytes": 22360,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.4.1",
+          "publishTimestamp": 1792400563,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=22.15"
+          },
+          "integritySha256": "1308da6046a8351f620f65ef797bd1e83522fbf9f1b71bdd791b748183e48b7f"
+        }
+      ]
+    },
+    {
+      "name": "dsh-session-bell",
+      "title": "11ze/dsh-session-bell",
+      "description": {
+        "zh": "回合结束、有提问等待回答或有审批等待决定时各发一条桌面通知。每类事件可单独开关；子代理会话不发通知；点击通知打开对应会话。走页面自带的 Notification API，不需要辅助程序或安装时注册。",
+        "en": "Raises one desktop notification when a turn stops, a question waits, or an approval waits. Each event has its own switch; subagent Sessions stay quiet; a click…"
+      },
+      "author": "11ze",
+      "homepage": "https://awesome-dsh-plugin.com/p/11ze/dsh-session-bell/",
+      "repository": {
+        "url": "https://github.com/11ze/dsh-session-bell"
+      },
+      "metadata": {
+        "category": "notify",
+        "labels": [
+          "trust:L2",
+          "offline-ready",
+          "industry:traditional-enterprise",
+          "industry:software-engineering",
+          "industry:video-creative"
+        ],
+        "keywords": [
+          "traditional-enterprise",
+          "software-engineering",
+          "video-creative",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 89
+        },
+        "neigong": {
+          "industries": [
+            "traditional-enterprise",
+            "software-engineering",
+            "video-creative"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "长任务跑完或弹出人工审批时桌面提醒，基于标准浏览器 Notification API，零辅助驻留。",
+            "en": "Native desktop alerts when long tasks finish or await human approval."
+          },
+          "sha256": "fbc3535de9b2744258eec268b63ad114f17bad66d9f4a22a463b2a450c66c3b2",
+          "tarballSizeBytes": 26956,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.5.0",
+          "publishTimestamp": 1796038158,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=24"
+          },
+          "integritySha256": "fbc3535de9b2744258eec268b63ad114f17bad66d9f4a22a463b2a450c66c3b2"
+        }
+      ]
+    },
+    {
+      "name": "dock-images",
+      "title": "AKS1st/dock-images",
+      "description": {
+        "zh": "dock 系列图片查看器：支持 PNG/JPEG/GIF/WebP/BMP/SVG/ICO/AVIF 格式，SVG 仅以安全方式渲染。",
+        "en": "Image viewer for the dock workbench: PNG, JPEG, GIF, WebP, BMP, SVG, ICO and AVIF, with SVG rendered as image data only."
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/AKS1st/dock-images/",
+      "repository": {
+        "url": "https://github.com/AKS1st/dock-images"
+      },
+      "metadata": {
+        "category": "ui",
+        "labels": [
+          "trust:L2",
+          "offline-ready",
+          "industry:video-creative",
+          "industry:traditional-enterprise"
+        ],
+        "keywords": [
+          "video-creative",
+          "traditional-enterprise",
+          "L2",
+          "offline"
+        ],
+        "sortKeys": {
+          "score": 89
+        },
+        "neigong": {
+          "industries": [
+            "video-creative",
+            "traditional-enterprise"
+          ],
+          "trust": "L2",
+          "offlineReady": true,
+          "rationale": {
+            "zh": "工作台内置多格式安全图片查看器（PNG/WebP/AVIF/安全模式 SVG），审片审稿更顺手。",
+            "en": "Built-in multi-format image viewer with safe SVG rendering for visual review."
+          },
+          "sha256": "a0c6361b1e36af752ef0548d849bed95ae4e8ec6eac63811dcc53692145f79bf",
+          "tarballSizeBytes": 18573,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.1.4",
+          "publishTimestamp": 1794499132,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=20"
+          },
+          "integritySha256": "a0c6361b1e36af752ef0548d849bed95ae4e8ec6eac63811dcc53692145f79bf"
+        }
+      ]
+    },
+    {
+      "name": "dsh-image-scout",
+      "title": "2039108952x-lab/image-scout",
+      "description": {
+        "zh": "在 Wikimedia Commons 与 Openverse 搜索真实照片，下载后校验来源、魔数与尺寸，再交给 Agent 使用。",
+        "en": "Search Wikimedia Commons and Openverse for real photos, download them, and verify provenance, magic bytes and dimensions before they reach your agent."
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/2039108952x-lab/image-scout/",
+      "repository": {
+        "url": "https://github.com/2039108952x-lab/image-scout"
+      },
+      "metadata": {
+        "category": "skill",
+        "labels": [
+          "trust:L3",
+          "industry:video-creative"
+        ],
+        "keywords": [
+          "video-creative",
+          "L3"
+        ],
+        "sortKeys": {
+          "score": 88
+        },
+        "neigong": {
+          "industries": [
+            "video-creative"
+          ],
+          "trust": "L3",
+          "offlineReady": false,
+          "rationale": {
+            "zh": "从 Wikimedia Commons / Openverse 检索可商用素材图，自动校验来源许可、文件魔数与尺寸。",
+            "en": "Searches Wikimedia Commons & Openverse stock photos with license, magic-byte, and size checks."
+          },
+          "sha256": "d2af2746781464e4d4275cebcf0050b89b11007b1a756ea0bd4e831b3a252ac4",
+          "tarballSizeBytes": 28461,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "2.0.2",
+          "publishTimestamp": 1794060056,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": "^22.19.0 || >=24.0.0"
+          },
+          "integritySha256": "d2af2746781464e4d4275cebcf0050b89b11007b1a756ea0bd4e831b3a252ac4"
+        }
+      ]
+    },
+    {
+      "name": "dsh-douyin-publish",
+      "title": "dsh-douyin-publish",
+      "description": {
+        "zh": "把本地视频送到抖音投稿页的「待发布」状态：打开投稿页、真实点上传、递文件（回读校验）、填标题、设可见性，然后默认停手——可见性默认仅自己可见、不点发布。",
+        "en": "Take a local video all the way to a Douyin creator post: open the upload page, trigger the picker, hand the file over with verification, fill the title, set…"
+      },
+      "author": "",
+      "homepage": "https://awesome-dsh-plugin.com/p/7gzgn/dsh-douyin-publish/",
+      "repository": {
+        "url": "https://github.com/7gzgn/dsh-douyin-publish"
+      },
+      "metadata": {
+        "category": "tools",
+        "labels": [
+          "trust:L3",
+          "industry:video-creative"
+        ],
+        "keywords": [
+          "video-creative",
+          "L3"
+        ],
+        "sortKeys": {
+          "score": 88
+        },
+        "neigong": {
+          "industries": [
+            "video-creative"
+          ],
+          "trust": "L3",
+          "offlineReady": false,
+          "rationale": {
+            "zh": "自动把本地成片上传到抖音投稿页并停在「仅自己可见」草稿态、绝不自动点发布，兼顾效率与内容审核红线。",
+            "en": "Uploads local video renders to Douyin draft stage (private by default, never auto-publishes)."
+          },
+          "sha256": "244c839a58fc77f54c00248da2f21999729840496197db24c40c0b34e21e7844",
+          "tarballSizeBytes": 46754,
+          "auditedAt": "2026-12-02T07:36:05.629Z",
+          "scanSummary": {
+            "installScripts": 0,
+            "secrets": 0,
+            "unauthHttpWarnings": 0,
+            "unauthHttpCheckScope": "upstream-disclosure-and-static-text"
+          }
+        }
+      },
+      "versions": [
+        {
+          "version": "0.6.4",
+          "publishTimestamp": 1792674145,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "node": ">=18"
+          },
+          "integritySha256": "244c839a58fc77f54c00248da2f21999729840496197db24c40c0b34e21e7844"
+        }
+      ]
+    }
+  ]
+}

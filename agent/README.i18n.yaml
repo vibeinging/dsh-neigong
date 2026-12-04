@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write README.md
+/dsh-neigong:
+  en: 191682deb6f09cec
+  zh: 78b82a88909c97aa
+/dsh-neigong/build-development:
+  en: 9bca7a057a192a92
+  zh: 2dc7ac108fce9ba4
+/dsh-neigong/open-source-notice:
+  en: 2ded05fb1e86372c
+  zh: 7313fc91a590c2fe

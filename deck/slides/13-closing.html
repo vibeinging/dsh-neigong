@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P13 · 封底与行动呼吁</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .close-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 22px;
+    border-bottom: 2px solid var(--rule);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .brand-mark {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    background: var(--ink);
+    display: grid;
+    place-items: center;
+  }
+  .brand-name {
+    font-size: 30px;
+    font-weight: 700;
+  }
+  .brand-en {
+    font-size: 20px;
+    color: var(--ink-3);
+    margin-left: 6px;
+  }
+  .close-center {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 32px;
+    padding: 40px 0;
+  }
+  .accent-bar {
+    width: 96px;
+    height: 6px;
+    background: var(--jade);
+  }
+  .big-claim {
+    font-size: 86px;
+    font-weight: 700;
+    line-height: 1.18;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+  }
+  .big-claim em {
+    font-style: normal;
+    color: var(--jade);
+  }
+  .close-sub {
+    font-size: 30px;
+    color: var(--ink-2);
+    max-width: 1520px;
+    line-height: 1.5;
+  }
+  .cta-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 32px;
+    margin-top: 12px;
+  }
+  .cta-card {
+    background: var(--surface);
+    border: 1.5px solid #CFD9D4;
+    border-top: 5px solid var(--ink);
+    border-radius: 10px;
+    padding: 26px 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .cta-card.is-jade {
+    border-top-color: var(--jade);
+    background: #F1FAF6;
+  }
+  .cta-k {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--jade);
+  }
+  .cta-v {
+    font-family: var(--font-mono);
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--ink);
+  }
+  .cta-d {
+    font-size: 20px;
+    color: var(--ink-3);
+  }
+  .close-foot {
+    padding-top: 22px;
+    border-top: 1.5px solid var(--rule);
+    display: flex;
+    justify-content: space-between;
+    font-size: 20px;
+    color: var(--ink-3);
+  }
+  .close-foot strong {
+    color: var(--ink);
+    font-family: var(--font-mono);
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="close-top">
+      <div class="brand">
+        <span class="brand-mark">
+          <svg width="28" height="28" viewBox="0 0 64 64" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22.5 52H16.5C12.91 52 10 49.09 10 45.5V18.5C10 14.91 12.91 12 16.5 12H47.5C51.09 12 54 14.91 54 18.5V45.5C54 49.09 51.09 52 47.5 52H41.5"/>
+            <path d="M21.5 43.5V28.5C21.5 24.91 24.41 22 28 22H36C39.59 22 42.5 24.91 42.5 28.5V43.5"/>
+            <path d="M32 30.5V43.5"/>
+            <circle cx="32" cy="52" r="3.4" fill="#2FD4A8" stroke="none"/>
+          </svg>
+        </span>
+        <span class="brand-name">内功台</span>
+        <span class="brand-en">DSH Neigong</span>
+      </div>
+      <div class="s-head-right">企业私有化 AI 智能体系统</div>
+    </header>
+
+    <main class="close-center">
+      <div class="accent-bar"></div>
+      <h1 class="big-claim">
+        接得进所有传统系统<br/>
+        <em>搭得出各部门新应用</em>
+      </h1>
+      <p class="close-sub">
+        欢迎预约 30 分钟内网真实系统 PoC 演示——用贵司现有接口，现场长出第一套 AI 工作台。
+      </p>
+
+      <div class="cta-strip">
+        <div class="cta-card is-jade">
+          <span class="cta-k">架构开放</span>
+          <span class="cta-v">核心可审计 · 无锁定</span>
+          <span class="cta-d">私有化授权部署，资产 100% 归属企业</span>
+        </div>
+        <div class="cta-card">
+          <span class="cta-k">极速交付</span>
+          <span class="cta-v">3 分钟起跑双端</span>
+          <span class="cta-d">支持 Docker、单二进制与纯离线交付</span>
+        </div>
+        <div class="cta-card">
+          <span class="cta-k">现场验证</span>
+          <span class="cta-v">1 天接通真实系统</span>
+          <span class="cta-d">ERP / 费控 / CRM 等现有接口直连</span>
+        </div>
+      </div>
+    </main>
+
+    <footer class="close-foot">
+      <span><strong>内功台 DSH Neigong</strong>　企业级私有化 AI 智能体系统</span>
+      <span>推理在端侧 · 治理在服务端 · 数据与密钥永不出内网</span>
+    </footer>
+  </div>
+</body>
+</html>

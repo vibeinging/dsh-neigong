@@ -1,0 +1,17 @@
+{
+  "name": "dsh-enterprise-connect-plugin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-typert-protocol": "^0.2.2-alpha.2",
+    "@types/node": "^26.0.0",
+    "esbuild": "^0.25.11",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}

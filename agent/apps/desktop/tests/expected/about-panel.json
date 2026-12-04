@@ -1,0 +1,54 @@
+{
+  "darwin:en-US": {
+    "menu": [
+      { "label": "About DSH Neigong", "role": "about" },
+      { "type": "separator" }
+    ],
+    "options": {
+      "applicationName": "DSH Neigong",
+      "applicationVersion": "1.0.0",
+      "version": "",
+      "copyright": "Based on DSH (DeepSeek Harness)",
+      "iconPath": "<app icon>"
+    }
+  },
+  "darwin:zh-CN": {
+    "menu": [
+      { "label": "关于内功台", "role": "about" },
+      { "type": "separator" }
+    ],
+    "options": {
+      "applicationName": "内功台",
+      "applicationVersion": "1.0.0",
+      "version": "",
+      "copyright": "基于 DSH（DeepSeek Harness）",
+      "iconPath": "<app icon>"
+    }
+  },
+  "win32:zh-CN": {
+    "menu": [
+      { "label": "关于内功台" },
+      { "type": "separator" }
+    ],
+    "options": {
+      "applicationName": "内功台",
+      "applicationVersion": "1.0.0",
+      "version": "",
+      "copyright": "基于 DSH（DeepSeek Harness）",
+      "iconPath": "<app icon>"
+    }
+  },
+  "win32:en-US": {
+    "menu": [
+      { "label": "About DSH Neigong" },
+      { "type": "separator" }
+    ],
+    "options": {
+      "applicationName": "DSH Neigong",
+      "applicationVersion": "1.0.0",
+      "version": "",
+      "copyright": "Based on DSH (DeepSeek Harness)",
+      "iconPath": "<app icon>"
+    }
+  }
+}

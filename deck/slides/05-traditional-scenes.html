@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P05 · 传统业务三大高频场景</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .gallery {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 36px;
+    padding: 28px 0 24px;
+    align-items: center;
+  }
+  .scene-col {
+    background: var(--surface);
+    border: 1.5px solid #CFD9D4;
+    border-top: 6px solid var(--ink);
+    border-radius: 10px;
+    padding: 28px 24px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .scene-col.is-jade {
+    border-top-color: var(--jade);
+  }
+  .sc-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sc-dept {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ink-3);
+  }
+  .sc-kpi {
+    font-family: var(--font-mono);
+    font-size: 36px;
+    font-weight: 800;
+    color: var(--jade);
+    white-space: nowrap;
+  }
+  .sc-title {
+    font-size: 30px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-top: 4px;
+  }
+  .sc-img {
+    width: 100%;
+    aspect-ratio: 1560 / 920;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1.5px solid #BFCBC5;
+    background: #101513;
+  }
+  .sc-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .sc-points {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule-soft);
+  }
+  .sc-pt {
+    font-size: 22px;
+    color: var(--ink-2);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sc-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--jade);
+    flex-shrink: 0;
+  }
+  .sc-dot.is-amber {
+    background: var(--amber-border);
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="s-head">
+      <div class="s-head-left">
+        <div class="s-kicker">优势一（实战）· 传统系统原地焕新</div>
+        <h1 class="s-h1">三大高频业务场景，拖进文件直接办完事</h1>
+      </div>
+      <div class="s-head-right">ERP / 费控 OA / CRM</div>
+    </header>
+
+    <main class="gallery">
+      <article class="scene-col is-jade">
+        <div>
+          <div class="sc-top">
+            <span class="sc-dept">供应链 / ERP</span>
+            <span class="sc-kpi">省 ¥9,650</span>
+          </div>
+          <h2 class="sc-title">采购比价与补货</h2>
+        </div>
+        <div class="sc-img">
+          <img src="../../website/assets/agent-erp-procurement-workbench.png" alt="ERP 采购比价工作台" />
+        </div>
+        <div class="sc-points">
+          <div class="sc-pt"><span class="sc-dot"></span>自动核对本机报价与历史均价</div>
+          <div class="sc-pt"><span class="sc-dot is-amber"></span>标红溢价，确认后写回请购单</div>
+        </div>
+      </article>
+
+      <article class="scene-col">
+        <div>
+          <div class="sc-top">
+            <span class="sc-dept">财务 / 费控 OA</span>
+            <span class="sc-kpi">30 秒核完</span>
+          </div>
+          <h2 class="sc-title">差旅报销与稽核</h2>
+        </div>
+        <div class="sc-img">
+          <img src="../../website/assets/agent-expense-workbench.png" alt="财务差旅报销工作台" />
+        </div>
+        <div class="sc-points">
+          <div class="sc-pt"><span class="sc-dot"></span>拖入 PDF 发票自动验重拆超标</div>
+          <div class="sc-pt"><span class="sc-dot is-amber"></span>生成合规明细，确认后提审批</div>
+        </div>
+      </article>
+
+      <article class="scene-col">
+        <div>
+          <div class="sc-top">
+            <span class="sc-dept">销售 / CRM</span>
+            <span class="sc-kpi">60 天预警</span>
+          </div>
+          <h2 class="sc-title">客户拜访与续约</h2>
+        </div>
+        <div class="sc-img">
+          <img src="../../website/assets/agent-crm-workbench.png" alt="销售 CRM 续约工作台" />
+        </div>
+        <div class="sc-points">
+          <div class="sc-pt"><span class="sc-dot"></span>联动会议纪要生成客户作战卡</div>
+          <div class="sc-pt"><span class="sc-dot is-amber"></span>口述复盘经确认一键写回 CRM</div>
+        </div>
+      </article>
+    </main>
+
+    <footer class="s-foot">
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">本机直读</span>
+        <span class="s-stat-lbl">Excel / PDF / 纪要不传公网</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num">实时看板</span>
+        <span class="s-stat-lbl">指标卡、预警表与趋势图自动生成</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">确认写库</span>
+        <span class="s-stat-lbl">每笔建单与提审均由真人放行</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

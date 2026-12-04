@@ -1,0 +1,3 @@
+ALTER TABLE usage_logs
+    ADD COLUMN reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN cached_tokens INTEGER NOT NULL DEFAULT 0;

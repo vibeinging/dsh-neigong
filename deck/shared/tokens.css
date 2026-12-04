@@ -1,0 +1,172 @@
+/* Swiss Institutional Light — Shared Design System for DSH Neigong 12-Slide Executive Deck */
+:root {
+  --paper: #F7F9F8;
+  --surface: #FFFFFF;
+  --surface-tint: #EEF3F1;
+  --ink: #101815;
+  --ink-2: #364540;
+  --ink-3: #5A6B64;
+  --rule: #101815;
+  --rule-soft: #CBD5D0;
+  --jade: #0D7A5F;
+  --jade-soft: #E6F5F0;
+  --jade-bright: #2FD4A8;
+  --amber: #B45309;
+  --amber-bg: #FEF3C7;
+  --amber-border: #D97706;
+  --danger: #B91C1C;
+  --danger-bg: #FEF2F2;
+  --danger-border: #FECACA;
+  --dark-chrome: #141917;
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SF Mono", "Sarasa Mono Slab SC", Menlo, Consolas, monospace;
+}
+
+@page {
+  size: 1920px 1080px;
+  margin: 0;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.slide {
+  width: 1920px;
+  height: 1080px;
+  padding: 58px 88px 54px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--paper);
+}
+
+/* Standard Swiss Top Assertion Header */
+.s-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 36px;
+  padding-bottom: 22px;
+  border-bottom: 2px solid var(--rule);
+}
+
+.s-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.s-kicker {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--jade);
+  letter-spacing: 0.02em;
+}
+
+.s-h1 {
+  font-size: 50px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.028em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.s-head-right {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* Crisp Software Plate Frame */
+.shot-plate {
+  border-radius: 10px;
+  overflow: hidden;
+  background: #101513;
+  border: 1.5px solid #BFCBC5;
+  display: flex;
+  flex-direction: column;
+}
+
+.shot-plate.is-jade {
+  border: 2.5px solid var(--jade);
+}
+
+.shot-chrome {
+  height: 38px;
+  padding: 0 16px;
+  background: #171D1A;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+  color: #DCE7E2;
+  font-family: var(--font-mono);
+}
+
+.shot-tag {
+  color: var(--jade-bright);
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.shot-plate img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Swiss Bottom Metric Bar */
+.s-foot {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 48px;
+  padding-top: 20px;
+  border-top: 1.5px solid var(--rule);
+}
+
+.s-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.s-stat-num {
+  font-family: var(--font-mono);
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.s-stat-num.is-jade {
+  color: var(--jade);
+}
+
+.s-stat-lbl {
+  font-size: 21px;
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}

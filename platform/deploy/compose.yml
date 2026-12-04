@@ -1,0 +1,25 @@
+# dsh-neigong 本体。单独使用时连接已有的数据库（DSH_NEIGONG_DSN 写在 .env 里）；
+# 和 compose.pg.yml 叠加使用时，数据库也一起起：
+#
+#   docker compose -f compose.yml -f compose.pg.yml up -d
+#
+# 首次部署用 ./install.sh，它会生成 .env（主密钥与管理员密码）。
+name: dsh-neigong
+
+services:
+  dsh-neigong:
+    image: ${DSH_NEIGONG_IMAGE:-dsh-neigong:latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DSH_NEIGONG_ADDR: 0.0.0.0:8080
+      DSH_NEIGONG_DATA_DIR: /data
+      # 数据库容器第一次启动要初始化数据目录，这段时间内反复重试
+      DSH_NEIGONG_DB_WAIT: ${DSH_NEIGONG_DB_WAIT:-15m}
+    ports:
+      - "${DSH_NEIGONG_PORT:-8080}:8080"
+    volumes:
+      - dsh-neigong-data:/data
+
+volumes:
+  dsh-neigong-data:

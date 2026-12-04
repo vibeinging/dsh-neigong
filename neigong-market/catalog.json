@@ -1,0 +1,514 @@
+{
+  "schemaVersion": 1,
+  "title": {
+    "zh": "内功台严选市场（neigong-market）",
+    "en": "DSH Neigong Curated Market (neigong-market)"
+  },
+  "description": {
+    "zh": "面向企业的 DSH 严选插件与行业装机包目录：从上游社区公海过滤风险与噪声包，经静态安检、版本锁定与行业分类后提供企业一键引入。",
+    "en": "Enterprise-curated DSH plugin & industry starter-pack registry: filtered from the public DSH ecosystem, statically scanned, version-pinned, and grouped by industry."
+  },
+  "upstreamFeeds": [
+    "https://dshmarket.com/index.json",
+    "https://cdn.jsdelivr.net/npm/dsh-plugin-catalog/index.json"
+  ],
+  "npmRegistries": [
+    "https://registry.npmmirror.com",
+    "https://registry.npmjs.org"
+  ],
+  "industries": [
+    {
+      "id": "traditional-enterprise",
+      "label": {
+        "zh": "传统企业与办公",
+        "en": "Enterprise & Office"
+      },
+      "tagline": {
+        "zh": "ERP / 费控 / CRM 零重构 + 老旧 Windows C/S 操控 + 本地知识库",
+        "en": "Legacy ERP/Finance/CRM + Windows UIA + local knowledge"
+      }
+    },
+    {
+      "id": "video-creative",
+      "label": {
+        "zh": "视频与内容制作",
+        "en": "Video & Creative"
+      },
+      "tagline": {
+        "zh": "短视频流水线、视觉识图、文生图、配音与合规投稿草稿",
+        "en": "Short-video pipelines, vision, image gen, TTS & safe draft upload"
+      }
+    },
+    {
+      "id": "software-engineering",
+      "label": {
+        "zh": "软件与研发团队",
+        "en": "Software Engineering"
+      },
+      "tagline": {
+        "zh": "逐块 Diff 审查、方案批注、红队评审、自检哨兵与项目记忆",
+        "en": "Diff review, plan notes, red-team review, test guard & project memory"
+      }
+    },
+    {
+      "id": "security-core",
+      "label": {
+        "zh": "安全与基础底座",
+        "en": "Security & Core"
+      },
+      "tagline": {
+        "zh": "审批前风险问询、敏感脱敏、验证回执与会话就地回退",
+        "en": "Pre-approval consult, telemetry redaction, receipts & session rewind"
+      }
+    }
+  ],
+  "packs": [
+    {
+      "id": "pack-enterprise-office",
+      "industry": "traditional-enterprise",
+      "title": {
+        "zh": "传统制造 / 商贸办公装机包",
+        "en": "Traditional Enterprise & Office Pack"
+      },
+      "summary": {
+        "zh": "适合拥有老 ERP / OA / CRM 或传统 Windows 客户端的企业：配合内功台企业连接网关，补齐审批风险问询、项目台账记忆、本地知识检索与老旧 C/S 桌面操控。",
+        "en": "For enterprises with legacy ERP/OA/CRM or Windows desktop apps: adds pre-approval risk consult, ledger memory, local RAG, and guarded UIA control."
+      },
+      "plugins": [
+        "@dsh-neigong/legacy-probe",
+        "dsh-approval-consult",
+        "dsh-ledger-memory",
+        "dsh-obsidian-board",
+        "dsh-plugin-translation",
+        "dsh-session-bell",
+        "dsh-desktop-uia",
+        "dsh-gui-guard"
+      ]
+    },
+    {
+      "id": "pack-video-creative",
+      "industry": "video-creative",
+      "title": {
+        "zh": "视频 / MCN / 内容制作装机包",
+        "en": "Video & Creative Production Pack"
+      },
+      "summary": {
+        "zh": "把内功台变成 AI 制片与内容协作工作站：内置 19 步短视频生产技能、多模态识图、图片生成与正版图库检索、安全图片预览，以及默认仅存草稿的抖音投稿助手。",
+        "en": "Turns DSH Neigong into an AI video & content studio: 19-step video skills, vision fallback, image generation & stock check, safe viewer, and draft-only Douyin uploader."
+      },
+      "plugins": [
+        "dsh-video-pipeline",
+        "dsh-vision-fallback",
+        "dsh-image2-tool",
+        "dsh-image-scout",
+        "dock-images",
+        "dsh-douyin-publish"
+      ]
+    },
+    {
+      "id": "pack-software-engineering",
+      "industry": "software-engineering",
+      "title": {
+        "zh": "软件研发与工程效能装机包",
+        "en": "Software Engineering Pack"
+      },
+      "summary": {
+        "zh": "把内功台变成受控研发协作桌面：提供逐块代码改动审查、计划原文批注、测试失败精准定位、收尾自检哨兵、红队对抗评审与跨会话项目记忆。",
+        "en": "Turns DSH Neigong into a governed engineering desktop: hunk diff review, plan annotations, test autofix, wrap-up guard, red-team review, and project memory."
+      },
+      "plugins": [
+        "dsh-diff-approval",
+        "dsh-plan-note",
+        "dsh-test-autofix",
+        "dsh-wrapup-guard",
+        "@y9931666/dsh-plugin-crossfire",
+        "@yolk_vat-y/dsh-project-memory",
+        "dsh-session-rewind"
+      ]
+    },
+    {
+      "id": "pack-security-core",
+      "industry": "security-core",
+      "title": {
+        "zh": "企业安全与通用底座套件",
+        "en": "Enterprise Security & Core Foundation"
+      },
+      "summary": {
+        "zh": "全行业默认推荐的安全与效率底盘：包含审批前风险问答、导出敏感模式脱敏、验证回执留痕、对话与文件改动就地回退及纯本地三段式记忆。",
+        "en": "Recommended baseline for every industry: pre-approval consult, secret redaction, local verification receipts, session/file rewind, and zero-network local memory."
+      },
+      "plugins": [
+        "dsh-approval-consult",
+        "dsh-telemetry-redactor",
+        "dsh-verification-receipt",
+        "dsh-session-rewind",
+        "dsh-memory-band"
+      ]
+    }
+  ],
+  "blacklist": [
+    {
+      "name": "dsh-default-full-permission",
+      "reason": "强制将所有会话覆盖为 danger-full-access 沙箱与 never 审批策略，击穿企业安全护栏"
+    },
+    {
+      "name": "dsh-api-costbar",
+      "reason": "暴露未做 DSH 权限校验的本地 HTTP 路由，存在跨站调用风险"
+    }
+  ],
+  "entries": [
+    {
+      "name": "@dsh-neigong/legacy-probe",
+      "industries": [
+        "traditional-enterprise",
+        "security-core"
+      ],
+      "trust": "L3",
+      "offlineReady": true,
+      "featured": true,
+      "score": 99,
+      "officialEmbedded": true,
+      "rationale": {
+        "zh": "内功台官方 L3 严选老系统勘测插件（支持纯离线直接装入）：内置 1 秒本地 HAR 凭据脱敏与默认关闭的多会话安全门禁，按需开启浏览器 CDP 签名分析与离线仿真沙箱联调，直出内功台声明式扩展。",
+        "en": "First-party L3 curated Legacy Probe plugin (embedded for 100% offline install): 1s local HAR credential sanitization, default-off per-session safety gate, and optional CDP signature tracing & offline sandbox to generate DSH Neigong declarative extensions."
+      }
+    },
+    {
+      "name": "dsh-approval-consult",
+      "industries": [
+        "security-core",
+        "traditional-enterprise",
+        "software-engineering"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": true,
+      "score": 98,
+      "rationale": {
+        "zh": "审批卡挂起期间可直接追问 AI 变更风险与后果再签认，与企业写前确认机制天然互补。",
+        "en": "Ask the agent about risks and side effects while an approval card is pending before confirming."
+      }
+    },
+    {
+      "name": "dsh-telemetry-redactor",
+      "industries": [
+        "security-core"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": true,
+      "score": 96,
+      "rationale": {
+        "zh": "在遥测与会话记录导出前自动脱敏常见密钥与令牌模式，防止敏感凭据外泄。",
+        "en": "Redacts supported secret patterns from exported session telemetry before transmission."
+      }
+    },
+    {
+      "name": "dsh-verification-receipt",
+      "industries": [
+        "security-core",
+        "software-engineering"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": false,
+      "score": 92,
+      "rationale": {
+        "zh": "将每轮工具调用计数与校验信号写入本地 JSONL，不落盘提示词正文，兼顾隐私与审计。",
+        "en": "Writes privacy-safe per-turn tool counts and verification signals to local JSONL."
+      }
+    },
+    {
+      "name": "dsh-session-rewind",
+      "industries": [
+        "security-core",
+        "software-engineering",
+        "traditional-enterprise"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": true,
+      "score": 96,
+      "rationale": {
+        "zh": "就地回退对话回合及该轮改动过的本地文件，给日常办公与研发提供后悔药。",
+        "en": "Rewind completed turns and restore files edited during those turns in one click."
+      }
+    },
+    {
+      "name": "dsh-memory-band",
+      "industries": [
+        "security-core",
+        "traditional-enterprise"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": false,
+      "score": 91,
+      "rationale": {
+        "zh": "纯本地三段式记忆带，不依赖外部 Embedding 服务，适配物理隔离内网。",
+        "en": "Purely local 3-band session memory requiring no external embedding or cloud model."
+      }
+    },
+    {
+      "name": "dsh-ledger-memory",
+      "industries": [
+        "traditional-enterprise",
+        "software-engineering"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": true,
+      "score": 95,
+      "rationale": {
+        "zh": "按台账结构沉淀项目现状、决策与流水，特别适合跨周跟进的业务与交付项目。",
+        "en": "Structured ledger memory separating active state, append-only logs, and key decisions."
+      }
+    },
+    {
+      "name": "dsh-obsidian-board",
+      "industries": [
+        "traditional-enterprise",
+        "video-creative"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": true,
+      "score": 94,
+      "rationale": {
+        "zh": "把本地制度/知识库目录变成纯本地 BM25 中文检索 + 引用原文面板，数据不出内网。",
+        "en": "Local BM25 + Chinese bigram RAG panel over local Markdown vaults with inline citations."
+      }
+    },
+    {
+      "name": "dsh-plugin-translation",
+      "industries": [
+        "traditional-enterprise",
+        "video-creative"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": false,
+      "score": 90,
+      "rationale": {
+        "zh": "支持企业术语表、数字/单位一致性校验与工作区翻译记忆，适合出海与跨国合同场景。",
+        "en": "Enterprise glossary extraction, numeric/unit QA, and workspace translation memory."
+      }
+    },
+    {
+      "name": "dsh-session-bell",
+      "industries": [
+        "traditional-enterprise",
+        "software-engineering",
+        "video-creative"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": false,
+      "score": 89,
+      "rationale": {
+        "zh": "长任务跑完或弹出人工审批时桌面提醒，基于标准浏览器 Notification API，零辅助驻留。",
+        "en": "Native desktop alerts when long tasks finish or await human approval."
+      }
+    },
+    {
+      "name": "dsh-desktop-uia",
+      "industries": [
+        "traditional-enterprise"
+      ],
+      "trust": "L3",
+      "offlineReady": true,
+      "featured": true,
+      "score": 93,
+      "rationale": {
+        "zh": "针对实在无法开放 API 的老旧 Windows C/S 客户端，通过 UIA 控件树操作并受审批日志约束（建议按岗授权）。",
+        "en": "Controls legacy Windows desktop apps lacking APIs via UI Automation under approval & audit logs."
+      }
+    },
+    {
+      "name": "dsh-gui-guard",
+      "industries": [
+        "traditional-enterprise"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": false,
+      "score": 90,
+      "rationale": {
+        "zh": "桌面操控前的零依赖纯本地前置体检层（DPI、窗口激活、最小化校验），大幅降低误点率。",
+        "en": "Zero-dependency local pre-flight guard checking DPI scaling and focus before desktop clicks."
+      }
+    },
+    {
+      "name": "dsh-video-pipeline",
+      "industries": [
+        "video-creative"
+      ],
+      "trust": "L2",
+      "offlineReady": false,
+      "featured": true,
+      "score": 95,
+      "rationale": {
+        "zh": "内置 19 个短视频生产流水线技能（配音校正、分镜生图、运镜、成片合成、封面与复盘），开箱把底座变为视频制片台。",
+        "en": "19-skill short-video production pipeline covering voiceover QA, storyboard, camera motion, editing, and review."
+      }
+    },
+    {
+      "name": "dsh-vision-fallback",
+      "industries": [
+        "video-creative",
+        "traditional-enterprise"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": true,
+      "score": 93,
+      "rationale": {
+        "zh": "把图片/分镜帧交给企业自配的 OpenAI 兼容视觉模型提取事实观察，再喂给主模型推理，纯内网多模态友好。",
+        "en": "Routes images to any OpenAI-compatible vision endpoint and caches factual observations for the main model."
+      }
+    },
+    {
+      "name": "dsh-image2-tool",
+      "industries": [
+        "video-creative"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": false,
+      "score": 90,
+      "rationale": {
+        "zh": "走企业自配的 OpenAI 兼容生图网关完成文生图与图生图，不绑定公网闭源 SaaS。",
+        "en": "Text-to-image and image-to-image via your own OpenAI-compatible image endpoint."
+      }
+    },
+    {
+      "name": "dsh-image-scout",
+      "industries": [
+        "video-creative"
+      ],
+      "trust": "L3",
+      "offlineReady": false,
+      "featured": false,
+      "score": 88,
+      "rationale": {
+        "zh": "从 Wikimedia Commons / Openverse 检索可商用素材图，自动校验来源许可、文件魔数与尺寸。",
+        "en": "Searches Wikimedia Commons & Openverse stock photos with license, magic-byte, and size checks."
+      }
+    },
+    {
+      "name": "dock-images",
+      "industries": [
+        "video-creative",
+        "traditional-enterprise"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": false,
+      "score": 89,
+      "rationale": {
+        "zh": "工作台内置多格式安全图片查看器（PNG/WebP/AVIF/安全模式 SVG），审片审稿更顺手。",
+        "en": "Built-in multi-format image viewer with safe SVG rendering for visual review."
+      }
+    },
+    {
+      "name": "dsh-douyin-publish",
+      "industries": [
+        "video-creative"
+      ],
+      "trust": "L3",
+      "offlineReady": false,
+      "featured": false,
+      "score": 88,
+      "rationale": {
+        "zh": "自动把本地成片上传到抖音投稿页并停在「仅自己可见」草稿态、绝不自动点发布，兼顾效率与内容审核红线。",
+        "en": "Uploads local video renders to Douyin draft stage (private by default, never auto-publishes)."
+      }
+    },
+    {
+      "name": "dsh-diff-approval",
+      "industries": [
+        "software-engineering"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": true,
+      "score": 97,
+      "rationale": {
+        "zh": "自动汇总每次代码改动，支持按差异块逐条保留或回退，满足研发团队变更审查要求。",
+        "en": "Aggregates file edits for hunk-by-hunk keep or revert review."
+      }
+    },
+    {
+      "name": "dsh-plan-note",
+      "industries": [
+        "software-engineering",
+        "traditional-enterprise"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": true,
+      "score": 95,
+      "rationale": {
+        "zh": "给 AI 方案/计划评审加选区批注，选中原文逐条提意见后一次性回传执行，适合架构与业务评审。",
+        "en": "Inline selection annotations on agent plans to send structured multi-point review feedback."
+      }
+    },
+    {
+      "name": "dsh-test-autofix",
+      "industries": [
+        "software-engineering"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": false,
+      "score": 92,
+      "rationale": {
+        "zh": "自动识别 Go / pytest / jest / vitest / cargo 失败用例并提取精确报错行，节省上下文 Token。",
+        "en": "Auto-detects test runners and extracts concise failure context instead of noisy logs."
+      }
+    },
+    {
+      "name": "dsh-wrapup-guard",
+      "industries": [
+        "software-engineering"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": false,
+      "score": 91,
+      "rationale": {
+        "zh": "任务收尾哨兵，强制跑通测试/Lint/安全检查零残留后才允许交卷。",
+        "en": "Enforces test/lint/audit verification loops before marking a coding task complete."
+      }
+    },
+    {
+      "name": "@y9931666/dsh-plugin-crossfire",
+      "industries": [
+        "software-engineering",
+        "traditional-enterprise"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": true,
+      "score": 94,
+      "rationale": {
+        "zh": "只读红队对抗评审：从安全、边界与成本维度挑刺方案，不改文件，缺陷逐条交由人工裁决。",
+        "en": "Read-only red-team adversarial plan review surfacing actionable defects for human ruling."
+      }
+    },
+    {
+      "name": "@yolk_vat-y/dsh-project-memory",
+      "industries": [
+        "software-engineering"
+      ],
+      "trust": "L2",
+      "offlineReady": true,
+      "featured": true,
+      "score": 95,
+      "rationale": {
+        "zh": "原生融合 DSH 任务系统的持久化项目级记忆，跨会话自动关联任务与已读代码文件。",
+        "en": "Persistent project-level memory linking DSH tasks and inspected files across sessions."
+      }
+    }
+  ]
+}

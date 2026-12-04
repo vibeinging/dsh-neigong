@@ -1,0 +1,66 @@
+# Version control, editor, and local workspace state
+.git
+.DS_Store
+.idea
+.tools
+.pnpm-store
+.agents
+.mimosa
+.v2c
+.video_agent
+.zcode
+
+# Local configuration, secrets, keys, and databases
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.db-*
+*.dump
+*.log
+**/*.sqlite
+**/*.sqlite3
+**/*.sqlite-*
+**/*.db
+**/*.db-*
+**/*.dump
+**/*.log
+
+# Dependencies and build outputs
+**/node_modules
+dist
+web/dist
+deploy/out
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# Archives (keep embedded official L3 probe tarball required by go:embed)
+*.tgz
+**/*.tgz
+!server/internal/registry/official_legacy_probe.tgz
+*.tar
+*.tar.gz
+*.zip
+*.dmg
+*.exe
+
+# Directories not referenced by Dockerfile
+deploy
+docs
+e2e
+extensions
+connect-plugin/test
+server/internal/webui/build/*
+!server/internal/webui/build/.gitignore

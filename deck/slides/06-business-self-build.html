@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P06 · 优势二：内部业务人员自建场景 App 并上架内部使用</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .self-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 24px 0 22px;
+  }
+  .steps-row {
+    display: grid;
+    grid-template-columns: 1fr 34px 1fr 34px 1fr 34px 1fr;
+    align-items: stretch;
+  }
+  .step-card {
+    background: var(--surface);
+    border: 1.5px solid #CFD9D4;
+    border-top: 5px solid var(--jade);
+    border-radius: 10px;
+    padding: 18px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .step-card.is-amber {
+    border-top-color: var(--amber-border);
+  }
+  .step-tag {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--jade);
+    letter-spacing: 0.04em;
+  }
+  .step-card.is-amber .step-tag {
+    color: var(--amber);
+  }
+  .step-title {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .step-desc {
+    font-size: 18px;
+    color: var(--ink-2);
+    line-height: 1.42;
+  }
+  .step-arr {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--jade);
+  }
+
+  .proof-row {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 32px;
+  }
+  .proof-card {
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1.5px solid #BFCBC5;
+    background: #101513;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .proof-card.is-jade {
+    border: 2px solid var(--jade);
+  }
+  .proof-img {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .proof-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+    display: block;
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="s-head">
+      <div class="s-head-left">
+        <div class="s-kicker">优势二 · 一句话创建岗位微应用与内部上架</div>
+        <h1 class="s-h1">一句话创建岗位微应用：审后上架内部商城，全员复用</h1>
+      </div>
+      <div class="s-head-right">零前端代码 · 个人经验沉淀为组织资产</div>
+    </header>
+
+    <main class="self-wrap">
+      <section class="steps-row">
+        <div class="step-card">
+          <div class="step-tag">STEP 01 · 一句话创建</div>
+          <h2 class="step-title">一句话说清业务需求</h2>
+          <p class="step-desc">财务、采购、运营用自然语言定义业务规则、看板与所需接口</p>
+        </div>
+        <div class="step-arr">→</div>
+        <div class="step-card">
+          <div class="step-tag">STEP 02 · 自动装配</div>
+          <h2 class="step-title">生成无密钥场景包</h2>
+          <p class="step-desc">自动封装为 .ent-app.json，打包对话角色、实时看板与写确认卡</p>
+        </div>
+        <div class="step-arr">→</div>
+        <div class="step-card is-amber">
+          <div class="step-tag">STEP 03 · 审核把关</div>
+          <h2 class="step-title">管理员审核 + 模拟任职</h2>
+          <p class="step-desc">后台执行依赖预检，发前模拟不同岗位视角核验数据可见范围</p>
+        </div>
+        <div class="step-arr">→</div>
+        <div class="step-card">
+          <div class="step-tag">STEP 04 · 内部上架</div>
+          <h2 class="step-title">按部门热推全员桌面</h2>
+          <p class="step-desc">审批通过上架企业内部应用商城，授权部门员工点开即用</p>
+        </div>
+      </section>
+
+      <section class="proof-row">
+        <div class="proof-card is-jade">
+          <div class="shot-chrome">
+            <span>管理后台 / 企业内部应用商城与审批上架</span>
+            <span class="shot-tag">按部门精准分发</span>
+          </div>
+          <div class="proof-img">
+            <img src="../../website/assets/console-apps-market.png" alt="管理后台内部应用商城管理" />
+          </div>
+        </div>
+
+        <div class="proof-card">
+          <div class="shot-chrome">
+            <span>员工端 / 能力中心一键启用已上架微应用</span>
+            <span class="shot-tag">全员免配置即用</span>
+          </div>
+          <div class="proof-img">
+            <img src="../../website/assets/agent-capability-center.png" alt="员工能力中心一键启用微应用" />
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="s-foot">
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">0 前端代码</span>
+        <span class="s-stat-lbl">懂业务即造应用，告别漫长排期</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num">按部门可见</span>
+        <span class="s-stat-lbl">精细控制组织与项目组共享范围</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">平滑升级</span>
+        <span class="s-stat-lbl">支持 v1 到 v2 在线升级与安全回滚</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

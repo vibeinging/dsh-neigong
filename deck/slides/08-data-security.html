@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P08 · 优势四：数据安全防线</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .sec-layout {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 940px 1fr;
+    gap: 44px;
+    padding: 28px 0 24px;
+    align-items: stretch;
+  }
+  .vault-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 22px;
+    min-height: 0;
+  }
+  .vault-card {
+    background: var(--surface);
+    border: 1.5px solid #CFD9D4;
+    border-top: 5px solid var(--jade);
+    border-radius: 10px;
+    padding: 24px 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 0;
+  }
+  .v-num {
+    font-family: var(--font-mono);
+    font-size: 44px;
+    font-weight: 800;
+    color: var(--jade);
+    line-height: 1.05;
+  }
+  .v-title {
+    font-size: 27px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-top: 10px;
+  }
+  .v-desc {
+    font-size: 21px;
+    color: var(--ink-2);
+    line-height: 1.45;
+    margin-top: 8px;
+  }
+  .v-foot {
+    padding-top: 12px;
+    border-top: 1px solid var(--rule-soft);
+    font-family: var(--font-mono);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink-3);
+  }
+  .proof-stack {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 20px;
+    min-height: 0;
+  }
+  .proof-plate {
+    flex: 1;
+    min-height: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1.5px solid #BFCBC5;
+    background: #101513;
+    display: flex;
+    flex-direction: column;
+  }
+  .proof-plate.is-jade {
+    border: 2px solid var(--jade);
+  }
+  .proof-img {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .proof-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+    display: block;
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="s-head">
+      <div class="s-head-left">
+        <div class="s-kicker">优势四 · 安全（一）· 解决「机密外泄」焦虑</div>
+        <h1 class="s-h1">数据安全：数据不出内网，密钥永不落地</h1>
+      </div>
+      <div class="s-head-right">架构层硬隔离 · 可现场核验</div>
+    </header>
+
+    <main class="sec-layout">
+      <section class="vault-grid">
+        <div class="vault-card">
+          <div>
+            <div class="v-num">100% 私有</div>
+            <h2 class="v-title">纯内网与物理断网</h2>
+            <p class="v-desc">单二进制跑在自有机房，零遥测、零外连</p>
+          </div>
+          <div class="v-foot">发票 / 报价单 / 源码绝不出网</div>
+        </div>
+
+        <div class="vault-card">
+          <div>
+            <div class="v-num">0 密钥</div>
+            <h2 class="v-title">国密 SM3 服务端托管</h2>
+            <p class="v-desc">系统凭据全锁网关，员工电脑零明文存储</p>
+          </div>
+          <div class="v-foot">离职即刻断权，无残留风险</div>
+        </div>
+
+        <div class="vault-card">
+          <div>
+            <div class="v-num">body_lock</div>
+            <h2 class="v-title">硬隔离数据权限边界</h2>
+            <p class="v-desc">服务端强制注入员工部门，杜绝越权查数</p>
+          </div>
+          <div class="v-foot">ee_jwt 透传真实身份防伪造</div>
+        </div>
+
+        <div class="vault-card">
+          <div>
+            <div class="v-num">0 入站口</div>
+            <h2 class="v-title">零公网端口 IM 接入</h2>
+            <p class="v-desc">飞书 / 钉钉 / 企微内网主动外连长连接</p>
+          </div>
+          <div class="v-foot">企业防火墙无需开任何公网口</div>
+        </div>
+      </section>
+
+      <aside class="proof-stack">
+        <div class="proof-plate is-jade">
+          <div class="shot-chrome">
+            <span>管理后台 / 企业连接与 SM3 托管</span>
+            <span class="shot-tag">密钥锁服务端</span>
+          </div>
+          <div class="proof-img">
+            <img src="../../website/assets/console-connections.png" alt="企业连接与密钥托管" />
+          </div>
+        </div>
+        <div class="proof-plate">
+          <div class="shot-chrome">
+            <span>管理后台 / IM 长连接通道</span>
+            <span class="shot-tag">0 公网端口</span>
+          </div>
+          <div class="proof-img">
+            <img src="../../website/assets/console-im-channels.png" alt="IM 零公网端口通道" />
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="s-foot">
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">12/12</span>
+        <span class="s-stat-lbl">Redmine / Gitea 原生老系统保权实测通过</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num">国密 SM3</span>
+        <span class="s-stat-lbl">兼容 AK/SK、Bearer 与复杂政企签名</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">离线可用</span>
+        <span class="s-stat-lbl">内置私服与模型网关，断网照常运行</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

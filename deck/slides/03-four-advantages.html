@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P03 · 四大核心优势总览</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .adv-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 30px;
+    padding: 36px 0 32px;
+  }
+  .adv-card {
+    background: var(--surface);
+    border: 1.5px solid #CFD9D4;
+    border-top: 6px solid var(--ink);
+    border-radius: 10px;
+    padding: 34px 40px 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 0;
+  }
+  .adv-card.is-jade {
+    border-top-color: var(--jade);
+  }
+  .adv-card.is-hero {
+    background: #EFF9F5;
+    border: 2px solid var(--jade);
+    border-top: 7px solid var(--jade);
+  }
+  .adv-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .adv-num {
+    font-family: var(--font-mono);
+    font-size: 54px;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--jade);
+    letter-spacing: -0.03em;
+  }
+  .adv-pill {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 700;
+    padding: 7px 18px;
+    border-radius: 999px;
+    background: var(--surface-tint);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .adv-card.is-jade .adv-pill,
+  .adv-card.is-hero .adv-pill {
+    background: var(--jade);
+    color: #FFFFFF;
+  }
+  .adv-title {
+    font-size: 38px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-top: 18px;
+    line-height: 1.22;
+    letter-spacing: -0.02em;
+  }
+  .adv-card.is-hero .adv-title {
+    color: #095843;
+  }
+  .adv-desc {
+    font-size: 24px;
+    line-height: 1.5;
+    color: var(--ink-2);
+    margin-top: 14px;
+  }
+  .adv-card.is-hero .adv-desc {
+    color: #134436;
+    font-weight: 600;
+  }
+  .adv-foot {
+    padding-top: 16px;
+    border-top: 1px solid #D8E2DD;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--ink-3);
+  }
+  .adv-foot span:last-child {
+    font-family: var(--font-mono);
+    color: var(--jade);
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="s-head">
+      <div class="s-head-left">
+        <div class="s-kicker">四大核心优势 · 为什么选择内功台</div>
+        <h1 class="s-h1">接老系统、自建上架、插件严审、安全托底</h1>
+      </div>
+      <div class="s-head-right">四大核心差异化能力</div>
+    </header>
+
+    <main class="adv-grid">
+      <section class="adv-card is-jade">
+        <div>
+          <div class="adv-top">
+            <span class="adv-num">01</span>
+            <span class="adv-pill">0 行源码改造</span>
+          </div>
+          <h2 class="adv-title">老系统直接进 AI 使用</h2>
+          <p class="adv-desc">有接口直接接进 AI；没文档的老系统也支持脱敏勘测与离线沙箱联调。</p>
+        </div>
+        <div class="adv-foot">
+          <span>有接口直连 · 无文档勘测 · 离线沙箱联调</span>
+          <span>P04–05 →</span>
+        </div>
+      </section>
+
+      <section class="adv-card">
+        <div>
+          <div class="adv-top">
+            <span class="adv-num">02</span>
+            <span class="adv-pill">零前端代码</span>
+          </div>
+          <h2 class="adv-title">一句话创建岗位微应用</h2>
+          <p class="adv-desc">业务人员一句话生成微应用，审核后上架内部商城全员复用。</p>
+        </div>
+        <div class="adv-foot">
+          <span>一句话生成 · 审后上架 · 按部门推</span>
+          <span>P06 →</span>
+        </div>
+      </section>
+
+      <section class="adv-card">
+        <div>
+          <div class="adv-top">
+            <span class="adv-num">03</span>
+            <span class="adv-pill">先审后用</span>
+          </div>
+          <h2 class="adv-title">DSH 海量插件审后开放</h2>
+          <p class="adv-desc">7,400+ 生态插件经管理员安全审核入库，再按权限开放装机。</p>
+        </div>
+        <div class="adv-foot">
+          <span>L2/L3 安检 · 行业装机包 · 零野插件</span>
+          <span>P07 →</span>
+        </div>
+      </section>
+
+      <section class="adv-card is-hero">
+        <div>
+          <div class="adv-top">
+            <span class="adv-num">04</span>
+            <span class="adv-pill">重中之重 · 双闭环</span>
+          </div>
+          <h2 class="adv-title">安全、安全、安全</h2>
+          <p class="adv-desc">数据不出内网、密钥零落地；写前人工确认、全链路只增不改审计。</p>
+        </div>
+        <div class="adv-foot">
+          <span>纯内网断网 · SM3 · 写前锁 · 全审计</span>
+          <span>P08–10 →</span>
+        </div>
+      </section>
+    </main>
+
+    <footer class="s-foot">
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">老系统可用</span>
+        <span class="s-stat-lbl">盘活存量资产，不推倒重来</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num">全员能共创</span>
+        <span class="s-stat-lbl">自建应用与严审插件双驱动</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">全域可管控</span>
+        <span class="s-stat-lbl">数据与流程双重硬防线</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

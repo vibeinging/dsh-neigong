@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AccountAuthError, AccountForm } from '../src/client/account-form.js'
+import { EnterprisePanelView } from '../src/status-view.js'
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('AccountForm SSO and registration resilience', () => {
+  it('renders SSO login button when OIDC is enabled and shows confirmation code while waiting', async () => {
+    let finishWait!: () => void
+    const waitPromise = new Promise<void>(resolve => { finishWait = resolve })
+    const browserLogin = {
+      readAuthMethods: vi.fn(async () => ({ ldap: true, oidc: { name: '飞书 SSO' } })),
+      startBrowserLogin: vi.fn(async () => ({
+        id: 'flow-1',
+        user_code: 'KQ7M-4XPD',
+        verification_uri_complete: 'https://enterprise.example/device?code=KQ7M-4XPD',
+      })),
+      waitBrowserLogin: vi.fn(() => waitPromise),
+      cancelBrowserLogin: vi.fn(async () => {}),
+    }
+
+    const page = render(
+      <AccountForm
+        readBase={async () => 'https://enterprise.example'}
+        openServerEditor={vi.fn()}
+        authenticate={vi.fn()}
+        browserLogin={browserLogin}
+      />,
+    )
+
+    const ssoBtn = await page.findByRole('button', { name: /使用 飞书 SSO 统一登录/ })
+    expect(page.getByText('支持使用公司域账号直接登录。')).toBeTruthy()
+    fireEvent.click(ssoBtn)
+
+    await waitFor(() => {
+      expect(page.getByText('KQ7M-4XPD')).toBeTruthy()
+    })
+    expect(browserLogin.startBrowserLogin).toHaveBeenCalledTimes(1)
+    expect(browserLogin.waitBrowserLogin).toHaveBeenCalledWith('flow-1')
+
+    finishWait()
+    await waitFor(() => {
+      expect(page.queryByText('KQ7M-4XPD')).toBeNull()
+    })
+  })
+
+  it('auto-switches from register to login and preserves username after partial registration failure', async () => {
+    const authenticate = vi.fn(async () => {
+      throw new AccountAuthError('账号已注册，请直接输入密码登录以连接设备。', true)
+    })
+
+    const page = render(
+      <AccountForm
+        readBase={async () => 'https://enterprise.example'}
+        openServerEditor={vi.fn()}
+        authenticate={authenticate}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(page.getByText('https://enterprise.example')).toBeTruthy()
+    })
+
+    fireEvent.click(page.getByRole('button', { name: '注册账号' }))
+    fireEvent.change(page.getByPlaceholderText('企业用户名'), { target: { value: 'alice' } })
+    fireEvent.change(page.getByPlaceholderText('至少 10 个字符'), { target: { value: 'StrongPass123!' } })
+    fireEvent.change(page.getByPlaceholderText('输入管理员提供的邀请码'), { target: { value: 'INV-1234' } })
+    fireEvent.submit(page.getByRole('button', { name: '注册并登录' }).closest('form')!)
+
+    await waitFor(() => {
+      expect(page.getByRole('heading', { name: '登录企业账号' })).toBeTruthy()
+    })
+    expect((page.getByPlaceholderText('企业用户名') as HTMLInputElement).value).toBe('alice')
+    expect(page.getByRole('status').textContent).toContain('账号已注册')
+  })
+})
+
+describe('EnterprisePanelView logout button', () => {
+  it('shows and triggers logout when connected', () => {
+    const logout = vi.fn()
+    const page = render(
+      <EnterprisePanelView
+        title="企业"
+        state={{
+          failed: false,
+          data: {
+            me: { username: 'alice', department: '研发部', token_prefix: 'ent_at_abc', owner: 'owner-1' },
+            models: ['deepseek-chat'],
+            default_model: 'deepseek-chat',
+            version: '1.0.0',
+          },
+        }}
+        actions={{ refresh: vi.fn(), doctor: vi.fn(), logout }}
+        connectionControls={<div />}
+      />,
+    )
+
+    const logoutBtn = page.getByRole('button', { name: '退出登录' })
+    fireEvent.click(logoutBtn)
+    expect(logout).toHaveBeenCalledTimes(1)
+  })
+})

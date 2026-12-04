@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <title>DSH Neigong</title>
+  <defs><clipPath id="tile"><path d="M 512 100 C 678 100 766 100 817 125 C 853 142 882 171 899 207 C 924 258 924 346 924 512 C 924 678 924 766 899 817 C 882 853 853 882 817 899 C 766 924 678 924 512 924 C 346 924 258 924 207 899 C 171 882 142 853 125 817 C 100 766 100 678 100 512 C 100 346 100 258 125 207 C 142 171 171 142 207 125 C 258 100 346 100 512 100 Z"/></clipPath></defs>
+  <rect width="1024" height="1024" fill="#FFFFFF" clip-path="url(#tile)"/>
+  <g transform="translate(192 192) scale(10)" stroke="#0D0D0D" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22.5 52H16.5C12.9101 52 10 49.0899 10 45.5V18.5C10 14.9101 12.9101 12 16.5 12H47.5C51.0899 12 54 14.9101 54 18.5V45.5C54 49.0899 51.0899 52 47.5 52H41.5"/>
+    <path d="M21.5 43.5V28.5C21.5 24.9101 24.4101 22 28 22H36C39.5899 22 42.5 24.9101 42.5 28.5V43.5"/>
+    <path d="M32 30.5V43.5"/>
+    <circle cx="32" cy="52" r="3.2" fill="#0D0D0D" stroke="none"/>
+  </g>
+</svg>

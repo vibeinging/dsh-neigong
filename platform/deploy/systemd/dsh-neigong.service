@@ -1,0 +1,24 @@
+# 不用 docker 时的部署方式：
+#   install -m 755 dsh-neigong /usr/local/bin/dsh-neigong
+#   useradd --system --home /var/lib/dsh-neigong --create-home dsh-neigong
+#   install -d -m 700 /etc/dsh-neigong && install -m 600 dsh-neigong.env.example /etc/dsh-neigong/dsh-neigong.env  # 再编辑
+#   cp dsh-neigong.service /etc/systemd/system/ && systemctl enable --now dsh-neigong
+[Unit]
+Description=dsh-neigong
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=dsh-neigong
+EnvironmentFile=/etc/dsh-neigong/dsh-neigong.env
+ExecStart=/usr/local/bin/dsh-neigong
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/dsh-neigong
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

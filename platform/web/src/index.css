@@ -1,0 +1,559 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* shadcn/ui 组件的主题变量：独立调校的浅色与深色双主题（不做简单反色） */
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  /* 克制语义品牌色（仅用于开关、链接、徽章与活跃状态，不铺满大面积按钮或背景） */
+  --color-brand-50: #effaf6;
+  --color-brand-100: #d7f3e8;
+  --color-brand-200: #b0e7d2;
+  --color-brand-300: #7cd6b6;
+  --color-brand-400: #3ec197;
+  --color-brand-500: #10a37f;
+  --color-brand-600: #0d8a6a;
+  --color-brand-700: #0b6e55;
+  --color-brand-800: #0a5744;
+  --color-brand-900: #084738;
+  --color-brand-950: #042921;
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, monospace;
+
+  /* 浅色主题中性色阶：纯净微暖纸面，零蓝灰杂色 */
+  --color-neutral-50: #f9f9f9;
+  --color-neutral-100: #f3f3f3;
+  --color-neutral-200: #e5e5e5;
+  --color-neutral-300: #d4d4d4;
+  --color-neutral-400: #9a9a9a;
+  --color-neutral-500: #737373;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3a3a3a;
+  --color-neutral-800: #262626;
+  --color-neutral-900: #0d0d0d;
+  --color-neutral-950: #000000;
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  }
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.65);
+  --radius-md: calc(var(--radius) * 0.85);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --shadow-control: var(--app-shadow-control);
+  --shadow-primary: var(--app-shadow-primary);
+  --shadow-card: var(--app-shadow);
+  --shadow-card-lg: var(--app-shadow-lg);
+  --shadow-pop: var(--app-shadow-pop);
+  --shadow-modal: var(--app-shadow-modal);
+}
+
+/* ============================================================================
+   浅色主题（独立设计）
+   主画布 #FFFFFF + 轻侧栏 #F9F9F9 + 纯白浮卡 + 墨黑主操作按钮 #0D0D0D
+   层级由极淡中性阴影与柔和细边构成，长时间阅读无压迫感
+   ============================================================================ */
+:root {
+  --background: #ffffff;
+  --foreground: #0d0d0d;
+  --card: #ffffff;
+  --card-foreground: #0d0d0d;
+  --popover: #ffffff;
+  --popover-foreground: #0d0d0d;
+  --primary: #0d0d0d;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f4;
+  --secondary-foreground: #0d0d0d;
+  --muted: #f4f4f4;
+  --muted-foreground: #6e6e6e;
+  --accent: #ececec;
+  --accent-foreground: #0d0d0d;
+  --destructive: #dc2626;
+  --border: rgba(0, 0, 0, 0.09);
+  --input: rgba(0, 0, 0, 0.14);
+  --ring: rgba(13, 13, 13, 0.24);
+  --chart-1: #0d0d0d;
+  --chart-2: #10a37f;
+  --chart-3: #525252;
+  --chart-4: #8f8f8f;
+  --chart-5: #c4c4c4;
+  --radius: 0.625rem;
+  --sidebar: #f9f9f9;
+  --sidebar-foreground: #0d0d0d;
+  --sidebar-primary: #0d0d0d;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ebebeb;
+  --sidebar-accent-foreground: #0d0d0d;
+  --sidebar-border: rgba(0, 0, 0, 0.06);
+  --sidebar-ring: rgba(13, 13, 13, 0.22);
+
+  /* 浅色物理层级阴影：纯中性微影，不染绿也不染蓝 */
+  --app-shadow-control: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --app-shadow-primary: 0 1px 2px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 12px -4px rgba(0, 0, 0, 0.04);
+  --app-shadow-lg: 0 4px 12px -2px rgba(0, 0, 0, 0.07), 0 12px 24px -8px rgba(0, 0, 0, 0.08);
+  --app-shadow-pop: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 10px 30px -6px rgba(0, 0, 0, 0.12);
+  --app-shadow-modal: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 24px 48px -12px rgba(0, 0, 0, 0.18);
+  --app-overlay: rgba(0, 0, 0, 0.36);
+  --app-toast-bg: #171717;
+  --app-toast-fg: #ffffff;
+  --app-toast-border: rgba(255, 255, 255, 0.08);
+  --app-thead: #fafafa;
+  --app-row-hover: rgba(0, 0, 0, 0.024);
+  --app-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23737373' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+}
+
+/* ============================================================================
+   深色主题（独立设计 — 非简单反色）
+   灵感源自 ChatGPT 深色工作台：
+   沉降侧栏 #171717 → 主画布 #212121 → 抬升卡片 #2A2A2A → 浮层弹窗 #303030
+   柔和文字 #ECECEC 避免纯白眩光；主操作按钮纯白 #FFFFFF 配深墨字保证高辨识度
+   ============================================================================ */
+.dark {
+  --background: #212121;
+  --foreground: #ececec;
+  --card: #2a2a2a;
+  --card-foreground: #ececec;
+  --popover: #2f2f2f;
+  --popover-foreground: #ececec;
+  --primary: #ffffff;
+  --primary-foreground: #0d0d0d;
+  --secondary: #2f2f2f;
+  --secondary-foreground: #ececec;
+  --muted: #2f2f2f;
+  --muted-foreground: #9b9b9b;
+  --accent: #323232;
+  --accent-foreground: #ececec;
+  --destructive: #f87171;
+  --border: rgba(255, 255, 255, 0.09);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: rgba(255, 255, 255, 0.28);
+  --chart-1: #ececec;
+  --chart-2: #34d399;
+  --chart-3: #a3a3a3;
+  --chart-4: #737373;
+  --chart-5: #525252;
+  --sidebar: #171717;
+  --sidebar-foreground: #ececec;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: #0d0d0d;
+  --sidebar-accent: #2a2a2a;
+  --sidebar-accent-foreground: #ececec;
+  --sidebar-border: rgba(255, 255, 255, 0.06);
+  --sidebar-ring: rgba(255, 255, 255, 0.26);
+
+  /* 深色物理层级：用顶边微弱高光 + 明度阶梯建立层次，不靠重黑阴影 */
+  --app-shadow-control: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --app-shadow-primary: 0 1px 3px rgba(0, 0, 0, 0.32);
+  --app-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 2px rgba(0, 0, 0, 0.22);
+  --app-shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 24px -8px rgba(0, 0, 0, 0.5);
+  --app-shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 16px 36px -8px rgba(0, 0, 0, 0.6);
+  --app-shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 28px 60px -12px rgba(0, 0, 0, 0.72);
+  --app-overlay: rgba(0, 0, 0, 0.62);
+  --app-toast-bg: #303030;
+  --app-toast-fg: #ececec;
+  --app-toast-border: rgba(255, 255, 255, 0.12);
+  --app-thead: rgba(255, 255, 255, 0.03);
+  --app-row-hover: rgba(255, 255, 255, 0.04);
+  --app-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%239b9b9b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+}
+
+/* 深色中性阶梯（为 #212121 画布 + #2A2A2A 卡片专门校色，而非机械翻转浅色） */
+.dark {
+  --color-neutral-50: #212121;
+  --color-neutral-100: #303030;
+  --color-neutral-200: #3a3a3a;
+  --color-neutral-300: #4c4c4c;
+  --color-neutral-400: #787878;
+  --color-neutral-500: #9b9b9b;
+  --color-neutral-600: #b8b8b8;
+  --color-neutral-700: #d1d1d1;
+  --color-neutral-800: #e3e3e3;
+  --color-neutral-900: #ececec;
+  --color-neutral-950: #f7f7f7;
+
+  --color-stone-50: #212121;
+  --color-stone-100: #2a2a2a;
+  --color-stone-200: #333333;
+  --color-stone-300: #444444;
+  --color-stone-400: #787878;
+  --color-stone-500: #9b9b9b;
+  --color-stone-600: #b8b8b8;
+  --color-stone-700: #d1d1d1;
+  --color-stone-800: #e3e3e3;
+  --color-stone-900: #ececec;
+  --color-stone-950: #f7f7f7;
+}
+
+/* 深色语义色调校：降低饱和度与亮度，确保在 #2A2A2A 卡片上的柔和对比度 */
+.dark {
+  --color-brand-50: rgba(16, 163, 127, 0.14);
+  --color-brand-100: rgba(16, 163, 127, 0.22);
+  --color-brand-700: #4ade80;
+  --color-brand-800: #6ee7b7;
+  --color-red-50: rgba(248, 113, 113, 0.13);
+  --color-red-100: rgba(248, 113, 113, 0.22);
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+  --color-red-900: #fecaca;
+  --color-amber-50: rgba(251, 191, 36, 0.13);
+  --color-amber-100: rgba(251, 191, 36, 0.22);
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fde68a;
+  --color-orange-50: rgba(251, 146, 60, 0.13);
+  --color-orange-700: #fdba74;
+  --color-emerald-50: rgba(52, 211, 153, 0.13);
+  --color-emerald-100: rgba(52, 211, 153, 0.22);
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-800: #a7f3d0;
+  --color-emerald-900: #a7f3d0;
+  --color-green-50: rgba(74, 222, 128, 0.13);
+  --color-green-700: #86efac;
+  --color-blue-50: rgba(96, 165, 250, 0.14);
+  --color-blue-700: #93c5fd;
+}
+
+/* 刻意深底浅字的代码/终端区块：在深色模式下恢复对应浅文字阶 */
+.dark .on-dark {
+  --color-neutral-50: #f9f9f9;
+  --color-neutral-100: #f3f3f3;
+  --color-neutral-200: #e5e5e5;
+  --color-neutral-300: #d4d4d4;
+  --color-neutral-400: #9a9a9a;
+  --color-neutral-500: #737373;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3a3a3a;
+  --color-neutral-800: #262626;
+  --color-neutral-900: #0d0d0d;
+  --color-neutral-950: #000000;
+  --color-stone-50: #f9f9f9;
+  --color-stone-100: #f3f3f3;
+  --color-stone-200: #e5e5e5;
+  --color-stone-300: #d4d4d4;
+  --color-stone-400: #9a9a9a;
+  --color-stone-500: #737373;
+  --color-stone-600: #525252;
+  --color-stone-700: #3a3a3a;
+  --color-stone-800: #262626;
+  --color-stone-900: #0d0d0d;
+  --color-stone-950: #000000;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-neutral-300) transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    text-rendering: optimizeLegibility;
+  }
+  html {
+    @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--foreground) 14%, transparent);
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="switch"]:not(:disabled),
+  summary,
+  label:has(> input[type="checkbox"], > input[type="radio"]) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :where(a, button, summary, [role="button"], [role="tab"], [role="switch"], [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  :where(a, button, summary):focus-visible {
+    border-radius: 0.5rem;
+  }
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"] {
+    accent-color: var(--primary);
+  }
+  kbd {
+    font-family: inherit;
+  }
+  input[type="file"] {
+    max-width: 100%;
+    font-size: 0.875rem;
+    color: var(--color-neutral-600);
+  }
+  input[type="file"]::file-selector-button {
+    height: 2rem;
+    margin-right: 0.75rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--color-neutral-200);
+    border-radius: 0.5rem;
+    background: var(--card);
+    color: var(--color-neutral-800);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    box-shadow: var(--app-shadow-control);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  input[type="file"]:not(:disabled)::file-selector-button:hover {
+    border-color: var(--color-neutral-300);
+    background: var(--color-neutral-100);
+  }
+  input[type="file"]:disabled::file-selector-button {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  :where(.grid) > * {
+    min-width: 0;
+  }
+  :where(.overflow-x-auto) {
+    position: relative;
+  }
+}
+
+select:not([multiple]) {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: var(--app-select-arrow);
+  background-repeat: no-repeat;
+  background-position: right 0.625rem center;
+  background-size: 1rem;
+  padding-right: 2rem;
+  cursor: pointer;
+}
+select:not([multiple]):disabled {
+  cursor: not-allowed;
+}
+select:not([multiple])::picker-icon {
+  display: none;
+}
+select option {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+}
+
+@supports (appearance: base-select) {
+  select:not([multiple]),
+  select:not([multiple])::picker(select) {
+    appearance: base-select;
+  }
+  select:not([multiple]) {
+    align-items: center;
+    background-image: var(--app-select-arrow);
+    background-repeat: no-repeat;
+    background-position: right 0.625rem center;
+    background-size: 1rem;
+    padding-right: 2rem;
+  }
+  select:not([multiple])::picker-icon {
+    display: none;
+  }
+  select:not([multiple])::picker(select) {
+    margin-block: 4px;
+    padding: 0.25rem;
+    min-width: anchor-size(width);
+    max-height: 18rem;
+    overflow-y: auto;
+    border-radius: 0.625rem;
+    border: 1px solid var(--border);
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--app-shadow-pop);
+  }
+  select:not([multiple]) option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 0.375rem;
+    padding: 0.4375rem 0.625rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--popover-foreground);
+    background-color: transparent;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+  }
+  select:not([multiple]) option:hover,
+  select:not([multiple]) option:focus {
+    background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+  }
+  select:not([multiple]) option:checked {
+    background-color: color-mix(in srgb, var(--foreground) 9%, transparent);
+    font-weight: 500;
+  }
+  select:not([multiple]) option:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  select:not([multiple]) option::checkmark {
+    order: 2;
+    margin-inline-start: auto;
+    font-size: 0.75rem;
+    color: var(--color-brand-500);
+  }
+}
+
+@layer components {
+  .tbl {
+    width: 100%;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    border-collapse: collapse;
+  }
+  .tbl thead th {
+    text-align: left;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    color: var(--color-neutral-500);
+    background: var(--app-thead);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .tbl tbody tr {
+    border-top: 1px solid var(--border);
+    transition: background-color 0.14s ease;
+  }
+  .tbl tbody tr:first-child {
+    border-top: 0;
+  }
+  .tbl tbody tr:not(:has(> td[colspan])):hover {
+    background: var(--app-row-hover);
+  }
+  .tbl td {
+    color: var(--color-neutral-700);
+  }
+  .tbl tbody td:first-child:not([colspan]):not(:has(> input, > button)) {
+    min-width: 7rem;
+  }
+  .tbl-empty {
+    position: sticky;
+    left: 0;
+    max-width: calc(100vw - 2rem);
+  }
+  .tbl-compact {
+    font-size: 0.8125rem;
+  }
+  .tbl-compact thead th {
+    background: transparent;
+    border-top: 0;
+  }
+
+  .skeleton {
+    border-radius: 0.5rem;
+    background: linear-gradient(90deg, var(--color-neutral-100) 0%, var(--color-neutral-200) 45%, var(--color-neutral-100) 90%);
+    background-size: 200% 100%;
+    animation: skeleton 1.4s ease-in-out infinite;
+  }
+  @keyframes skeleton {
+    from { background-position: 100% 0; }
+    to { background-position: -100% 0; }
+  }
+
+  /* 管理台主画布：干净纯粹的工作台底色，零干扰装饰光晕 */
+  .app-canvas {
+    background-color: var(--background);
+  }
+
+  /* 注册/设备授权等独立卡片页：独立设计的浅色与深色背景（跟随 .dark 类而非仅系统偏好） */
+  .auth-bg {
+    background-color: #f7f7f7;
+  }
+  .auth-bg::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle at 1px 1px, rgba(0, 0, 0, 0.055) 1px, transparent 0);
+    background-size: 24px 24px;
+    mask-image: radial-gradient(ellipse 72% 62% at 50% 45%, black, transparent 78%);
+    -webkit-mask-image: radial-gradient(ellipse 72% 62% at 50% 45%, black, transparent 78%);
+    pointer-events: none;
+  }
+  .auth-card {
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.04),
+      0 12px 32px -8px rgba(0, 0, 0, 0.08);
+  }
+  .dark .auth-bg {
+    background-color: #171717;
+  }
+  .dark .auth-bg::before {
+    background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.055) 1px, transparent 0);
+  }
+  .dark .auth-card {
+    background: #242424;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 20px 44px -12px rgba(0, 0, 0, 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}
+
+@keyframes nav-flash {
+  0%, 60% { box-shadow: 0 0 0 2px var(--ring); }
+  100% { box-shadow: 0 0 0 2px transparent; }
+}
+[data-flash] {
+  animation: nav-flash 2.2s ease-out;
+  border-radius: 0.75rem;
+}

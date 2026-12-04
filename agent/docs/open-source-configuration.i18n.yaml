@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for open-source-configuration.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/open-source-configuration.md
+/open-source-configuration:
+  en: c105934f1262c0a4
+  zh: fd025b0a14bba3ad
+/open-source-configuration/enterprise-server:
+  en: a8ffe8e2309131a1
+  zh: f8f2a23f6ad75b5e
+/open-source-configuration/feedback-and-telemetry:
+  en: 664f4b688e69be34
+  zh: fb6bb312776386c9
+/open-source-configuration/builds-and-releases:
+  en: fd75793afc092492
+  zh: 4614f6135d925f97

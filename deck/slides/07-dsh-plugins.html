@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P07 · 优势三：DSH 海量插件经管理员安全审核后开放内部使用</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .plug-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 20px 0 18px;
+  }
+  .gate-bar {
+    background: #EFF9F5;
+    border: 1.5px solid rgba(13, 122, 95, 0.45);
+    border-radius: 10px;
+    padding: 14px 24px;
+    display: grid;
+    grid-template-columns: 1fr 28px 1fr 28px 1fr 28px 1fr;
+    align-items: center;
+    gap: 8px;
+  }
+  .g-node {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .g-k {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--jade);
+  }
+  .g-v {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .g-arr {
+    text-align: center;
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--jade);
+  }
+
+  .strips {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .ind-row {
+    flex: 1;
+    min-height: 0;
+    background: var(--surface);
+    border: 1.5px solid #CFD9D4;
+    border-left: 6px solid var(--ink);
+    border-radius: 10px;
+    padding: 14px 26px 14px 20px;
+    display: grid;
+    grid-template-columns: 316px 1fr 460px;
+    gap: 32px;
+    align-items: center;
+  }
+  .ind-row.is-jade {
+    border-left-color: var(--jade);
+  }
+  .ind-thumb {
+    width: 316px;
+    aspect-ratio: 16 / 9;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid #BFCBC5;
+    background: #101513;
+  }
+  .ind-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .ind-mid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .ind-kicker {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--jade);
+  }
+  .ind-title {
+    font-size: 29px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .ind-desc {
+    font-size: 20px;
+    color: var(--ink-2);
+  }
+  .ind-tags {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .ind-tag {
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: var(--paper);
+    border: 1px solid var(--rule-soft);
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--ink);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .ind-tag span:last-child {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--jade);
+  }
+  .ind-tag.is-amber span:last-child {
+    color: var(--amber);
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="s-head">
+      <div class="s-head-left">
+        <div class="s-kicker">优势三 · DSH 海量插件先审后用与行业一键装机</div>
+        <h1 class="s-h1">DSH 海量插件生态：管理员安全审核后，再开放内部使用</h1>
+      </div>
+      <div class="s-head-right">7,400+ 生态严选 · 杜绝野插件风险</div>
+    </header>
+
+    <main class="plug-wrap">
+      <section class="gate-bar">
+        <div class="g-node">
+          <span class="g-k">01 · 海量来源</span>
+          <span class="g-v">DSH 7,424+ 生态插件池</span>
+        </div>
+        <div class="g-arr">→</div>
+        <div class="g-node">
+          <span class="g-k">02 · 自动安检</span>
+          <span class="g-v">L2/L3 扫描拦截恶意脚本</span>
+        </div>
+        <div class="g-arr">→</div>
+        <div class="g-node">
+          <span class="g-k">03 · 人工审批</span>
+          <span class="g-v">管理员批准入企业私有库</span>
+        </div>
+        <div class="g-arr">→</div>
+        <div class="g-node">
+          <span class="g-k">04 · 按需开放</span>
+          <span class="g-v">按部门/岗位开放一键装机</span>
+        </div>
+      </section>
+
+      <section class="strips">
+        <div class="ind-row is-jade">
+          <div class="ind-thumb">
+            <img src="../../website/assets/videos/promo-video-mcn.jpg" alt="视频与 MCN 制片审片" />
+          </div>
+          <div class="ind-mid">
+            <div class="ind-kicker">视频 / MCN 内容团队装机包</div>
+            <h2 class="ind-title">热点 5 分钟出片与合规审片</h2>
+            <p class="ind-desc">装配 19 步制片与识图生图插件，自动过版权与敏感画帧</p>
+          </div>
+          <div class="ind-tags">
+            <div class="ind-tag"><span>拦截侵权与违规画面</span><span>前置扫描</span></div>
+            <div class="ind-tag is-amber"><span>防止误点公开发布</span><span>写前加锁</span></div>
+          </div>
+        </div>
+
+        <div class="ind-row">
+          <div class="ind-thumb">
+            <img src="../../website/assets/videos/promo-software.jpg" alt="软件研发团队" />
+          </div>
+          <div class="ind-mid">
+            <div class="ind-kicker">软件与研发团队装机包</div>
+            <h2 class="ind-title">封版前急修 P0，源码零出网</h2>
+            <p class="ind-desc">端侧直连本地仓库定位根因，逐块 Diff 审校拒绝 AI 盲改</p>
+          </div>
+          <div class="ind-tags">
+            <div class="ind-tag"><span>私有源码留在内网</span><span>私有模型 /v1</span></div>
+            <div class="ind-tag is-amber"><span>逐块审查放行合并</span><span>人工确认</span></div>
+          </div>
+        </div>
+
+        <div class="ind-row">
+          <div class="ind-thumb">
+            <img src="../../website/assets/videos/promo-gov-offline.jpg" alt="政企金融纯离线集团" />
+          </div>
+          <div class="ind-mid">
+            <div class="ind-kicker">政企 / 金融纯离线装机包</div>
+            <h2 class="ind-title">物理断网 + 无 API 老软件照常跑</h2>
+            <p class="ind-desc">离线 .tar 依赖摆渡交付，受控桌面操控完成老客户端脱敏填报</p>
+          </div>
+          <div class="ind-tags">
+            <div class="ind-tag"><span>纯离线无外网部署</span><span>SHA-512 校验</span></div>
+            <div class="ind-tag is-amber"><span>无接口老系统照样用</span><span>桌面受控</span></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="s-foot">
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">7,424+</span>
+        <span class="s-stat-lbl">DSH 海量插件池，按需严选审批入库</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num">4 道安检</span>
+        <span class="s-stat-lbl">拦截恶意脚本、硬编码密钥与外传暗门</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">离线 .tar</span>
+        <span class="s-stat-lbl">完整闭包摆渡，适配涉密与金融专网</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

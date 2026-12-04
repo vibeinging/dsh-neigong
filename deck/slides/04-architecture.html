@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P04 · 核心接入原理</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .slide {
+    padding: 46px 84px 44px;
+  }
+  .s-head {
+    padding-bottom: 16px;
+  }
+  .s-h1 {
+    font-size: 46px;
+  }
+  .roi-top {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    white-space: nowrap;
+  }
+  .roi-old {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    color: var(--ink-3);
+    text-decoration: line-through;
+  }
+  .roi-new {
+    font-family: var(--font-mono);
+    font-size: 36px;
+    font-weight: 800;
+    color: var(--jade);
+  }
+  .pipeline-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding-top: 18px;
+  }
+  /* Stage 1: Horizontal Legacy ERP + 6 APIs */
+  .stage1 {
+    display: grid;
+    grid-template-columns: 790px 1fr;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1.5px solid #BFCBD4;
+    background: #FFFFFF;
+  }
+  .erp-left {
+    display: flex;
+    flex-direction: column;
+    border-right: 1.5px solid #CBD5D0;
+  }
+  .erp-bar {
+    padding: 8px 16px;
+    background: #1E3A5F;
+    color: #FFFFFF;
+    font-size: 17px;
+    font-weight: 700;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .erp-bar span:last-child {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    color: #CBD5E1;
+  }
+  .erp-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 17px;
+  }
+  .erp-tbl th {
+    background: #EDF2F7;
+    color: #334155;
+    text-align: left;
+    padding: 8px 14px;
+    border-bottom: 1px solid #CBD5E1;
+  }
+  .erp-tbl td {
+    padding: 8px 14px;
+    border-bottom: 1px solid #E2E8F0;
+    color: #1E293B;
+    font-family: var(--font-mono);
+  }
+  .erp-tbl tr:last-child td { border-bottom: none; }
+  .erp-tag {
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: #FEE2E2;
+    color: #B91C1C;
+    font-family: var(--font-sans);
+    font-weight: 700;
+    font-size: 16px;
+  }
+  .probe-note {
+    margin-top: auto;
+    padding: 8px 14px;
+    background: #EFF9F5;
+    border-top: 1px solid #C6E2D7;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 16px;
+    color: #0D4B3A;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .probe-badge {
+    padding: 2px 9px;
+    border-radius: 4px;
+    background: var(--jade);
+    color: #FFFFFF;
+    font-size: 16px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .api-right {
+    padding: 14px 20px;
+    background: #F1F5F3;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .api-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .api-head span:last-child {
+    font-family: var(--font-mono);
+    font-size: 17px;
+    color: var(--jade);
+  }
+  .api-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .api-cell {
+    padding: 10px 12px;
+    border-radius: 7px;
+    background: #FFFFFF;
+    border: 1.5px solid #C8D4CE;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .api-cell.is-lit {
+    border-color: var(--jade);
+    background: var(--jade-soft);
+  }
+  .api-cell.is-write {
+    background: var(--amber-bg);
+    border-color: var(--amber-border);
+  }
+  .api-path {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .api-path em {
+    font-style: normal;
+    color: var(--jade);
+    margin-right: 6px;
+  }
+  .api-cell.is-write .api-path em { color: var(--amber); }
+  .api-use {
+    font-size: 16px;
+    color: var(--ink-3);
+  }
+  .api-cell.is-write .api-use { color: #92400E; font-weight: 700; }
+
+  /* Vertical Flow Connector */
+  .flow-bar {
+    position: relative;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .flow-pill {
+    position: relative;
+    z-index: 2;
+    padding: 3px 18px;
+    border-radius: 999px;
+    background: var(--jade);
+    color: #FFFFFF;
+    font-size: 17px;
+    font-weight: 700;
+  }
+
+  /* Stage 2: Full-Width 3-Bay Swiss Blueprint */
+  .stage2 {
+    border-radius: 10px;
+    border: 2px solid var(--jade);
+    background: #FFFFFF;
+    padding: 16px 20px;
+    display: grid;
+    grid-template-columns: 1.05fr 36px 0.95fr 36px 1.15fr;
+    align-items: stretch;
+  }
+  .bay {
+    padding: 14px 16px;
+    border-radius: 8px;
+    background: #F6FAF8;
+    border: 1.5px dashed var(--jade);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .bay.is-solid {
+    border-style: solid;
+    border-color: #C7D4CE;
+    background: #FAFCFB;
+  }
+  .bay-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .bay-badge {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--jade);
+  }
+  .bay-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--jade);
+  }
+  .pipe-nodes {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .p-node {
+    flex: 1;
+    padding: 10px 6px;
+    border-radius: 7px;
+    background: #FFFFFF;
+    border: 1.5px solid #C7D4CE;
+    text-align: center;
+  }
+  .p-node.is-core {
+    background: var(--jade-soft);
+    border-color: var(--jade);
+  }
+  .p-node strong {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 17px;
+    color: var(--ink);
+  }
+  .p-node.is-core strong { color: var(--jade); }
+  .p-node span { font-size: 16px; color: var(--ink-3); }
+  .trace-box {
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: #DCE8E2;
+    font-family: var(--font-mono);
+    font-size: 16px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .trace-box strong { color: var(--jade-bright); }
+  .sec-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sec-pill {
+    padding: 9px 12px;
+    border-radius: 7px;
+    background: #FFFFFF;
+    border: 1px solid #B9D2C8;
+    display: flex;
+    justify-content: space-between;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .sec-pill span:last-child { font-weight: 500; color: var(--ink-3); font-size: 16px; }
+  .sec-pill.is-amber {
+    background: var(--amber-bg);
+    border-color: var(--amber-border);
+    color: #92400E;
+  }
+  .sec-pill.is-amber span:last-child { color: #B45309; font-weight: 700; }
+  .asm-inputs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .asm-in {
+    padding: 8px 6px;
+    border-radius: 7px;
+    background: #FFFFFF;
+    border: 1px solid #C8D4CE;
+    text-align: center;
+  }
+  .asm-in strong { display: block; font-size: 17px; color: var(--ink); }
+  .asm-in span { font-size: 16px; color: var(--ink-3); }
+  .asm-pkg {
+    padding: 10px 14px;
+    border-radius: 7px;
+    background: var(--ink);
+    color: #FFFFFF;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .asm-pkg span:first-child { font-family: var(--font-mono); }
+  .asm-pkg span:last-child { color: var(--jade-bright); }
+
+  /* Stage 3: Dual-Pane Live Workbench Result */
+  .stage3 {
+    display: grid;
+    grid-template-columns: 540px 1fr;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 2px solid var(--ink);
+    background: #FFFFFF;
+  }
+  .wb-wrap {
+    position: relative;
+    width: 540px;
+    aspect-ratio: 1560 / 920;
+    background: #0F1311;
+    overflow: hidden;
+  }
+  .wb-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+    display: block;
+  }
+  .wb-spot {
+    position: absolute;
+    left: 55.8%;
+    top: 22.8%;
+    width: 43.3%;
+    height: 30.8%;
+    border: 3px solid #2FD4A8;
+    border-radius: 6px;
+    box-shadow: 0 0 0 9999px rgba(8, 12, 10, 0.42);
+  }
+  .result-right {
+    padding: 28px 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .res-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .res-title {
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .res-tag {
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: var(--jade-soft);
+    color: var(--jade);
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .res-desc {
+    font-size: 23px;
+    color: var(--ink-2);
+    line-height: 1.5;
+  }
+  .res-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+    padding-top: 18px;
+    border-top: 1.5px solid var(--rule-soft);
+  }
+  .rs-val {
+    font-family: var(--font-mono);
+    font-size: 42px;
+    font-weight: 800;
+    color: var(--jade);
+  }
+  .rs-val.is-ink { color: var(--ink); }
+  .rs-lbl {
+    font-size: 19px;
+    color: var(--ink-3);
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="s-head">
+      <div class="s-head-left">
+        <div class="s-kicker">优势一（原理）· 传统老系统零改码接入</div>
+        <h1 class="s-h1">传统系统只给 6 个接口，如何 3 分钟长出 AI 工作台</h1>
+      </div>
+      <div class="roi-top">
+        <span class="roi-old">外包 ¥38万 / 3个月</span>
+        <span class="roi-new">3 分钟上线</span>
+      </div>
+    </header>
+
+    <main class="pipeline-wrap">
+      <!-- STAGE 1 -->
+      <section class="stage1">
+        <div class="erp-left">
+          <div class="erp-bar">
+            <span>① 原有传统 ERP V4.2 库存表单（零改源码）</span>
+            <span>192.168.10.24/erp/stock.do</span>
+          </div>
+          <table class="erp-tbl">
+            <thead>
+              <tr><th>编码</th><th>物料名称</th><th>库存/安全</th><th>历史均价</th><th>状态</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>MTR-204</td><td>伺服电机 M204</td><td>12 / 40</td><td>¥1,820</td><td><span class="erp-tag">缺料</span></td></tr>
+              <tr><td>BRG-6205</td><td>精密轴承 SKF-6205</td><td>38 / 80</td><td>¥215</td><td><span class="erp-tag">缺料</span></td></tr>
+              <tr><td>SNS-100</td><td>温控模块 PT100</td><td>26 / 50</td><td>¥340</td><td><span class="erp-tag">待补</span></td></tr>
+            </tbody>
+          </table>
+          <div class="probe-note">
+            <span class="probe-badge">无文档兜底</span>
+            <span>没接口文档也能接：本地 1 秒脱敏抓包勘测 + 离线仿真沙箱零风险联调</span>
+          </div>
+        </div>
+        <div class="api-right">
+          <div class="api-head">
+            <span>仅开放 6 个现成接口</span>
+            <span>5 读直通 / 1 写加锁</span>
+          </div>
+          <div class="api-grid">
+            <div class="api-cell is-lit"><span class="api-path"><em>GET</em>/low-stock</span><span class="api-use">缺料预警表</span></div>
+            <div class="api-cell"><span class="api-path"><em>GET</em>/po-in-transit</span><span class="api-use">顶部 KPI 卡</span></div>
+            <div class="api-cell"><span class="api-path"><em>GET</em>/price-history</span><span class="api-use">6 月趋势图</span></div>
+            <div class="api-cell"><span class="api-path"><em>GET</em>/suppliers</span><span class="api-use">AI 比价拦截</span></div>
+            <div class="api-cell"><span class="api-path"><em>GET</em>/pr-status</span><span class="api-use">待比价请购</span></div>
+            <div class="api-cell is-write"><span class="api-path"><em>POST</em>/pr-draft</span><span class="api-use">写前人工锁</span></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="flow-bar">
+        <svg style="position:absolute;inset:0;width:100%;height:100%;" viewBox="0 0 1752 32" preserveAspectRatio="none">
+          <path d="M 600 0 C 600 18, 876 14, 876 32" fill="none" stroke="#0D7A5F" stroke-width="2.5" stroke-dasharray="6 5" />
+          <path d="M 1152 0 C 1152 18, 876 14, 876 32" fill="none" stroke="#0D7A5F" stroke-width="2.5" stroke-dasharray="6 5" />
+        </svg>
+        <span class="flow-pill">↓ 传统接口零改造注入内功台</span>
+      </div>
+
+      <!-- STAGE 2 -->
+      <section class="stage2">
+        <div class="bay">
+          <div class="bay-head"><span>1 服务端协议转译</span><span class="bay-badge">platform</span></div>
+          <div class="pipe-nodes">
+            <div class="p-node"><strong>OpenAPI/勘测</strong><span>有/无文档皆可</span></div>
+            <div class="p-node is-core"><strong>MCP 转译</strong><span>生成 AI 工具</span></div>
+            <div class="p-node"><strong>沙箱/replay</strong><span>离线零风险验通</span></div>
+          </div>
+          <div class="trace-box"><span>GET /low-stock</span><strong>mcp__ee__erp_low_stock</strong></div>
+        </div>
+
+        <div class="bay-arrow">→</div>
+
+        <div class="bay">
+          <div class="bay-head"><span>2 服务端三道安全阀</span><span class="bay-badge">密钥 0 落地</span></div>
+          <div class="sec-stack">
+            <div class="sec-pill"><span>国密 SM3 托管</span><span>凭据锁服务端</span></div>
+            <div class="sec-pill"><span>body_lock + ee_jwt</span><span>锁死部门权限</span></div>
+            <div class="sec-pill is-amber"><span>写前人工确认锁</span><span>POST 必弹确认</span></div>
+          </div>
+        </div>
+
+        <div class="bay-arrow">→</div>
+
+        <div class="bay is-solid">
+          <div class="bay-head"><span>3 内置 Skill 对话装配</span><span class="bay-badge">零前端代码</span></div>
+          <div class="asm-inputs">
+            <div class="asm-in"><strong>MCP 工具</strong><span>ERP 实时数</span></div>
+            <div class="asm-in"><strong>本机表+规则</strong><span>Excel 报价</span></div>
+            <div class="asm-in"><strong>私有模型/v1</strong><span>统一控额</span></div>
+          </div>
+          <div class="asm-pkg">
+            <span>.ent-app.json 岗位微应用</span>
+            <span>对话 + 看板 + 写确认卡</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="flow-bar">
+        <svg style="position:absolute;inset:0;width:100%;height:100%;" viewBox="0 0 1752 32" preserveAspectRatio="none">
+          <path d="M 876 0 C 876 18, 520 14, 520 32" fill="none" stroke="#0D7A5F" stroke-width="2.5" stroke-dasharray="6 5" />
+          <path d="M 876 0 C 876 18, 1232 14, 1232 32" fill="none" stroke="#0D7A5F" stroke-width="2.5" stroke-dasharray="6 5" />
+        </svg>
+        <span class="flow-pill">↓ 审核通过热推全员桌面</span>
+      </div>
+
+      <!-- STAGE 3 -->
+      <section class="stage3">
+        <div class="wb-wrap">
+          <img src="../../website/assets/agent-erp-procurement-workbench.png" alt="员工桌面 AI 工作台实景" />
+          <div class="wb-spot"></div>
+        </div>
+        <div class="result-right">
+          <div class="res-head">
+            <h2 class="res-title">③ 员工桌面实景：采购比价与补货工作台</h2>
+            <span class="res-tag">读直通 / 写前确认</span>
+          </div>
+          <p class="res-desc">
+            5 个读接口实时驱动看板、缺料表与趋势图，联动员工本机 Excel 自动比价省 ¥9,650；唯一写接口经真人点击确认才写回 ERP。
+          </p>
+          <div class="res-stats">
+            <div>
+              <div class="rs-val">0 行</div>
+              <div class="rs-lbl">传统系统老代码改动</div>
+            </div>
+            <div>
+              <div class="rs-val is-ink">0 密钥</div>
+              <div class="rs-lbl">员工电脑零凭据落地</div>
+            </div>
+            <div>
+              <div class="rs-val">38 人</div>
+              <div class="rs-lbl">审核通过桌面秒级同步</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,28 @@
+# 单机 PostgreSQL 17。数据持久化在卷里；数据库端口不对外暴露，只在 compose 网络内可达，
+# 生产环境请改用独立部署的集群，只用 compose.yml 并把 DSH_NEIGONG_DSN 指过去
+# （形如 postgres://user:pass@pg-host:5432/dsh_ent?sslmode=disable）。
+services:
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-17-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dsh_ent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?在 .env 里设置 POSTGRES_PASSWORD}
+      POSTGRES_DB: dsh_ent
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dsh_ent} -d dsh_ent"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+
+  dsh-neigong:
+    environment:
+      DSH_NEIGONG_DSN: postgres://${POSTGRES_USER:-dsh_ent}:${POSTGRES_PASSWORD}@postgres:5432/dsh_ent?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pg-data:

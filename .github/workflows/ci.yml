@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server vet, test & build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Build admin web UI
+        working-directory: platform/web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Verify embedded client plugin snapshot
+        run: node connect-plugin/build.mjs --verify
+
+      - name: Embed web UI assets
+        run: |
+          find server/internal/webui/build -mindepth 1 ! -name .gitignore -exec rm -rf {} +
+          cp -R web/dist/. server/internal/webui/build/
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: platform/server/go.mod
+          cache-dependency-path: platform/server/go.sum
+
+      - name: Go vet, test & build server
+        working-directory: platform/server
+        env:
+          DSH_NEIGONG_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+        run: |
+          go vet ./...
+          go test ./...
+          CGO_ENABLED=0 go build -trimpath -o ../dist/dsh-neigong ./cmd/dsh-neigong
+
+      - name: Go vet & test extensions
+        run: |
+          (cd extensions/sdk-go && go vet ./... && go test ./...)
+          (cd extensions/official/ee-jwt-adapter && go vet ./... && go test ./...)
+          (cd extensions/examples/demo-extension && go vet ./... && go test ./...)
+
+  client:
+    name: Client typecheck & docs
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.9.0
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Aggregate typecheck (host & client)
+        run: pnpm run typecheck
+
+      - name: Verify docs & bilingual README pairing
+        run: |
+          pnpm run verify-doc-budgets
+          pnpm run verify-translation-pairing README.md packages/enterprise/brand/README.md

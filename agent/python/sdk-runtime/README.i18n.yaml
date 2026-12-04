@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write python/sdk-runtime/README.md
+/vex-runtime-bin:
+  en: c9e9ae6c40490474
+  zh: fce637aa98f93bf9
+/vex-runtime-bin/installed-commands-and-artifacts:
+  en: 4fd4c04808bdd9c0
+  zh: 267522c9c5336a25
+/vex-runtime-bin/python-module-api:
+  en: 78a200e328d96637
+  zh: f3b7a0b69b7a39e0
+/vex-runtime-bin/packaged-profile-resolution:
+  en: d7acc2c43da2cff4
+  zh: 38bdc89484c2b41c
+/vex-runtime-bin/build-and-distribution:
+  en: bedc6dc6610d7e4e
+  zh: 183b02f0d396e660

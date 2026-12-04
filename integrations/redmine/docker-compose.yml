@@ -1,0 +1,14 @@
+services:
+  redmine:
+    image: redmine:6-alpine
+    container_name: dsh-integration-redmine
+    ports:
+      - "127.0.0.1:${REDMINE_PORT:-13000}:3000"
+    environment:
+      REDMINE_SECRET_KEY_BASE: "${REDMINE_SECRET_KEY_BASE:-dsh-neigong-redmine-integration-secret-key-base}"
+      SECRET_KEY_BASE: "${REDMINE_SECRET_KEY_BASE:-dsh-neigong-redmine-integration-secret-key-base}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-03T09:56:00.000Z",
+  "industries": [
+    {
+      "id": "traditional-enterprise",
+      "label": {
+        "zh": "传统企业与办公",
+        "en": "Enterprise & Office"
+      },
+      "tagline": {
+        "zh": "ERP / 费控 / CRM 零重构 + 老旧 Windows C/S 操控 + 本地知识库",
+        "en": "Legacy ERP/Finance/CRM + Windows UIA + local knowledge"
+      }
+    },
+    {
+      "id": "video-creative",
+      "label": {
+        "zh": "视频与内容制作",
+        "en": "Video & Creative"
+      },
+      "tagline": {
+        "zh": "短视频流水线、视觉识图、文生图、配音与合规投稿草稿",
+        "en": "Short-video pipelines, vision, image gen, TTS & safe draft upload"
+      }
+    },
+    {
+      "id": "software-engineering",
+      "label": {
+        "zh": "软件与研发团队",
+        "en": "Software Engineering"
+      },
+      "tagline": {
+        "zh": "逐块 Diff 审查、方案批注、红队评审、自检哨兵与项目记忆",
+        "en": "Diff review, plan notes, red-team review, test guard & project memory"
+      }
+    },
+    {
+      "id": "security-core",
+      "label": {
+        "zh": "安全与基础底座",
+        "en": "Security & Core"
+      },
+      "tagline": {
+        "zh": "审批前风险问询、敏感脱敏、验证回执与会话就地回退",
+        "en": "Pre-approval consult, telemetry redaction, receipts & session rewind"
+      }
+    }
+  ],
+  "packs": [
+    {
+      "id": "pack-enterprise-office",
+      "industry": "traditional-enterprise",
+      "title": {
+        "zh": "传统制造 / 商贸办公装机包",
+        "en": "Traditional Enterprise & Office Pack"
+      },
+      "summary": {
+        "zh": "适合拥有老 ERP / OA / CRM 或传统 Windows 客户端的企业：配合内功台企业连接网关，补齐审批风险问询、项目台账记忆、本地知识检索与老旧 C/S 桌面操控。",
+        "en": "For enterprises with legacy ERP/OA/CRM or Windows desktop apps: adds pre-approval risk consult, ledger memory, local RAG, and guarded UIA control."
+      },
+      "plugins": [
+        "@dsh-neigong/legacy-probe",
+        "dsh-approval-consult",
+        "dsh-ledger-memory",
+        "dsh-obsidian-board",
+        "dsh-plugin-translation",
+        "dsh-session-bell",
+        "dsh-desktop-uia",
+        "dsh-gui-guard"
+      ]
+    },
+    {
+      "id": "pack-video-creative",
+      "industry": "video-creative",
+      "title": {
+        "zh": "视频 / MCN / 内容制作装机包",
+        "en": "Video & Creative Production Pack"
+      },
+      "summary": {
+        "zh": "把内功台变成 AI 制片与内容协作工作站：内置 19 步短视频生产技能、多模态识图、图片生成与正版图库检索、安全图片预览，以及默认仅存草稿的抖音投稿助手。",
+        "en": "Turns DSH Neigong into an AI video & content studio: 19-step video skills, vision fallback, image generation & stock check, safe viewer, and draft-only Douyin uploader."
+      },
+      "plugins": [
+        "dsh-video-pipeline",
+        "dsh-vision-fallback",
+        "dsh-image2-tool",
+        "dsh-image-scout",
+        "dock-images",
+        "dsh-douyin-publish"
+      ]
+    },
+    {
+      "id": "pack-software-engineering",
+      "industry": "software-engineering",
+      "title": {
+        "zh": "软件研发与工程效能装机包",
+        "en": "Software Engineering Pack"
+      },
+      "summary": {
+        "zh": "把内功台变成受控研发协作桌面：提供逐块代码改动审查、计划原文批注、测试失败精准定位、收尾自检哨兵、红队对抗评审与跨会话项目记忆。",
+        "en": "Turns DSH Neigong into a governed engineering desktop: hunk diff review, plan annotations, test autofix, wrap-up guard, red-team review, and project memory."
+      },
+      "plugins": [
+        "dsh-diff-approval",
+        "dsh-plan-note",
+        "dsh-test-autofix",
+        "dsh-wrapup-guard",
+        "@y9931666/dsh-plugin-crossfire",
+        "@yolk_vat-y/dsh-project-memory",
+        "dsh-session-rewind"
+      ]
+    },
+    {
+      "id": "pack-security-core",
+      "industry": "security-core",
+      "title": {
+        "zh": "企业安全与通用底座套件",
+        "en": "Enterprise Security & Core Foundation"
+      },
+      "summary": {
+        "zh": "全行业默认推荐的安全与效率底盘：包含审批前风险问答、导出敏感模式脱敏、验证回执留痕、对话与文件改动就地回退及纯本地三段式记忆。",
+        "en": "Recommended baseline for every industry: pre-approval consult, secret redaction, local verification receipts, session/file rewind, and zero-network local memory."
+      },
+      "plugins": [
+        "dsh-approval-consult",
+        "dsh-telemetry-redactor",
+        "dsh-verification-receipt",
+        "dsh-session-rewind",
+        "dsh-memory-band"
+      ]
+    }
+  ]
+}

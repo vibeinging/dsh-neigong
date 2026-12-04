@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/enterprise/brand/README.md
+/:
+  en: 7d01393bc6d366ba
+  zh: a0d5c2c440e39ee6
+/deepseek-ai-dsh-enterprise-brand:
+  en: eda9dd2db79341b7
+  zh: 84e5151efe13e8a0
+/deepseek-ai-dsh-enterprise-brand/summary:
+  en: 7c2a40f642dd8837
+  zh: 552022972d20c601
+/deepseek-ai-dsh-enterprise-brand/model-experience:
+  en: 215e7ba838619b7b
+  zh: 215e7ba838619b7b
+/deepseek-ai-dsh-enterprise-brand/model-experience/nothing-the-model-sees-changes:
+  en: 0b81f9e3f1f12952
+  zh: 3b09438441314808
+/deepseek-ai-dsh-enterprise-brand/model-experience/nothing-the-model-sees-changes/what-the-model-sees:
+  en: 40aba65c4f0a97d1
+  zh: b667a8ef1a7fa269
+/deepseek-ai-dsh-enterprise-brand/model-experience/nothing-the-model-sees-changes/what-it-is-for:
+  en: e22fc3b7d4ebbacf
+  zh: 15bdbc479b0b370d
+/deepseek-ai-dsh-enterprise-brand/known-limitations-and-deferred-work:
+  en: f7d0953f9f50ccaf
+  zh: ece372c6ca1083c8

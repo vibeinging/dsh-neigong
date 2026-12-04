@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for architecture.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/architecture.md
+/vex-architecture:
+  en: 4a491de24b21b04e
+  zh: b73fffc0fb27de86
+/vex-architecture/cordis:
+  en: da5060e577578ea7
+  zh: 2e77d570e32d8938
+/vex-architecture/profiles-and-bundles:
+  en: 21423f481b18b0be
+  zh: 5343bd7ea0fae5bc
+/vex-architecture/application-launch:
+  en: eaf33d62589f86cb
+  zh: bdd21887723fdda5
+/vex-architecture/desktop-application:
+  en: b9eeb18645121a8b
+  zh: 70d87a12c43e042a
+/vex-architecture/core-packages:
+  en: 20ef882e44b06a10
+  zh: c10c3934ed5570e9
+/vex-architecture/events:
+  en: 0d4481070a0ba352
+  zh: 026be77a9f3db68e
+/vex-architecture/turn-flow:
+  en: 1d496f1893bdbb8d
+  zh: f16d162a803fc791
+/vex-architecture/session-log:
+  en: b3b63d8fe7cab9fe
+  zh: 3703fcf30b1639d0
+/vex-architecture/capability-seams:
+  en: 1d425c445bfcc931
+  zh: 834d486f88e68edf
+/vex-architecture/where-new-behavior-goes:
+  en: ee73b1861378b099
+  zh: 9a182be609485f67

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P10 · 优势四：算力控费与全链路审计</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .gov-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+    padding: 36px 0 28px;
+    align-items: stretch;
+  }
+  .gov-card {
+    background: var(--surface);
+    border: 1.5px solid #CFD9D4;
+    border-top: 6px solid var(--ink);
+    border-radius: 10px;
+    padding: 22px 24px 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  .gov-card.is-jade {
+    border-top-color: var(--jade);
+  }
+  .gov-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .gov-title {
+    font-size: 30px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .gov-tag {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--jade);
+  }
+  .gov-img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1.5px solid #BFCBC5;
+    background: #101513;
+  }
+  .gov-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+    display: block;
+  }
+  .gov-note {
+    font-size: 22px;
+    color: var(--ink-2);
+    line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="s-head">
+      <div class="s-head-left">
+        <div class="s-kicker">优势四 · 安全（三）· 算力控费与全链路审计</div>
+        <h1 class="s-h1">上线后管得住：算力控费与全链路审计一目了然</h1>
+      </div>
+      <div class="s-head-right">成本可控 / 出事可查</div>
+    </header>
+
+    <main class="gov-grid">
+      <section class="gov-card is-jade">
+        <div class="gov-top">
+          <h2 class="gov-title">模型网关与 Token 控费月报</h2>
+          <span class="gov-tag">/v1 统一网关</span>
+        </div>
+        <div class="gov-img">
+          <img src="../../website/assets/console-model-usage.png" alt="模型用量与 Token 控费" />
+        </div>
+        <p class="gov-note">多模型故障转移，按部门与个人控额，员工端不存任何上游 Key</p>
+      </section>
+
+      <section class="gov-card">
+        <div class="gov-top">
+          <h2 class="gov-title">只增不改全链路审计日志</h2>
+          <span class="gov-tag">Append-Only</span>
+        </div>
+        <div class="gov-img">
+          <img src="../../website/assets/console-audit-logs.png" alt="不可篡改审计日志" />
+        </div>
+        <p class="gov-note">完整记录对话、老系统调用、写单人工确认与权限变更，一键追溯</p>
+      </section>
+    </main>
+
+    <footer class="s-foot">
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">按人控额</span>
+        <span class="s-stat-lbl">部门与个人 Token 配额封顶不爆表</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num">飞书 / LDAP</span>
+        <span class="s-stat-lbl">同步多级架构，离职即刻断权</span>
+      </div>
+      <div class="s-stat">
+        <span class="s-stat-num is-jade">100% 留痕</span>
+        <span class="s-stat-lbl">每次写库确认与模型调用完整审计</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,465 @@
+package api
+
+import (
+	"context"
+	"crypto/sha512"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/store"
+	"gopkg.in/yaml.v3"
+)
+
+const agentReleaseHost = "download.deepseek.com"
+
+var (
+	agentReleaseFeedURLs = map[string]string{
+		"mac-arm64": "https://download.deepseek.com/dsh-desk/feeds/mac-arm64/nightly-mac.yml",
+		"mac-x64":   "https://download.deepseek.com/dsh-desk/feeds/mac-x64/nightly-mac.yml",
+		"win-x64":   "https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml",
+	}
+	// DMG 是 macOS 专有的补充安装包（官方不提供哈希），没有对应 feed 的平台不会出现在这里。
+	agentReleaseDMGURLs = map[string]string{
+		"mac-arm64": "https://download.deepseek.com/desktop/dsh-latest-macos-arm64.dmg",
+		"mac-x64":   "https://download.deepseek.com/desktop/dsh-latest-macos-x64.dmg",
+	}
+)
+
+// releaseKind 按官方安装包文件名判断类型：Windows 是 exe，macOS 是 zip。
+// 认不出来的后缀按 zip 处理，免得新平台漏进来时整批同步失败。
+func releaseKind(file string) string {
+	switch strings.ToLower(path.Ext(file)) {
+	case ".exe", ".msi":
+		return "exe"
+	}
+	return "zip"
+}
+
+func (s *Server) initAgentReleases() {
+	s.releaseFeeds = map[string]string{}
+	s.releaseDMGs = map[string]string{}
+	for target, raw := range agentReleaseFeedURLs {
+		s.releaseFeeds[target] = raw
+		s.releaseDMGs[target] = agentReleaseDMGURLs[target]
+	}
+	s.releaseKick = make(chan struct{}, 1)
+	s.releaseJobs = map[string]bool{}
+	s.releaseHTTP = &http.Client{
+		Transport: s.opts.DemoSite.guard(&http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: time.Minute, IdleConnTimeout: 90 * time.Second}),
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if !s.releaseURLAllowed(req.URL.String()) {
+				return fmt.Errorf("拒绝重定向到非官方地址：%s", req.URL.Redacted())
+			}
+			if len(via) >= 10 {
+				return errors.New("重定向次数过多")
+			}
+			return nil
+		},
+	}
+}
+
+func (s *Server) releaseURLAllowed(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Host == "" {
+		return false
+	}
+	if u.Scheme == "https" && strings.EqualFold(u.Hostname(), agentReleaseHost) {
+		return true
+	}
+	for _, feeds := range []map[string]string{s.releaseFeeds, s.releaseDMGs} {
+		for _, feed := range feeds {
+			base, err := url.Parse(feed)
+			if err == nil && u.Scheme == base.Scheme && u.Host == base.Host && (u.Scheme == "https" || u.Scheme == "http") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+type agentManifest struct {
+	Version string `yaml:"version"`
+	Files   []struct {
+		URL    string `yaml:"url"`
+		SHA512 string `yaml:"sha512"`
+		Size   int64  `yaml:"size"`
+	} `yaml:"files"`
+	Path        string `yaml:"path"`
+	SHA512      string `yaml:"sha512"`
+	ReleaseDate string `yaml:"releaseDate"`
+}
+
+func (s *Server) fetchAgentManifest(ctx context.Context, target string) (*agentManifest, error) {
+	feed := s.releaseFeeds[target]
+	if !s.releaseURLAllowed(feed) {
+		return nil, errors.New("清单地址不在官方白名单")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feed, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.releaseHTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("清单返回 HTTP %d", resp.StatusCode)
+	}
+	var m agentManifest
+	if err := yaml.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&m); err != nil {
+		return nil, fmt.Errorf("解析清单：%w", err)
+	}
+	return &m, nil
+}
+
+// assetFromManifest 从清单生成「官方给了哈希」的安装包：macOS 是 zip，Windows 是 exe。
+// 类型按安装包文件名后缀判断，不写死，加了新平台不用再改这里。
+func (s *Server) assetFromManifest(target string, m *agentManifest) (*store.AgentRelease, error) {
+	if m.Version == "" || m.ReleaseDate == "" {
+		return nil, errors.New("清单缺少版本或发布日期")
+	}
+	releasedAt, err := time.Parse(time.RFC3339, m.ReleaseDate)
+	if err != nil {
+		return nil, fmt.Errorf("发布日期格式错误：%w", err)
+	}
+	r := &store.AgentRelease{Target: target, Version: m.Version, ReleasedAt: releasedAt, State: store.ReleaseAvailable}
+	if len(m.Files) > 0 {
+		r.UpstreamURL, r.SHA512, r.Size = m.Files[0].URL, m.Files[0].SHA512, m.Files[0].Size
+	}
+	if r.UpstreamURL == "" {
+		r.UpstreamURL = m.Path
+	}
+	if r.SHA512 == "" {
+		r.SHA512 = m.SHA512
+	}
+	if !s.releaseURLAllowed(r.UpstreamURL) || r.Size <= 0 {
+		return nil, errors.New("清单中的安装包地址或大小无效")
+	}
+	sum, err := base64.StdEncoding.DecodeString(r.SHA512)
+	if err != nil || len(sum) != sha512.Size {
+		return nil, errors.New("清单中的 sha512 不是有效的 base64 哈希")
+	}
+	u, _ := url.Parse(r.UpstreamURL)
+	r.File = path.Base(u.Path)
+	r.Kind = releaseKind(r.File)
+	if _, err := s.releasePartPath(r); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+func (s *Server) dmgFromManifest(target string, m *agentManifest) (*store.AgentRelease, error) {
+	if s.releaseDMGs[target] == "" {
+		return nil, errors.New("该平台没有官方 DMG")
+	}
+	r := &store.AgentRelease{Target: target, Kind: "dmg", Version: m.Version, State: store.ReleaseAvailable, UpstreamURL: s.releaseDMGs[target]}
+	if !s.releaseURLAllowed(r.UpstreamURL) {
+		return nil, errors.New("DMG 地址不在官方白名单")
+	}
+	asset, err := s.assetFromManifest(target, m)
+	if err != nil {
+		return nil, err
+	}
+	r.ReleasedAt = asset.ReleasedAt
+	// 官方 DMG 地址固定不变，本地文件名带上版本号，免得新版本覆盖旧版本。
+	r.File = fmt.Sprintf("deepseek-harness-%s-%s.dmg", m.Version, target)
+	if _, err := s.releasePartPath(r); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+func (s *Server) upsertAgentRelease(ctx context.Context, r *store.AgentRelease) error {
+	old, err := s.store.AgentReleaseByVersion(ctx, r.Target, r.Kind, r.Version)
+	if errors.Is(err, store.ErrNotFound) {
+		return s.store.CreateAgentRelease(ctx, r)
+	}
+	if err != nil {
+		return err
+	}
+	r.ID = old.ID
+	return s.store.UpdateAgentReleaseMetadata(ctx, r)
+}
+
+func (s *Server) syncAgentReleases(ctx context.Context) error {
+	set, err := s.appSettings(ctx)
+	if err != nil {
+		return err
+	}
+	if !set.Distribution.Enabled || set.Distribution.AutoSync == "off" {
+		return nil
+	}
+	targets := make([]string, 0, len(s.releaseFeeds))
+	for target := range s.releaseFeeds {
+		targets = append(targets, target)
+	}
+	sort.Strings(targets)
+	var errs []error
+	for _, target := range targets {
+		m, err := s.fetchAgentManifest(ctx, target)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s：%w", target, err))
+			continue
+		}
+		asset, err := s.assetFromManifest(target, m)
+		if err == nil {
+			err = s.upsertAgentRelease(ctx, asset)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s 安装包：%w", target, err))
+		}
+		if set.Distribution.OfferDmg && s.releaseDMGs[target] != "" {
+			dmg, dmgErr := s.dmgFromManifest(target, m)
+			if dmgErr == nil {
+				dmgErr = s.upsertAgentRelease(ctx, dmg)
+			}
+			if dmgErr != nil {
+				errs = append(errs, fmt.Errorf("%s dmg：%w", target, dmgErr))
+			}
+		}
+	}
+	if len(errs) > 0 || set.Distribution.AutoSync != "mirror" {
+		return errors.Join(errs...)
+	}
+	for _, target := range targets {
+		items, err := s.store.ListAgentReleases(ctx, target)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		// 自动镜像只下载每种安装包的最新版本；被清理或删除（removed）的旧版本不会被拉回来。
+		newest := map[string]time.Time{}
+		for _, item := range items {
+			if item.ReleasedAt.After(newest[item.Kind]) {
+				newest[item.Kind] = item.ReleasedAt
+			}
+		}
+		for _, item := range items {
+			if (item.State == store.ReleaseAvailable || item.State == store.ReleaseFailed) && item.ReleasedAt.Equal(newest[item.Kind]) {
+				if err := s.downloadAgentRelease(ctx, item.ID); err != nil {
+					errs = append(errs, err)
+				}
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Server) releasePartPath(r *store.AgentRelease) (string, error) {
+	if _, ok := s.releaseFeeds[r.Target]; !ok || r.File == "" || r.File == "." || r.File == ".." || path.Base(r.File) != r.File || strings.Contains(r.File, `\`) {
+		return "", errors.New("安装包 target 或文件名无效")
+	}
+	return filepath.Join(s.opts.DataDir, "agent-releases", r.Target, r.File+".part"), nil
+}
+
+func (s *Server) downloadAgentRelease(ctx context.Context, id int64) error {
+	r, err := s.store.AgentReleaseByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	s.releaseMu.Lock()
+	if s.releaseJobs[r.Target] {
+		s.releaseMu.Unlock()
+		return nil
+	}
+	s.releaseJobs[r.Target] = true
+	s.releaseMu.Unlock()
+	defer func() {
+		s.releaseMu.Lock()
+		delete(s.releaseJobs, r.Target)
+		s.releaseMu.Unlock()
+	}()
+	if r.State == store.ReleaseMirrored || r.State == store.ReleaseDownloading {
+		return nil
+	}
+	if err := s.store.UpdateAgentReleaseState(ctx, r.ID, store.ReleaseDownloading, "", ""); err != nil {
+		return err
+	}
+	size, sum, localPath, err := s.downloadAgentReleaseFile(ctx, r)
+	if err != nil {
+		_ = s.store.UpdateAgentReleaseState(context.WithoutCancel(ctx), r.ID, store.ReleaseFailed, "", err.Error())
+		s.auditSystem(ctx, auditAgentReleaseMirrorFailed, r.Target+"/"+r.File, map[string]any{"version": r.Version, "error": err.Error()})
+		return err
+	}
+	if err := s.store.FinishAgentRelease(ctx, r.ID, size, sum, localPath); err != nil {
+		return err
+	}
+	set, err := s.appSettings(ctx)
+	if err != nil {
+		return err
+	}
+	return s.cleanupAgentReleases(ctx, r.Target, set.Distribution.KeepVersions)
+}
+
+func (s *Server) downloadAgentReleaseFile(ctx context.Context, r *store.AgentRelease) (size int64, sum, localPath string, retErr error) {
+	if !s.releaseURLAllowed(r.UpstreamURL) {
+		return 0, "", "", errors.New("安装包地址不在官方白名单")
+	}
+	part, err := s.releasePartPath(r)
+	if err != nil {
+		return 0, "", "", err
+	}
+	localPath = strings.TrimSuffix(part, ".part")
+	if err := os.MkdirAll(filepath.Dir(part), 0o700); err != nil {
+		return 0, "", "", err
+	}
+	if err := os.Remove(part); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return 0, "", "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.UpstreamURL, nil)
+	if err != nil {
+		return 0, "", "", err
+	}
+	resp, err := s.releaseHTTP.Do(req)
+	if err != nil {
+		return 0, "", "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, "", "", fmt.Errorf("安装包返回 HTTP %d", resp.StatusCode)
+	}
+	f, err := os.OpenFile(part, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 0, "", "", err
+	}
+	defer func() {
+		_ = f.Close()
+		if retErr != nil {
+			_ = os.Remove(part)
+		}
+	}()
+	h := sha512.New()
+	size, err = io.Copy(f, io.TeeReader(resp.Body, h))
+	if err != nil {
+		return 0, "", "", err
+	}
+	if err := f.Sync(); err != nil {
+		return 0, "", "", err
+	}
+	if err := f.Close(); err != nil {
+		return 0, "", "", err
+	}
+	if r.Size > 0 && size != r.Size {
+		return 0, "", "", fmt.Errorf("安装包大小不一致：清单 %d，实际 %d", r.Size, size)
+	}
+	actual := h.Sum(nil)
+	if r.SHA512 != "" {
+		expected, err := base64.StdEncoding.DecodeString(r.SHA512)
+		if err != nil || len(expected) != sha512.Size {
+			return 0, "", "", errors.New("清单 sha512 无效")
+		}
+		if base64.StdEncoding.EncodeToString(actual) != base64.StdEncoding.EncodeToString(expected) {
+			return 0, "", "", errors.New("安装包 sha512 校验不一致")
+		}
+	}
+	if err := os.Rename(part, localPath); err != nil {
+		return 0, "", "", err
+	}
+	return size, base64.StdEncoding.EncodeToString(actual), localPath, nil
+}
+
+func (s *Server) recoverAgentReleases(ctx context.Context) error {
+	items, err := s.store.ListAgentReleases(ctx, "")
+	if err != nil {
+		return err
+	}
+	for _, r := range items {
+		if r.State != store.ReleaseDownloading {
+			continue
+		}
+		if part, err := s.releasePartPath(r); err == nil {
+			_ = os.Remove(part)
+		}
+	}
+	return s.store.RecoverAgentReleases(ctx)
+}
+
+func (s *Server) cleanupAgentReleases(ctx context.Context, target string, keep int) error {
+	if keep < 1 {
+		keep = 1
+	}
+	if keep > 10 {
+		keep = 10
+	}
+	items, err := s.store.ListAgentReleases(ctx, target)
+	if err != nil {
+		return err
+	}
+	// zip 与 dmg 各自保留 keep 个。
+	byKind := map[string][]*store.AgentRelease{}
+	for _, r := range items {
+		if r.State == store.ReleaseMirrored {
+			byKind[r.Kind] = append(byKind[r.Kind], r)
+		}
+	}
+	for _, mirrored := range byKind {
+		if err := s.pruneAgentReleases(ctx, mirrored, keep); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) pruneAgentReleases(ctx context.Context, mirrored []*store.AgentRelease, keep int) error {
+	sort.Slice(mirrored, func(i, j int) bool {
+		if mirrored[i].ReleasedAt.Equal(mirrored[j].ReleasedAt) {
+			return mirrored[i].ID > mirrored[j].ID
+		}
+		return mirrored[i].ReleasedAt.After(mirrored[j].ReleasedAt)
+	})
+	for i, r := range mirrored {
+		if i < keep || r.Recommended {
+			continue
+		}
+		if r.LocalPath != "" {
+			if err := os.Remove(r.LocalPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+		if err := s.store.ResetAgentRelease(ctx, r.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) kickAgentReleases() {
+	select {
+	case s.releaseKick <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Server) runAgentReleases(ctx context.Context) {
+	if err := s.recoverAgentReleases(ctx); err != nil {
+		s.log.Warn("恢复 Desktop 下载任务失败", "err", err)
+	}
+	timer := time.NewTimer(time.Minute)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.releaseKick:
+			if err := s.syncAgentReleases(ctx); err != nil {
+				s.log.Warn("同步 Desktop 版本失败", "err", err)
+			}
+		case <-timer.C:
+			if err := s.syncAgentReleases(ctx); err != nil {
+				s.log.Warn("同步 Desktop 版本失败", "err", err)
+			}
+			timer.Reset(6 * time.Hour)
+		}
+	}
+}

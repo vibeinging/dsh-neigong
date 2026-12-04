@@ -1,0 +1,32 @@
+{
+  "name": "@dsh-neigong/extension-local",
+  "version": "0.1.0",
+  "description": "dsh-neigong 端侧扩展 SDK：在员工电脑上跑的扩展（本机 MCP 服务、写操作确认、审计回报、webSignIn）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "bin": { "dsh-ent-local": "dist/cli.js" },
+  "files": ["dist", "README.md"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "verify:pack": "node --input-type=module -e \"import fs from 'node:fs'; const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); const required = [pkg.main, pkg.types, ...Object.values(pkg.bin || {})].filter(Boolean); const missing = required.filter((p) => !fs.existsSync(p)); if (missing.length) { console.error('Missing built pack entries:', missing.join(', ')); process.exit(1); }\"",
+    "prepack": "npm run build && npm run verify:pack",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "peerDependencies": {
+    "playwright": ">=1.40"
+  },
+  "peerDependenciesMeta": {
+    "playwright": { "optional": true }
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}

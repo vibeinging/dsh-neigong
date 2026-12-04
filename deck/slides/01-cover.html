@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>P01 · 内功台 DSH Neigong 封面</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<style>
+  .masthead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 22px;
+    border-bottom: 2px solid var(--rule);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .brand-mark {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: var(--ink);
+    display: grid;
+    place-items: center;
+  }
+  .brand-name {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .brand-en {
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--ink-3);
+    margin-left: 4px;
+  }
+  .meta-right {
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--ink-3);
+    letter-spacing: 0.02em;
+  }
+  .main-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 960px 1fr;
+    gap: 56px;
+    align-items: center;
+    padding: 40px 0 32px;
+  }
+  .copy-col {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+  }
+  .accent-rule {
+    width: 84px;
+    height: 5px;
+    background: var(--jade);
+  }
+  h1 {
+    font-size: 76px;
+    font-weight: 700;
+    line-height: 1.16;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+  }
+  .subline {
+    display: block;
+    margin-top: 16px;
+    font-size: 46px;
+    font-weight: 600;
+    line-height: 1.24;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    color: var(--jade);
+  }
+  .lead {
+    font-size: 28px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    max-width: 860px;
+  }
+  .visual-col {
+    position: relative;
+    height: 640px;
+  }
+  .plate-back {
+    position: absolute;
+    top: 18px;
+    left: 0;
+    width: 590px;
+    border-color: #9FB0A8;
+  }
+  .plate-front {
+    position: absolute;
+    bottom: 14px;
+    right: 0;
+    width: 650px;
+    outline: 8px solid var(--paper);
+  }
+  .bottom-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-top: 1.5px solid var(--rule);
+    padding-top: 24px;
+    gap: 48px;
+  }
+  .pillar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-top: 4px solid var(--rule-soft);
+    padding-top: 14px;
+  }
+  .pillar.is-primary {
+    border-top-color: var(--jade);
+  }
+  .pillar-title {
+    font-size: 27px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .pillar-desc {
+    font-size: 21px;
+    color: var(--ink-3);
+  }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-mark">
+          <svg width="26" height="26" viewBox="0 0 64 64" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22.5 52H16.5C12.91 52 10 49.09 10 45.5V18.5C10 14.91 12.91 12 16.5 12H47.5C51.09 12 54 14.91 54 18.5V45.5C54 49.09 51.09 52 47.5 52H41.5"/>
+            <path d="M21.5 43.5V28.5C21.5 24.91 24.41 22 28 22H36C39.59 22 42.5 24.91 42.5 28.5V43.5"/>
+            <path d="M32 30.5V43.5"/>
+            <circle cx="32" cy="52" r="3.4" fill="#2FD4A8" stroke="none"/>
+          </svg>
+        </span>
+        <span class="brand-name">内功台</span>
+        <span class="brand-en">DSH Neigong</span>
+      </div>
+      <div class="meta-right">企业级私有化 AI 方案　2026</div>
+    </header>
+
+    <main class="main-grid">
+      <div class="copy-col">
+        <div class="accent-rule"></div>
+        <h1>
+          企业私有化 AI 智能体系统
+          <span class="subline">接得进所有传统系统，搭得出各部门新应用</span>
+        </h1>
+        <p class="lead">
+          纯内网私有化部署，省去几十万外包定制。<br/>数据与密钥不出内网，权限、算力与写库全可控。
+        </p>
+      </div>
+
+      <div class="visual-col">
+        <div class="shot-plate plate-back">
+          <div class="shot-chrome">
+            <span>platform / 企业连接与管控台</span>
+            <span class="shot-tag">网关托管</span>
+          </div>
+          <img src="../../website/assets/console-connections.png" alt="企业连接与管控台" />
+        </div>
+        <div class="shot-plate is-jade plate-front">
+          <div class="shot-chrome">
+            <span>agent / 员工桌面 AI 工作台</span>
+            <span class="shot-tag">端侧实时干活</span>
+          </div>
+          <img src="../../website/assets/agent-erp-procurement-workbench.png" alt="员工桌面 AI 工作台" />
+        </div>
+      </div>
+    </main>
+
+    <footer class="bottom-strip">
+      <div class="pillar is-primary">
+        <div class="pillar-title">传统系统零改源码</div>
+        <div class="pillar-desc">开放现有接口直连，告别高价外包重构</div>
+      </div>
+      <div class="pillar">
+        <div class="pillar-title">数据与密钥不出内网</div>
+        <div class="pillar-desc">支持物理断网交付，国密 SM3 锁服务端</div>
+      </div>
+      <div class="pillar">
+        <div class="pillar-title">写前必人工确认</div>
+        <div class="pillar-desc">应用审核、算力配额与全链路审计闭环</div>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
