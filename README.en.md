@@ -13,7 +13,7 @@
 <p>
   <a href="README.md">简体中文</a> ·
   <strong>English</strong> ·
-  <a href="website/index.html">Interactive Website</a> ·
+  <a href="https://vibeinging.github.io/dsh-neigong/">Live Website</a> ·
   <a href="#company-scenarios-one-foundation-every-industry">Scenarios</a> ·
   <a href="#how-it-works-how-6-traditional-apis-become-a-live-ai-app">How It Works</a> ·
   <a href="#enterprise-security-data-stays-in-workflows-stay-governed">Security</a> ·
@@ -59,7 +59,7 @@ Enterprise AI stalls on two realities: confidential invoices, vendor quotes, and
 
 ## Company Scenarios: One Foundation, Every Industry
 
-Like an open-source OS for enterprise AI, one pluggable DSH Neigong foundation shapes into the exact system each company needs — resolving each industry's toughest **5-minute real-world pain point** (interactive video theater available in [`website/index.html`](website/index.html)):
+Like an open-source OS for enterprise AI, one pluggable DSH Neigong foundation shapes into the exact system each company needs — resolving each industry's toughest **5-minute real-world pain point** (interactive video theater available on the [live website](https://vibeinging.github.io/dsh-neigong/)):
 
 | Company Type | Core Pain Point | Live Scenario Demos (HD MP4) |
 | --- | --- | --- |
@@ -364,7 +364,7 @@ Replace `<server>` with your intranet URL. Automatically completes device-code s
 | [neigong-market/](neigong-market/README.md) | Curated enterprise plugin market (4 industry packs + tarball auditor) | Format-1 `index.json`, `packs.json`, SHA-256 audit report | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [integrations/](integrations/README.md) | Verified legacy system integrations (Redmine 6 · Gitea 1.22) | Docker Compose + reproducible E2E permission suites (`verify.mjs`) | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [Real-Scenario Stress Report](docs/reports/2026-12-03_real-scenario-stress-test.md) | 6 real legacy scenarios & high-intensity red-team verification dossier | Dynamic signing, RS256 `ee_jwt`, 30-way quota, 14-vector supply-chain & `legacy-probe` | — |
-| [website/index.html](website/index.html) | Interactive darkroom 3D website + 8 scenario videos (ZH / EN) | Self-contained static HTML/CSS/JS, zero CDN deps | [DSH Neigong (Apache-2.0+)](LICENSE) |
+| [website/index.html](website/index.html) | Interactive darkroom 3D website + 8 scenario videos (ZH / EN · [Live Site](https://vibeinging.github.io/dsh-neigong/)) | Self-contained static HTML/CSS/JS, zero CDN deps | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [deck/index.html](deck/index.html) | Executive product presentation deck (13 slides · [PDF export](deck/dsh-neigong-deck.pdf)) | Self-contained static HTML slides | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [VISION.md](VISION.md) | Product philosophy & architecture direction | Local execution, centralized governance | — |
 | [Deployment Guide](platform/deploy/README.md) | Docker Compose, systemd & air-gapped deployment | Single-binary & intranet rollout | — |

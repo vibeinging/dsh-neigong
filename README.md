@@ -13,7 +13,7 @@
 <p>
   <strong>简体中文</strong> ·
   <a href="README.en.md">English</a> ·
-  <a href="website/index.html">项目官网（交互展台）</a> ·
+  <a href="https://vibeinging.github.io/dsh-neigong/">项目官网（在线交互展台）</a> ·
   <a href="#场景演示不同公司装成不同-ai-系统">场景视频</a> ·
   <a href="#接入原理传统系统只给-6-个接口如何-3-分钟长出专属-ai-应用">接入原理</a> ·
   <a href="#安全体系数据出不去流程管得住">安全体系</a> ·
@@ -59,7 +59,7 @@
 
 ## 场景演示：不同公司装成不同 AI 系统
 
-同一套内功台底座像电脑系统一样可插拔——根据企业所属行业加载对应装机包与老系统连接，直接化解各行业最头疼的 **5 分钟真实痛点**（可在交互官网 [`website/index.html`](website/index.html) 中按公司类型直接播放高清视频）：
+同一套内功台底座像电脑系统一样可插拔——根据企业所属行业加载对应装机包与老系统连接，直接化解各行业最头疼的 **5 分钟真实痛点**（可在[在线交互官网](https://vibeinging.github.io/dsh-neigong/)中按公司类型直接播放高清视频）：
 
 | 公司类型 | 核心痛点 | 真实场景演示（高清 MP4） |
 | --- | --- | --- |
@@ -364,7 +364,7 @@ curl -sSL http://<server>/setup.sh | sh
 | [neigong-market/](neigong-market/README.md) | 内功台严选插件市场（4 套行业装机包 + tarball 安检脚本） | Format-1 `index.json`、`packs.json`、SHA-256 审计报告 | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [integrations/](integrations/README.md) | 真实开源老系统兼容与保权验证中心（Redmine 6 · Gitea 1.22） | Docker Compose + 一键端到端保权验证脚本（`verify.mjs`） | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [压测与红队实测报告](docs/reports/2026-12-03_real-scenario-stress-test.md) | 6 大真实老系统与高强度并发红队实测全记录 | 动态签名、RS256 `ee_jwt`、30 路并发额度、14 向量供应链与 `legacy-probe` | — |
-| [website/index.html](website/index.html) | 项目官方网站（暗室 3D 交互展台 + 8 集场景视频，中英双语） | 纯静态零外链 HTML/CSS/JS，本地双击即可预览 | [DSH Neigong (Apache-2.0+)](LICENSE) |
+| [website/index.html](website/index.html) | 项目官方网站（暗室 3D 交互展台 + 8 集场景视频，中英双语 · [在线访问](https://vibeinging.github.io/dsh-neigong/)） | 纯静态零外链 HTML/CSS/JS，本地双击即可预览 | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [deck/index.html](deck/index.html) | 产品汇报演示 Deck（13 页决策者视角完整介绍 · 附 [PDF 版](deck/dsh-neigong-deck.pdf)） | 纯静态 HTML 幻灯片，支持键盘翻页 | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [产品愿景](VISION.md) | 架构理念与演进方向 | 推理在端侧，治理在服务端 | — |
 | [部署指南](platform/deploy/README.md) | Docker / systemd / 纯离线交付 | 含单文件二进制与内网部署说明 | — |
