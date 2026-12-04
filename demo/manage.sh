@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # 公开体验站全栈运维脚本（纯 docker 命令，零 docker compose 依赖）
-# 管理 4 个完全隔离的容器：
-#   - neigong-demo-postgres (PostgreSQL 16)
-#   - neigong-demo-erp      (星河 ERP V4.2 + 国密 SM3 验签 + 零成本演示 LLM)
-#   - neigong-demo-gitea    (官方开源 Gitea 1.22，SQLite，挂在 /demo-gitea/)
-#   - neigong-demo-server   (内功台单容器，公开体验站安全锁开启)
+# 管理 5 个完全隔离的容器（全部对接真实官方开源老系统，无自写 mock 网页）：
+#   - neigong-demo-postgres (PostgreSQL)
+#   - neigong-demo-redmine  (官方原版 Redmine 6，SQLite，挂在 /demo-redmine/)
+#   - neigong-demo-gitea    (官方原版 Gitea 1.22，SQLite，挂在 /demo-gitea/)
+#   - neigong-demo-llm      (纯内网零成本演示 LLM，仅供 ⌘J 管理助手，不对外暴露)
+#   - neigong-demo-server   (内功台单容器，公开体验站防打架安全锁开启)
 #
 # 用法：
 #   ./manage.sh start    # 启动整套栈（不清空现有数据）
 #   ./manage.sh stop     # 停止体验站全部容器
 #   ./manage.sh seed     # 仅重新执行老系统接入与工作台初始化
-#   ./manage.sh reset    # 定时重置：清空数据并重新初始化两套老系统与工作台
-#   ./manage.sh status   # 查看 4 个容器状态与健康检查
+#   ./manage.sh reset    # 定时重置：清空数据并重新初始化两套开源老系统与工作台
+#   ./manage.sh status   # 查看容器状态与健康检查
 
 set -euo pipefail
 
@@ -26,13 +27,15 @@ fi
 
 NET="${DEMO_NET:-dsh-neigong-demo-net}"
 NEIGONG_IMAGE="${NEIGONG_IMAGE:-${DSH_NEIGONG_IMAGE:-ghcr.io/vibeinging/dsh-neigong:v0.1.1}}"
-ERP_IMAGE="${ERP_IMAGE:-dsh-neigong-demo-erp:v0.1.1}"
+LLM_IMAGE="${LLM_IMAGE:-dsh-neigong-demo-llm:v0.1.1}"
+REDMINE_IMAGE="${REDMINE_IMAGE:-redmine:6-alpine}"
 GITEA_IMAGE="${GITEA_IMAGE:-gitea/gitea:1.22-rootless}"
-PG_IMAGE="${PG_IMAGE:-postgres:16-alpine}"
-NODE_IMAGE="${NODE_IMAGE:-node:22-alpine}"
+PG_IMAGE="${PG_IMAGE:-postgres:17-alpine}"
+NODE_IMAGE="${NODE_IMAGE:-node:22-bookworm-slim}"
 
 PG_NAME="neigong-demo-postgres"
-ERP_NAME="neigong-demo-erp"
+LLM_NAME="neigong-demo-llm"
+REDMINE_NAME="neigong-demo-redmine"
 GITEA_NAME="neigong-demo-gitea"
 SRV_NAME="neigong-demo-server"
 SEED_SRV_NAME="neigong-demo-seeder-srv"
@@ -48,23 +51,23 @@ DEMO_COOKIE_SECURE="${DEMO_COOKIE_SECURE:-${DSH_NEIGONG_COOKIE_SECURE:-true}}"
 DEMO_RESET_LABEL="${DEMO_RESET_LABEL:-${DSH_NEIGONG_DEMO_RESET:-每 2 小时}}"
 DEMO_RESET_EVERY="${DEMO_RESET_EVERY:-${DSH_NEIGONG_DEMO_RESET_EVERY:-2h}}"
 
-ERP_APP_ID="${ERP_APP_ID:-neigong-erp-v42}"
-ERP_SM3_SECRET="${ERP_SM3_SECRET:-xinghe-erp-v42-sm3-demo-secret-2026}"
+REDMINE_SECRET_KEY_BASE="${REDMINE_SECRET_KEY_BASE:-xinghe-redmine6-demo-secret-key-base-2026-0123456789abcdef}"
+REDMINE_PREFIX="${REDMINE_PREFIX:-/demo-redmine}"
 GITEA_SECRET_KEY="${GITEA_SECRET_KEY:-neigong-demo-gitea-secret-key-2026}"
 GITEA_OWNER="${GITEA_OWNER:-xinghe-dev}"
 GITEA_ADMIN_PASS="${GITEA_ADMIN_PASS:-XingheGiteaDemo2026!}"
 GITEA_ROOT_URL="${GITEA_ROOT_URL:-${DEMO_PUBLIC_URL%/}/demo-gitea/}"
 
 PORT_NEIGONG="${PORT_NEIGONG:-8091}"
-PORT_ERP="${PORT_ERP:-8092}"
 PORT_GITEA="${PORT_GITEA:-8093}"
+PORT_REDMINE="${PORT_REDMINE:-8094}"
 PORT_SEED="${PORT_SEED:-18091}"
 
 DATA_DIR="${DEMO_DATA_DIR:-$BASE/data}"
 STATS_DIR="${DEMO_STATS_DIR:-$BASE/stats}"
 LOCK_FILE="${DEMO_LOCK_FILE:-$BASE/.manage.lock}"
 
-DEFAULT_DEMO_SYSTEMS='[{"name":"星河 ERP V4.2（采购库存老系统）","tag":"国密 SM3 签名","url":"/legacy-erp/","desc":"5 读 1 写传统 ERP + 实时 SM3 验签审计流水与请购落库"},{"name":"Gitea 1.22（开源研发代码与工单）","tag":"真实开源系统","url":"/demo-gitea/","desc":"零改源码对接真实仓库与工单，写操作强制写前人工确认"}]'
+DEFAULT_DEMO_SYSTEMS='[{"name":"Redmine 6（官方原版项目管理与工单）","tag":"L3 员工身份保权","url":"/demo-redmine/","desc":"零改源码运行官方 Redmine 6（含项目/工单/甘特图/日历/Wiki），支持切不同员工实时验真私有财务项目隔离"},{"name":"Gitea 1.22（官方原版研发代码与工单）","tag":"托管 PAT + 写确认","url":"/demo-gitea/","desc":"零改源码运行官方 Gitea 1.22 仓库与 Issue 系统，由内功台托管密钥并对写操作强制人工确认"}]'
 DEMO_SYSTEMS_JSON="${DSH_NEIGONG_DEMO_SYSTEMS:-$DEFAULT_DEMO_SYSTEMS}"
 
 log() {
@@ -72,14 +75,16 @@ log() {
 }
 
 ensure_dirs_and_net() {
-  mkdir -p "$DATA_DIR/pg" "$DATA_DIR/neigong" "$DATA_DIR/gitea-data" "$DATA_DIR/gitea-config" "$STATS_DIR"
+  mkdir -p "$DATA_DIR/pg" "$DATA_DIR/neigong" "$DATA_DIR/gitea-data" "$DATA_DIR/gitea-config" "$DATA_DIR/redmine-sqlite" "$DATA_DIR/redmine-files" "$STATS_DIR"
   chown -R 10001:10001 "$DATA_DIR/neigong" "$STATS_DIR" 2>/dev/null || true
   chown -R 1000:1000 "$DATA_DIR/gitea-data" "$DATA_DIR/gitea-config" 2>/dev/null || true
+  chown -R 999:999 "$DATA_DIR/redmine-sqlite" "$DATA_DIR/redmine-files" 2>/dev/null || true
+  chmod 0777 "$DATA_DIR/redmine-sqlite" "$DATA_DIR/redmine-files" 2>/dev/null || true
   docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
 }
 
 wait_http() {
-  local url="$1" name="$2" tries="${3:-45}"
+  local url="$1" name="$2" tries="${3:-60}"
   for _ in $(seq 1 "$tries"); do
     if curl -fsS "$url" >/dev/null 2>&1; then
       return 0
@@ -111,18 +116,52 @@ start_pg() {
   return 1
 }
 
-start_erp() {
-  docker rm -f "$ERP_NAME" >/dev/null 2>&1 || true
-  docker run -d --name "$ERP_NAME" \
+start_llm() {
+  docker rm -f "$LLM_NAME" neigong-demo-erp >/dev/null 2>&1 || true
+  docker run -d --name "$LLM_NAME" \
     --network "$NET" \
     --restart unless-stopped \
-    --memory 64m \
-    -p "127.0.0.1:${PORT_ERP}:9001" \
-    -e ERP_ADDR=0.0.0.0:9001 \
-    -e "ERP_APP_ID=$ERP_APP_ID" \
-    -e "ERP_SM3_SECRET=$ERP_SM3_SECRET" \
-    "$ERP_IMAGE" >/dev/null
-  wait_http "http://127.0.0.1:${PORT_ERP}/healthz" "星河 ERP V4.2" 30
+    --memory 32m \
+    -e LLM_ADDR=0.0.0.0:9001 \
+    "$LLM_IMAGE" >/dev/null
+}
+
+start_redmine() {
+  docker rm -f "$REDMINE_NAME" >/dev/null 2>&1 || true
+  docker run -d --name "$REDMINE_NAME" \
+    --network "$NET" \
+    --restart unless-stopped \
+    --memory 384m \
+    -p "127.0.0.1:${PORT_REDMINE}:3000" \
+    -e "RAILS_RELATIVE_URL_ROOT=$REDMINE_PREFIX" \
+    -e "REDMINE_SECRET_KEY_BASE=$REDMINE_SECRET_KEY_BASE" \
+    -e "SECRET_KEY_BASE=$REDMINE_SECRET_KEY_BASE" \
+    -v "$DATA_DIR/redmine-sqlite:/usr/src/redmine/sqlite" \
+    -v "$DATA_DIR/redmine-files:/usr/src/redmine/files" \
+    -v "$BASE/redmine/config.ru:/usr/src/redmine/config.ru:ro" \
+    -v "$BASE/redmine/additional_environment.rb:/usr/src/redmine/config/additional_environment.rb:ro" \
+    -v "$BASE/redmine/seed.rb:/tmp/redmine-seed.rb:ro" \
+    "$REDMINE_IMAGE" >/dev/null
+  wait_http "http://127.0.0.1:${PORT_REDMINE}${REDMINE_PREFIX}/" "Redmine 6" 90
+}
+
+seed_redmine_and_get_key() {
+  local out
+  out="$(docker exec "$REDMINE_NAME" bundle exec rails runner /tmp/redmine-seed.rb 2>&1)"
+  local line
+  line="$(echo "$out" | grep '^SEED_JSON=' | tail -n 1 || true)"
+  if [[ -z "$line" ]]; then
+    log "ERROR: Redmine 6 seed.rb 未输出 SEED_JSON:"
+    echo "$out" | tail -n 30 >&2
+    return 1
+  fi
+  local key
+  key="$(echo "${line#SEED_JSON=}" | sed -n 's/.*"admin_api_key":"\([^"]*\)".*/\1/p')"
+  if [[ -z "$key" ]]; then
+    log "ERROR: 无法从 Redmine SEED_JSON 提取 admin_api_key: $line"
+    return 1
+  fi
+  echo "$key"
 }
 
 start_gitea() {
@@ -148,7 +187,6 @@ start_gitea() {
 }
 
 ensure_gitea_token() {
-  # 幂等创建管理员用户 xinghe-dev 并签发新 PAT
   docker exec "$GITEA_NAME" gitea admin user create \
     --admin \
     --username "$GITEA_OWNER" \
@@ -187,7 +225,7 @@ start_live_server() {
     -e "DSH_NEIGONG_DEMO_RESET=$DEMO_RESET_LABEL" \
     -e "DSH_NEIGONG_DEMO_RESET_EVERY=$DEMO_RESET_EVERY" \
     -e "DSH_NEIGONG_DEMO_STATS_FILE=/stats/demo-events.jsonl" \
-    -e "DSH_NEIGONG_DEMO_ALLOWED_HOSTS=${ERP_NAME}:9001,${GITEA_NAME}:3000" \
+    -e "DSH_NEIGONG_DEMO_ALLOWED_HOSTS=${LLM_NAME}:9001,${REDMINE_NAME}:3000,${GITEA_NAME}:3000" \
     -e "DSH_NEIGONG_DEMO_SYSTEMS=$DEMO_SYSTEMS_JSON" \
     -v "$DATA_DIR/neigong:/data" \
     -v "$STATS_DIR:/stats" \
@@ -196,11 +234,14 @@ start_live_server() {
 }
 
 run_seed() {
-  local gitea_token
-  gitea_token="$(ensure_gitea_token)"
-  log "已签发 Gitea 托管 PAT（长度 ${#gitea_token}）"
+  local redmine_key gitea_token
+  log "正在灌入 Redmine 6 真实企业项目、用户、工单与甘特图数据..."
+  redmine_key="$(seed_redmine_and_get_key)"
+  log "已获取 Redmine 6 API Key（长度 ${#redmine_key}）"
 
-  # 在未暴露公网的临时回环端口启动无锁初始化实例，完成真实对接后立刻切换为体验站安全锁模式
+  gitea_token="$(ensure_gitea_token)"
+  log "已签发 Gitea 1.22 托管 PAT（长度 ${#gitea_token}）"
+
   docker rm -f "$SRV_NAME" "$SEED_SRV_NAME" >/dev/null 2>&1 || true
   docker run -d --name "$SEED_SRV_NAME" \
     --network "$NET" \
@@ -218,35 +259,21 @@ run_seed() {
 
   wait_http "http://127.0.0.1:${PORT_SEED}/healthz" "dsh-neigong (seeder)" 45
 
-  if command -v node >/dev/null 2>&1; then
-    NEIGONG_URL="http://127.0.0.1:${PORT_SEED}" \
-    ADMIN_USER="$DEMO_ADMIN_USER" \
-    ADMIN_PASSWORD="$DEMO_ADMIN_PASS" \
-    ERP_FETCH_URL="http://127.0.0.1:${PORT_ERP}" \
-    ERP_INTERNAL_URL="http://${ERP_NAME}:9001" \
-    ERP_APP_ID="$ERP_APP_ID" \
-    ERP_SM3_SECRET="$ERP_SM3_SECRET" \
-    GITEA_FETCH_URL="http://127.0.0.1:${PORT_GITEA}" \
-    GITEA_INTERNAL_URL="http://${GITEA_NAME}:3000" \
-    GITEA_TOKEN="$gitea_token" \
-    GITEA_OWNER="$GITEA_OWNER" \
-    node "$BASE/seed-demo.mjs"
-  else
-    docker run --rm --network "$NET" \
-      -v "$BASE/seed-demo.mjs:/seed.mjs:ro" \
-      -e "NEIGONG_URL=http://${SEED_SRV_NAME}:8080" \
-      -e "ADMIN_USER=$DEMO_ADMIN_USER" \
-      -e "ADMIN_PASSWORD=$DEMO_ADMIN_PASS" \
-      -e "ERP_FETCH_URL=http://${ERP_NAME}:9001" \
-      -e "ERP_INTERNAL_URL=http://${ERP_NAME}:9001" \
-      -e "ERP_APP_ID=$ERP_APP_ID" \
-      -e "ERP_SM3_SECRET=$ERP_SM3_SECRET" \
-      -e "GITEA_FETCH_URL=http://${GITEA_NAME}:3000" \
-      -e "GITEA_INTERNAL_URL=http://${GITEA_NAME}:3000" \
-      -e "GITEA_TOKEN=$gitea_token" \
-      -e "GITEA_OWNER=$GITEA_OWNER" \
-      "$NODE_IMAGE" node /seed.mjs
-  fi
+  docker run --rm --network "$NET" \
+    -v "$BASE/seed-demo.mjs:/seed.mjs:ro" \
+    -e "NEIGONG_URL=http://${SEED_SRV_NAME}:8080" \
+    -e "ADMIN_USER=$DEMO_ADMIN_USER" \
+    -e "ADMIN_PASSWORD=$DEMO_ADMIN_PASS" \
+    -e "LLM_FETCH_URL=http://${LLM_NAME}:9001" \
+    -e "LLM_INTERNAL_URL=http://${LLM_NAME}:9001" \
+    -e "REDMINE_FETCH_URL=http://${REDMINE_NAME}:3000${REDMINE_PREFIX}" \
+    -e "REDMINE_INTERNAL_URL=http://${REDMINE_NAME}:3000${REDMINE_PREFIX}" \
+    -e "REDMINE_API_KEY=$redmine_key" \
+    -e "GITEA_FETCH_URL=http://${GITEA_NAME}:3000" \
+    -e "GITEA_INTERNAL_URL=http://${GITEA_NAME}:3000" \
+    -e "GITEA_TOKEN=$gitea_token" \
+    -e "GITEA_OWNER=$GITEA_OWNER" \
+    "$NODE_IMAGE" node /seed.mjs
 
   docker rm -f "$SEED_SRV_NAME" >/dev/null 2>&1 || true
   start_live_server
@@ -254,16 +281,17 @@ run_seed() {
 
 cmd_start() {
   ensure_dirs_and_net
-  log "启动 Postgres / 星河 ERP V4.2 / Gitea 1.22 / 内功台..."
+  log "启动 Postgres / demo-llm / Redmine 6 / Gitea 1.22 / 内功台..."
   start_pg
-  start_erp
+  start_llm
+  start_redmine
   start_gitea
   start_live_server
   log "✅ 启动完成"
 }
 
 cmd_stop() {
-  docker rm -f "$SRV_NAME" "$SEED_SRV_NAME" "$GITEA_NAME" "$ERP_NAME" "$PG_NAME" >/dev/null 2>&1 || true
+  docker rm -f "$SRV_NAME" "$SEED_SRV_NAME" "$REDMINE_NAME" "$GITEA_NAME" "$LLM_NAME" neigong-demo-erp "$PG_NAME" >/dev/null 2>&1 || true
   log "✅ 已停止全部体验站容器"
 }
 
@@ -274,12 +302,13 @@ cmd_seed() {
 }
 
 cmd_reset() {
-  log "开始重置公开体验站（清空数据库、老系统内存与 Gitea 实例）..."
-  docker rm -f "$SRV_NAME" "$SEED_SRV_NAME" "$GITEA_NAME" "$ERP_NAME" "$PG_NAME" >/dev/null 2>&1 || true
-  rm -rf "$DATA_DIR/pg" "$DATA_DIR/neigong" "$DATA_DIR/gitea-data" "$DATA_DIR/gitea-config"
+  log "开始重置公开体验站（清空数据库、Redmine 6 与 Gitea 1.22 实例）..."
+  docker rm -f "$SRV_NAME" "$SEED_SRV_NAME" "$REDMINE_NAME" "$GITEA_NAME" "$LLM_NAME" neigong-demo-erp "$PG_NAME" >/dev/null 2>&1 || true
+  rm -rf "$DATA_DIR/pg" "$DATA_DIR/neigong" "$DATA_DIR/gitea-data" "$DATA_DIR/gitea-config" "$DATA_DIR/redmine-sqlite" "$DATA_DIR/redmine-files"
   ensure_dirs_and_net
   start_pg
-  start_erp
+  start_llm
+  start_redmine
   start_gitea
   run_seed
   log "✅ 体验站重置完成（下次自动重置周期：$DEMO_RESET_LABEL）"
@@ -289,12 +318,12 @@ cmd_status() {
   docker ps --filter "name=neigong-demo-" --format "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"
   echo "--- Health Checks ---"
   printf "dsh-neigong (:%s): " "$PORT_NEIGONG"; curl -fsS "http://127.0.0.1:${PORT_NEIGONG}/healthz" || echo "DOWN"; echo
-  printf "legacy-erp  (:%s): " "$PORT_ERP";     curl -fsS "http://127.0.0.1:${PORT_ERP}/healthz" || echo "DOWN"; echo
-  printf "gitea       (:%s): " "$PORT_GITEA";   curl -fsS "http://127.0.0.1:${PORT_GITEA}/api/v1/version" || echo "DOWN"; echo
+  printf "redmine 6   (:%s): " "$PORT_REDMINE"; curl -fsS -o /dev/null -w "HTTP %{http_code}" "http://127.0.0.1:${PORT_REDMINE}${REDMINE_PREFIX}/" || echo "DOWN"; echo
+  printf "gitea 1.22  (:%s): " "$PORT_GITEA";   curl -fsS "http://127.0.0.1:${PORT_GITEA}/api/v1/version" || echo "DOWN"; echo
 }
 
 exec 9>"$LOCK_FILE"
-flock -w 120 9
+flock -w 180 9
 
 case "${1:-status}" in
   start)  cmd_start ;;

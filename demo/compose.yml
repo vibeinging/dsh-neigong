@@ -1,22 +1,23 @@
-# 内功台（DSH Neigong）完整实景体验栈：
-#   1. postgres      — PostgreSQL 16
-#   2. legacy-erp    — 星河 ERP V4.2（传统老系统 + 国密 SM3 验签 + 零成本流式演示模型）
-#   3. gitea         — 官方开源 Gitea 1.22（真实研发代码与工单系统）
-#   4. dsh-neigong   — 内功台单容器
+# 内功台（DSH Neigong）双真实开源老系统体验栈（零 mock 网页）：
+#   1. postgres      — PostgreSQL
+#   2. redmine       — 官方原版 Redmine 6（项目管理 / 工单 / 甘特图 / 日历 / Wiki）
+#   3. gitea         — 官方原版 Gitea 1.22（企业研发代码仓库与工单）
+#   4. demo-llm      — 纯内网零成本演示模型（仅供 ⌘J 管理助手，不对外暴露）
+#   5. dsh-neigong   — 内功台单容器
 #
 # 本地一键启动：
 #   cd demo
 #   docker compose up -d --build
-#   ./setup-local.sh
+#   # 按 demo/README.md 灌入 Redmine 6 与 Gitea 1.22 数据并运行 node ./seed-demo.mjs
 #
-# 访问入口：
-#   - 内功台：       http://127.0.0.1:8091
-#   - 星河 ERP V4.2：http://127.0.0.1:8092
-#   - Gitea 1.22：   http://127.0.0.1:8093
+# 本地访问入口：
+#   - 内功台：      http://127.0.0.1:8091
+#   - Redmine 6：   http://127.0.0.1:8094
+#   - Gitea 1.22：  http://127.0.0.1:8093
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: dsh_neigong_demo
@@ -30,22 +31,26 @@ services:
       timeout: 3s
       retries: 20
 
-  legacy-erp:
+  demo-llm:
     build:
-      context: ./legacy-erp
+      context: ./demo-llm
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
-      ERP_ADDR: 0.0.0.0:9001
-      ERP_APP_ID: neigong-erp-v42
-      ERP_SM3_SECRET: ${ERP_SM3_SECRET:-xinghe-erp-v42-sm3-demo-secret-2026}
+      LLM_ADDR: 0.0.0.0:9001
+
+  redmine:
+    image: redmine:6-alpine
+    restart: unless-stopped
+    environment:
+      REDMINE_SECRET_KEY_BASE: ${REDMINE_SECRET_KEY_BASE:-xinghe-redmine6-demo-secret-key-base-2026-0123456789abcdef}
+      SECRET_KEY_BASE: ${REDMINE_SECRET_KEY_BASE:-xinghe-redmine6-demo-secret-key-base-2026-0123456789abcdef}
     ports:
-      - "127.0.0.1:8092:9001"
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9001/healthz >/dev/null 2>&1"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+      - "127.0.0.1:8094:3000"
+    volumes:
+      - redmine-sqlite:/usr/src/redmine/sqlite
+      - redmine-files:/usr/src/redmine/files
+      - ./redmine/seed.rb:/tmp/redmine-seed.rb:ro
 
   gitea:
     image: gitea/gitea:1.22-rootless
@@ -72,8 +77,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      legacy-erp:
-        condition: service_healthy
     environment:
       DSH_NEIGONG_DSN: postgres://dsh_neigong:${DEMO_PG_PASS:-neigong-demo-pg-pass}@postgres:5432/dsh_neigong_demo?sslmode=disable
       DSH_NEIGONG_SECRET_KEY: ${DSH_NEIGONG_SECRET_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
@@ -82,8 +85,8 @@ services:
       DSH_NEIGONG_BOOTSTRAP_ADMIN: ${DEMO_ADMIN_USER:-admin}
       DSH_NEIGONG_BOOTSTRAP_ADMIN_PASSWORD: ${DEMO_ADMIN_PASS:-DemoNeigong2026!}
       DSH_NEIGONG_DEMO_MODE: ${DSH_NEIGONG_DEMO_MODE:-false}
-      DSH_NEIGONG_DEMO_ALLOWED_HOSTS: "legacy-erp:9001,gitea:3000"
-      DSH_NEIGONG_DEMO_SYSTEMS: '[{"name":"星河 ERP V4.2（采购库存老系统）","tag":"国密 SM3 签名","url":"http://127.0.0.1:8092/","desc":"5 读 1 写老系统 + 实时 SM3 验签审计流水"},{"name":"Gitea 1.22（开源研发代码与工单）","tag":"真实开源系统","url":"http://127.0.0.1:8093/","desc":"零改源码对接真实仓库与工单 + 写前人工确认"}]'
+      DSH_NEIGONG_DEMO_ALLOWED_HOSTS: "demo-llm:9001,redmine:3000,gitea:3000"
+      DSH_NEIGONG_DEMO_SYSTEMS: '[{"name":"Redmine 6（官方原版项目管理与工单）","tag":"L3 员工身份保权","url":"http://127.0.0.1:8094/","desc":"零改源码运行官方 Redmine 6（项目/工单/甘特图/日历/Wiki），支持切角色验真私有项目隔离"},{"name":"Gitea 1.22（官方原版研发代码与工单）","tag":"托管 PAT + 写确认","url":"http://127.0.0.1:8093/","desc":"零改源码运行官方 Gitea 1.22 仓库与 Issue，写操作强制人工确认"}]'
     ports:
       - "127.0.0.1:8091:8080"
     volumes:
@@ -91,6 +94,8 @@ services:
 
 volumes:
   pg-data:
+  redmine-sqlite:
+  redmine-files:
   gitea-data:
   gitea-config:
   neigong-data:
