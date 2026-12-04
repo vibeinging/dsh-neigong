@@ -10,6 +10,9 @@ export const MACOS_TEAM_ID_ENV: 'DSH_DESKTOP_MACOS_TEAM_ID'
 /** Environment variable that selects the npm registry used for the bundled runtime install. */
 export const NPM_REGISTRY_ENV: 'DSH_DESKTOP_NPM_REGISTRY'
 
+/** Optional build-time default enterprise server URL baked into the packaged manifest. */
+export const DESKTOP_ENT_SERVER_URL_ENV: 'DSH_DESKTOP_ENT_SERVER_URL'
+
 /** Public identity expected on a macOS release. */
 export interface MacOSSigningEnvironment {
   readonly signingIdentity: string
@@ -55,6 +58,13 @@ export function resolveDesktopAppId(env: NodeJS.ProcessEnv): string
  * @returns Registry origin; the public registry unless a local mirror is configured.
  */
 export function resolveNpmRegistry(env: NodeJS.ProcessEnv): string
+
+/**
+ * Resolve an optional build-time default enterprise server URL baked into packaged builds.
+ * @param env - Packaging environment.
+ * @returns Normalized http(s) base URL without trailing slash, or undefined.
+ */
+export function resolveDesktopEnterpriseServerUrl(env: NodeJS.ProcessEnv): string | undefined
 
 /**
  * Resolve and validate the public identity expected on a macOS release.
