@@ -254,10 +254,12 @@ type QuotaReservationRequest struct {
 	TokenID          int64
 	UserLimit        *int64
 	UserCostLimitFen *int64
-	TokenLimit       *int64
-	Reserve          int64
-	ReserveCostFen   float64
-	TTL              time.Duration
+	// LifetimeCost 为 true 时按账号全生命周期累计费用卡控（用于体验站专属体验码，不跨月清零）。
+	LifetimeCost   bool
+	TokenLimit     *int64
+	Reserve        int64
+	ReserveCostFen float64
+	TTL            time.Duration
 }
 
 func quotaAdvisoryKey(scope string, id int64) int64 {
@@ -329,10 +331,18 @@ func (s *Store) ReserveQuota(ctx context.Context, req QuotaReservationRequest) (
 			return 0, ErrUserCostExceeded
 		}
 		var usedCost, reservedCost float64
-		if err := tx.QueryRowContext(ctx,
-			"SELECT COALESCE(SUM(cost_fen), 0) FROM usage_logs WHERE user_id = $1 AND created_at >= $2",
-			req.UserID, mStart).Scan(&usedCost); err != nil {
-			return 0, err
+		if req.LifetimeCost {
+			if err := tx.QueryRowContext(ctx,
+				"SELECT COALESCE(SUM(cost_fen), 0) FROM usage_logs WHERE user_id = $1",
+				req.UserID).Scan(&usedCost); err != nil {
+				return 0, err
+			}
+		} else {
+			if err := tx.QueryRowContext(ctx,
+				"SELECT COALESCE(SUM(cost_fen), 0) FROM usage_logs WHERE user_id = $1 AND created_at >= $2",
+				req.UserID, mStart).Scan(&usedCost); err != nil {
+				return 0, err
+			}
 		}
 		if err := tx.QueryRowContext(ctx,
 			"SELECT COALESCE(SUM(cost_fen), 0) FROM quota_reservations WHERE user_id = $1 AND expires_at > $2",

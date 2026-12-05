@@ -39,8 +39,8 @@ export default {
       admin: "You opened this page from the Agent terminal and were signed in automatically with employee access only. Sign in with your password to use admin features.",
       action: "Sign in with password",
     },
-    demoProtectedBadge: "Read-only protection active",
-    demo: "Public demo: browse every admin screen freely; destructive config edits, quota changes, and key issuance are locked while workbench apps & ⌘J assistant stay interactive.",
+    demoProtectedBadge: "Read-only demo",
+    demo: "Public demo: the admin console is read-only for all visitors (with zero-budget read-only ⌘J assistant); desktop apps require a WeChat group trial code with a ¥5 real LLM budget per customer.",
     demoReset: "Public demo: admin mutations and key issuance are locked to protect the sandbox (resets {{reset}}); workbench apps & ⌘J assistant stay interactive.",
     demoPersona: {
       you: "Demo: you are {{name}} ({{dept}} · {{title}}).",

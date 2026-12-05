@@ -326,6 +326,12 @@ func (s *Server) handleDeviceApprove(w http.ResponseWriter, r *http.Request) {
 	if !s.requireFullSession(w, r) {
 		return
 	}
+	if s.opts.DemoSite != nil && s.opts.DemoSite.TrialCodeRequired {
+		if u := currentUser(r); u != nil && strings.EqualFold(u.Username, strings.TrimSpace(s.opts.DemoSite.Username)) {
+			writeErr(w, http.StatusForbidden, "体验站客户端请使用专属体验码登录（微信扫码加群获取，每人 ¥5 预算）；admin 仅限网页管理后台只读参观")
+			return
+		}
+	}
 	d, err := s.store.DeviceByUserCode(r.Context(), r.PathValue("user_code"))
 	if err != nil || d.Status != "pending" || d.ExpiresAt.Before(time.Now()) {
 		writeErr(w, http.StatusBadRequest, "确认码不存在、已处理或已过期")

@@ -62,8 +62,14 @@ export function registerCommands(
   }
 
   const authenticate = async (request: AccountRequest): Promise<CommandResult> => {
-    if (!request || !['login', 'register'].includes(request.mode) || typeof request.username !== 'string' ||
-      !request.username.trim() || typeof request.password !== 'string' || !request.password) {
+    if (!request || !['login', 'register', 'trial'].includes(request.mode)) {
+      return { kind: 'error', text: '不支持的登录方式。' }
+    }
+    if (request.mode === 'trial') {
+      if (typeof request.trial_code !== 'string' || !request.trial_code.trim()) {
+        return { kind: 'error', text: '请输入专属体验码（微信扫码加群获取）。' }
+      }
+    } else if (typeof request.username !== 'string' || !request.username.trim() || typeof request.password !== 'string' || !request.password) {
       return { kind: 'error', text: '请填写用户名和密码。' }
     }
     const base = config.base
@@ -97,13 +103,25 @@ export function registerCommands(
       const body = await response.json().catch(() => null) as {
         ldap?: boolean
         oidc?: { name?: string } | null
-        demo?: { username?: string; password?: string; reset?: string } | null
+        demo?: {
+          username?: string
+          password?: string
+          reset?: string
+          trial_code_required?: boolean
+          trial_budget_yuan?: number
+          wechat_qr_url?: string
+          wechat_tip?: string
+        } | null
       } | null
-      const demo = body?.demo?.username && body?.demo?.password
+      const demo = body?.demo && (body.demo.trial_code_required || (body.demo.username && body.demo.password))
         ? {
-            username: body.demo.username,
-            password: body.demo.password,
+            username: body.demo.username ?? '',
+            password: body.demo.password ?? '',
             ...(body.demo.reset ? { reset: body.demo.reset } : {}),
+            ...(body.demo.trial_code_required ? { trial_code_required: true } : {}),
+            ...(typeof body.demo.trial_budget_yuan === 'number' ? { trial_budget_yuan: body.demo.trial_budget_yuan } : {}),
+            ...(body.demo.wechat_qr_url ? { wechat_qr_url: body.demo.wechat_qr_url } : {}),
+            ...(body.demo.wechat_tip ? { wechat_tip: body.demo.wechat_tip } : {}),
           }
         : null
       return {

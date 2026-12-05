@@ -98,7 +98,7 @@ export function DesktopEntry({ session, workspace, readBase, saveBase, authentic
         const base = (await readBase()).trim()
         if (!active || !base) return
         const methods = await browserLogin.readAuthMethods()
-        if (!active || !methods.demo) return
+        if (!active || !methods.demo || methods.demo.trial_code_required) return
         await authenticate({
           mode: 'login',
           base,

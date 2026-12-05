@@ -27,6 +27,7 @@ interface AccountFormProps {
 export function AccountForm({ readBase, openServerEditor, authenticate, browserLogin }: AccountFormProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [username, setUsername] = useState('')
+  const [trialCode, setTrialCode] = useState('')
   const [base, setBase] = useState('')
   const [baseLoaded, setBaseLoaded] = useState(false)
   const [methods, setMethods] = useState<AuthMethodsInfo>({ ldap: false, oidc: null })
@@ -153,6 +154,29 @@ export function AccountForm({ readBase, openServerEditor, authenticate, browserL
     }
   }
 
+  const submitTrial = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (running.current || !base) return
+    const code = trialCode.trim().toUpperCase()
+    if (!code) {
+      setError('请输入专属体验码（微信扫码加群获取）。')
+      return
+    }
+    running.current = true
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await authenticate({ mode: 'trial', base, username: '', password: '', trial_code: code })
+    } catch (cause) {
+      if (!mounted.current) return
+      setError(cause instanceof Error ? cause.message : '体验码验证失败，请重试。')
+    } finally {
+      running.current = false
+      if (mounted.current) setBusy(false)
+    }
+  }
+
   const switchTo = (next: typeof mode) => {
     setMode(next)
     setError('')
@@ -164,6 +188,11 @@ export function AccountForm({ readBase, openServerEditor, authenticate, browserL
   }
 
   const unconfigured = baseLoaded && !base
+  const trialMode = Boolean(!registering && methods.demo?.trial_code_required && base)
+  const trialYuan = methods.demo?.trial_budget_yuan || 5
+  const qrSrc = methods.demo?.wechat_qr_url && base
+    ? (methods.demo.wechat_qr_url.startsWith('http') ? methods.demo.wechat_qr_url : `${base.replace(/\/+$/, '')}${methods.demo.wechat_qr_url}`)
+    : ''
 
   return <section className={css.auth} aria-label="企业账号">
     {unconfigured && <div className={css.setupCallout}>
@@ -180,72 +209,122 @@ export function AccountForm({ readBase, openServerEditor, authenticate, browserL
       </div>
     </div>}
     <header className={css.authHeading}>
-      <h2>{registering ? '注册企业账号' : '登录企业账号'}</h2>
-      <button type="button" className={css.switchMode} disabled={busy}
-        onClick={() => switchTo(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? '注册账号' : '返回登录'}</button>
+      <h2>{trialMode ? '输入专属体验码' : registering ? '注册企业账号' : '登录企业账号'}</h2>
+      {!trialMode && <button type="button" className={css.switchMode} disabled={busy}
+        onClick={() => switchTo(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? '注册账号' : '返回登录'}</button>}
     </header>
-    {!registering && methods.demo && base && !ssoPending && (
+    {trialMode ? (
       <>
-        <Button
-          type="button"
-          variant="primary"
-          className={css.ssoButton}
-          disabled={busy}
-          onClick={() => { void enterDemo() }}
-        >
-          {busy ? '正在进入体验工作台…' : '一键进入在线体验工作台'}
-        </Button>
-        <p className={css.hint}>
-          已预置 NocoDB / Gitea 等真实企业应用与零成本演示模型{methods.demo.reset ? `（${methods.demo.reset}自动重置）` : ''}。
-        </p>
-        <div className={css.authDivider}><span>或使用账号密码登录</span></div>
+        <form onSubmit={submitTrial} className={css.authForm}>
+          <label>
+            专属体验码
+            <Input
+              name="trialCode"
+              required
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="例如：XH-A8K2-9P4M"
+              value={trialCode}
+              onChange={event => setTrialCode(event.target.value)}
+            />
+          </label>
+          {notice && <p role="status" className={css.authNotice}>{notice}</p>}
+          {error && <p role="alert" className={css.error}>{error}</p>}
+          <Button className={css.authSubmit} type="submit" variant="primary" disabled={busy || !trialCode.trim()}>
+            {busy ? '正在验证体验码…' : '验证体验码并进入工作台'}
+          </Button>
+        </form>
+        {qrSrc && (
+          <div className={css.trialQrCard}>
+            <div className={css.trialQrFrame}>
+              <img src={qrSrc} alt="微信扫码加群领取专属体验码" className={css.trialQrImg} />
+            </div>
+            <div className={css.trialQrCopy}>
+              <strong>微信扫码加群领体验码</strong>
+              <span className={css.trialQrBadge}>每人独享 ¥{trialYuan} 真实大模型预算</span>
+              <p>扫码添加备注「内功台」进群领码；一码一号，解锁 NocoDB / Gitea 等 6 大企业真实 AI 工作台。</p>
+            </div>
+          </div>
+        )}
+        <details className={css.trialManual}>
+          <summary>使用企业内部账号密码登录</summary>
+          <form key={mode} onSubmit={submit} className={css.authForm}>
+            <label>用户名<Input name="username" required autoComplete="username" autoCapitalize="none" spellCheck={false}
+              placeholder="企业用户名" value={username} onChange={event => setUsername(event.target.value)} /></label>
+            <label>密码<Input name="password" type="password" required autoComplete="current-password" placeholder="输入密码" /></label>
+            <Button className={css.authSubmit} type="submit" variant="outline" disabled={busy || !base}>
+              {busy ? '正在处理…' : '登录'}
+            </Button>
+          </form>
+        </details>
+      </>
+    ) : (
+      <>
+        {!registering && methods.demo && base && !ssoPending && (
+          <>
+            <Button
+              type="button"
+              variant="primary"
+              className={css.ssoButton}
+              disabled={busy}
+              onClick={() => { void enterDemo() }}
+            >
+              {busy ? '正在进入体验工作台…' : '一键进入在线体验工作台'}
+            </Button>
+            <p className={css.hint}>
+              已预置 NocoDB / Gitea 等真实企业应用与零成本演示模型{methods.demo.reset ? `（${methods.demo.reset}自动重置）` : ''}。
+            </p>
+            <div className={css.authDivider}><span>或使用账号密码登录</span></div>
+          </>
+        )}
+        {!registering && methods.oidc && base && (
+          ssoPending ? (
+            <div className={css.ssoWaiting} role="status">
+              <div className={css.ssoCopy}>
+                <strong>正在等待浏览器完成 {methods.oidc.name} 登录</strong>
+                <p>请在弹出的浏览器页面核对下方确认码并点击同意：</p>
+              </div>
+              <code className={css.ssoCode}>{ssoPending.user_code}</code>
+              <div className={css.ssoActions}>
+                <a className={css.ssoLink} href={ssoPending.verification_uri_complete} target="_blank" rel="noreferrer">
+                  重新打开浏览器
+                </a>
+                <Button type="button" variant="ghost" size="sm" onClick={cancelSso}>取消</Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                className={css.ssoButton}
+                icon={<IconGlobeOutlineRegular size={15} aria-hidden="true" />}
+                disabled={busy}
+                onClick={() => { void startSso() }}
+              >
+                使用 {methods.oidc.name} 统一登录
+              </Button>
+              <div className={css.authDivider}><span>或使用账号密码登录</span></div>
+            </>
+          )
+        )}
+        <form key={mode} onSubmit={submit} className={`${css.authForm}${unconfigured ? ` ${css.authFormDim}` : ''}`}>
+          <label>用户名<Input name="username" required autoComplete="username" autoCapitalize="none" spellCheck={false}
+            placeholder="企业用户名" value={username} onChange={event => setUsername(event.target.value)} /></label>
+          {registering && <label>显示名称（选填）<Input name="displayName" autoComplete="nickname" /></label>}
+          <label>密码<Input name="password" type="password" required minLength={registering ? 10 : undefined}
+            autoComplete={registering ? 'new-password' : 'current-password'} placeholder={registering ? '至少 10 个字符' : '输入密码'} /></label>
+          {registering && <label>邀请码<Input name="invite" required autoComplete="off" spellCheck={false} placeholder="输入管理员提供的邀请码" /></label>}
+          {notice && <p role="status" className={css.authNotice}>{notice}</p>}
+          {error && <p role="alert" className={css.error}>{error}</p>}
+          <Button className={css.authSubmit} type="submit" variant="primary" disabled={busy || !base}>
+            {busy ? '正在处理…' : registering ? '注册并登录' : '登录'}
+          </Button>
+          {!registering && methods.ldap && <p className={css.hint}>支持使用公司域账号直接登录。</p>}
+        </form>
       </>
     )}
-    {!registering && methods.oidc && base && (
-      ssoPending ? (
-        <div className={css.ssoWaiting} role="status">
-          <div className={css.ssoCopy}>
-            <strong>正在等待浏览器完成 {methods.oidc.name} 登录</strong>
-            <p>请在弹出的浏览器页面核对下方确认码并点击同意：</p>
-          </div>
-          <code className={css.ssoCode}>{ssoPending.user_code}</code>
-          <div className={css.ssoActions}>
-            <a className={css.ssoLink} href={ssoPending.verification_uri_complete} target="_blank" rel="noreferrer">
-              重新打开浏览器
-            </a>
-            <Button type="button" variant="ghost" size="sm" onClick={cancelSso}>取消</Button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            className={css.ssoButton}
-            icon={<IconGlobeOutlineRegular size={15} aria-hidden="true" />}
-            disabled={busy}
-            onClick={() => { void startSso() }}
-          >
-            使用 {methods.oidc.name} 统一登录
-          </Button>
-          <div className={css.authDivider}><span>或使用账号密码登录</span></div>
-        </>
-      )
-    )}
-    <form key={mode} onSubmit={submit} className={`${css.authForm}${unconfigured ? ` ${css.authFormDim}` : ''}`}>
-      <label>用户名<Input name="username" required autoComplete="username" autoCapitalize="none" spellCheck={false}
-        placeholder="企业用户名" value={username} onChange={event => setUsername(event.target.value)} /></label>
-      {registering && <label>显示名称（选填）<Input name="displayName" autoComplete="nickname" /></label>}
-      <label>密码<Input name="password" type="password" required minLength={registering ? 10 : undefined}
-        autoComplete={registering ? 'new-password' : 'current-password'} placeholder={registering ? '至少 10 个字符' : '输入密码'} /></label>
-      {registering && <label>邀请码<Input name="invite" required autoComplete="off" spellCheck={false} placeholder="输入管理员提供的邀请码" /></label>}
-      {notice && <p role="status" className={css.authNotice}>{notice}</p>}
-      {error && <p role="alert" className={css.error}>{error}</p>}
-      <Button className={css.authSubmit} type="submit" variant="primary" disabled={busy || !base}>
-        {busy ? '正在处理…' : registering ? '注册并登录' : '登录'}
-      </Button>
-      {!registering && methods.ldap && <p className={css.hint}>支持使用公司域账号直接登录。</p>}
-    </form>
     {base && <p className={css.authServer}><span>企业服务器</span>
       <a href="#ent-base" title="修改服务器地址" aria-label={`修改企业服务器地址：${base}`}
         onClick={(event) => {

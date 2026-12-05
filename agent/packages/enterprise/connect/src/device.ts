@@ -75,11 +75,14 @@ export class DeviceFlow {
       throw new Error(data?.error || `企业服务器返回 HTTP ${response.status}`)
     }
     const device = await this.start(refresh)
+    const trial = request.mode === 'trial'
     const registering = request.mode === 'register'
-    const session = await post(registering ? '/api/auth/register' : '/api/auth/login', {
-      username: request.username.trim(), password: request.password,
-      ...(registering ? { invite_code: request.invite_code?.trim(), display_name: request.display_name?.trim() } : {}),
-    })
+    const session = trial
+      ? await post('/api/auth/trial-login', { code: request.trial_code?.trim() ?? '' })
+      : await post(registering ? '/api/auth/register' : '/api/auth/login', {
+          username: request.username.trim(), password: request.password,
+          ...(registering ? { invite_code: request.invite_code?.trim(), display_name: request.display_name?.trim() } : {}),
+        })
     await requireOk(session)
     const cookie = session.headers.getSetCookie()
       .map(value => /^dsh_ent_session=[^;\s]+/.exec(value)?.[0]).find(Boolean)

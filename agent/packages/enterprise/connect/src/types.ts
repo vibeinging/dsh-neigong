@@ -1,11 +1,12 @@
 /** Credentials submitted once to the enterprise server shown on the account form. */
 export interface AccountRequest {
-  mode: 'login' | 'register'
+  mode: 'login' | 'register' | 'trial'
   base: string
   username: string
   password: string
   invite_code?: string
   display_name?: string
+  trial_code?: string
 }
 
 /** Public demo credentials advertised by a sandbox server's /api/auth/methods endpoint. */
@@ -13,6 +14,10 @@ export interface DemoAuthInfo {
   username: string
   password: string
   reset?: string
+  trial_code_required?: boolean
+  trial_budget_yuan?: number
+  wechat_qr_url?: string
+  wechat_tip?: string
 }
 
 /** Auth methods advertised by the enterprise server's /api/auth/methods endpoint. */

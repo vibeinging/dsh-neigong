@@ -72,6 +72,8 @@ export default function Login() {
 
   if (demo && !employeeAuth) {
     const systems = demo.systems && demo.systems.length > 0 ? demo.systems : [];
+    const trialMode = !!demo.trial_code_required;
+    const trialYuan = demo.trial_budget_yuan || 5;
     return (
       <main className="demo-portal">
         <div className="demo-portal-inner">
@@ -98,7 +100,19 @@ export default function Login() {
             <section className="space-y-6">
               <div className="demo-badge">
                 <span className="demo-dot" aria-hidden />
-                <span>{isZh ? `真实双老系统在线对接 · ${demo.reset || "定时"}自动重置` : `Real Legacy Systems Connected · Resets ${demo.reset || "periodically"}`}</span>
+                <span>
+                  {demo.reset || demo.next_reset
+                    ? isZh
+                      ? `真实双老系统在线对接 · ${demo.reset || "定时"}自动重置`
+                      : `Real Legacy Systems Connected · Resets ${demo.reset || "periodically"}`
+                    : trialMode
+                      ? isZh
+                        ? `真实双老系统在线对接 · 凭体验码享每人 ¥${trialYuan} 预算 · 后台只读开放`
+                        : `Real Legacy Systems Live · ¥${trialYuan} Trial Code · Read-Only Console`
+                      : isZh
+                        ? "真实双老系统在线对接 · 管理后台只读保护"
+                        : "Real Legacy Systems Connected · Read-Only Console"}
+                </span>
                 {demo.next_reset && (
                   <span className="text-[#9aa6a0]">
                     · <DemoResetCountdown at={demo.next_reset} />
@@ -111,9 +125,13 @@ export default function Login() {
                   {isZh ? "不做浮在表面的聊天框，\n亲手验证老系统如何零改造接进 AI" : "Real systems, governed live"}
                 </h1>
                 <p className="max-w-xl text-[15px] leading-relaxed text-[#9aa6a0]">
-                  {isZh
-                    ? "当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），所有令牌锁在服务端、写前强制人工确认，内置零成本流式演示模型与只增不改审计日志。"
-                    : "Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live into this sandbox with server-held tokens, write confirmation locks, append-only audit logs, and a zero-cost streaming demo assistant."}
+                  {trialMode
+                    ? isZh
+                      ? `当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），所有令牌锁在服务端、写前强制人工确认。管理后台面向全员只读开放（⌘J AI 助手只读零预算）；桌面端凭微信群专属体验码进入，每人独享 ¥${trialYuan} 真实大模型预算。`
+                      : `Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live with server-held tokens and write approvals. The admin console is open read-only to all visitors (with zero-budget read-only ⌘J AI); desktop apps use a WeChat group trial code with a ¥${trialYuan} real LLM budget per customer.`
+                    : isZh
+                      ? "当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），所有令牌锁在服务端、写前强制人工确认，内置零成本流式演示模型与只增不改审计日志。"
+                      : "Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live into this sandbox with server-held tokens, write confirmation locks, append-only audit logs, and a zero-cost streaming demo assistant."}
                 </p>
               </div>
 
@@ -144,7 +162,13 @@ export default function Login() {
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-medium tracking-wider text-[#6c7872] uppercase">
-                    {isZh ? "下载开箱免登录 Demo 桌面端（自动登录 · 内置 6 大实景工作台与原库内嵌）" : "Download Demo Desktop App (Auto Sign-In · 6 Live Workbenches Built In)"}
+                    {trialMode
+                      ? isZh
+                        ? `下载 Demo 桌面端（凭体验码进入 · 每人 ¥${trialYuan} 真实大模型预算 · 内置 6 大实景工作台）`
+                        : `Download Demo Desktop App (Trial Code · ¥${trialYuan} Real LLM Budget · 6 Live Workbenches)`
+                      : isZh
+                        ? "下载开箱免登录 Demo 桌面端（自动登录 · 内置 6 大实景工作台与原库内嵌）"
+                        : "Download Demo Desktop App (Auto Sign-In · 6 Live Workbenches Built In)"}
                   </div>
                   <a
                     href="https://github.com/vibeinging/dsh-neigong/releases/latest"
@@ -164,7 +188,7 @@ export default function Login() {
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-[#f3f6f4]">macOS Apple Silicon</div>
-                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">Demo 免登版 · M1–M4</div>
+                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">{trialMode ? "Demo 体验版 · M1–M4" : "Demo 免登版 · M1–M4"}</div>
                     </div>
                     <Download size={14} className="mt-0.5 shrink-0 text-[#2fd4a8]" />
                   </a>
@@ -176,7 +200,7 @@ export default function Login() {
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-[#f3f6f4]">macOS Intel</div>
-                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">Demo 免登版 · x86_64</div>
+                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">{trialMode ? "Demo 体验版 · x86_64" : "Demo 免登版 · x86_64"}</div>
                     </div>
                     <Download size={14} className="mt-0.5 shrink-0 text-[#2fd4a8]" />
                   </a>
@@ -188,35 +212,65 @@ export default function Login() {
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-[#f3f6f4]">Windows x64</div>
-                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">Demo 免登版 · .exe</div>
+                      <div className="mt-0.5 text-[11px] text-[#9aa6a0]">{trialMode ? "Demo 体验版 · .exe" : "Demo 免登版 · .exe"}</div>
                     </div>
                     <Download size={14} className="mt-0.5 shrink-0 text-[#2fd4a8]" />
                   </a>
                 </div>
                 <p className="text-[11px] leading-relaxed text-[#6c7872]">
-                  {isZh
-                    ? "打开即自动登录直达「我的工作台」，内含采购风控（NocoDB）、研发值班（Gitea 1.22）、高管驾驶舱（跨 5 系统）、差旅/IT/CRM 六大场景。开源未公证构建：macOS 首次请右键选「打开」；Windows 选「更多信息 → 仍要运行」。"
-                    : "Launches straight into the live Employee Workbench with NocoDB Procurement, Gitea 1.22 R&D Ops, Executive 5-System Cockpit, Expense, ITSM & CRM. Unsigned build: macOS right-click → Open; Windows More info → Run anyway."}
+                  {trialMode
+                    ? isZh
+                      ? `安装打开后输入微信群领取的专属体验码即可进入「我的工作台」，独享 ¥${trialYuan} 真实大模型预算（采购风控 NocoDB、研发值班 Gitea 1.22、跨 5 系统高管驾驶舱、差旅/IT/CRM）。开源未公证构建：macOS 首次请右键选「打开」；Windows 选「更多信息 → 仍要运行」。`
+                      : `Enter your WeChat group trial code to enter the live Employee Workbench with a dedicated ¥${trialYuan} real LLM budget across NocoDB, Gitea 1.22, Executive 5-System Cockpit, Expense, ITSM & CRM. Unsigned build: macOS right-click → Open; Windows More info → Run anyway.`
+                    : isZh
+                      ? "打开即自动登录直达「我的工作台」，内含采购风控（NocoDB）、研发值班（Gitea 1.22）、高管驾驶舱（跨 5 系统）、差旅/IT/CRM 六大场景。开源未公证构建：macOS 首次请右键选「打开」；Windows 选「更多信息 → 仍要运行」。"
+                      : "Launches straight into the live Employee Workbench with NocoDB Procurement, Gitea 1.22 R&D Ops, Executive 5-System Cockpit, Expense, ITSM & CRM. Unsigned build: macOS right-click → Open; Windows More info → Run anyway."}
                 </p>
               </div>
 
               <div className="flex flex-wrap gap-4 pt-1 text-xs text-[#9aa6a0]">
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck size={14} className="text-[#2fd4a8]" />
-                  {isZh ? "已锁定破坏性删除，多人同时体验互不打架" : "Anti-clash protection enabled"}
+                  {trialMode
+                    ? isZh
+                      ? "管理后台全员只读参观，防篡改配置与盗刷 Key"
+                      : "Read-only admin console protects sandbox config & keys"
+                    : isZh
+                      ? "已锁定破坏性删除，多人同时体验互不打架"
+                      : "Anti-clash protection enabled"}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Sparkles size={14} className="text-[#2fd4a8]" />
-                  {isZh ? "进后台按 ⌘J 可直接体验流式 AI 助手调真实工具" : "Press ⌘J inside to try the streaming AI assistant"}
+                  {trialMode
+                    ? isZh
+                      ? "后台 ⌘J AI 助手保持只读零预算免费体验"
+                      : "⌘J admin assistant stays read-only & free to try"
+                    : isZh
+                      ? "进后台按 ⌘J 可直接体验流式 AI 助手调真实工具"
+                      : "Press ⌘J inside to try the streaming AI assistant"}
                 </span>
               </div>
             </section>
 
             <section className="demo-action-card space-y-5">
               <div>
-                <h2 className="text-xl font-semibold text-[#f3f6f4]">{isZh ? "一键进入内功台管理后台" : "Enter Control Plane"}</h2>
+                <h2 className="text-xl font-semibold text-[#f3f6f4]">
+                  {trialMode
+                    ? isZh
+                      ? "一键只读参观管理后台"
+                      : "Inspect Read-Only Control Plane"
+                    : isZh
+                      ? "一键进入内功台管理后台"
+                      : "Enter Control Plane"}
+                </h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-[#9aa6a0]">
-                  {isZh ? "免填密码直接登录，以管理员视角查看企业连接、接口回放、微应用、组织权限与审计日志。" : "Sign in with one click to explore real connections, live API replay, micro-apps, RBAC & audit logs."}
+                  {trialMode
+                    ? isZh
+                      ? "免填密码直接以只读权限查看企业连接、接口回放、微应用、组织权限与审计日志，并可按 ⌘J 免费试用只读 AI 助手。"
+                      : "Explore live connections, API replay, micro-apps, RBAC & audit logs with read-only access and zero-budget read-only ⌘J AI."
+                    : isZh
+                      ? "免填密码直接登录，以管理员视角查看企业连接、接口回放、微应用、组织权限与审计日志。"
+                      : "Sign in with one click to explore real connections, live API replay, micro-apps, RBAC & audit logs."}
                 </p>
               </div>
 
@@ -229,9 +283,48 @@ export default function Login() {
 
               <button type="button" onClick={enterDemoAdmin} disabled={busy} className="demo-enter-btn">
                 {busy ? <Spinner size={16} /> : null}
-                <span>{busy ? (isZh ? "正在进入管理后台…" : "Entering…") : (isZh ? "一键免密进入管理后台" : "Enter Admin Console (1-Click)")}</span>
+                <span>
+                  {busy
+                    ? isZh
+                      ? "正在进入管理后台…"
+                      : "Entering…"
+                    : trialMode
+                      ? isZh
+                        ? "一键只读进入管理后台"
+                        : "Enter Admin Console (Read-Only)"
+                      : isZh
+                        ? "一键免密进入管理后台"
+                        : "Enter Admin Console (1-Click)"}
+                </span>
                 {!busy && <ArrowRight size={17} aria-hidden />}
               </button>
+
+              {demo.wechat_qr_url && (
+                <div className="demo-qr-card">
+                  <div className="demo-qr-frame">
+                    <img
+                      src={demo.wechat_qr_url}
+                      alt={isZh ? "微信扫码加群领取专属体验码" : "Scan WeChat QR for trial code"}
+                      className="size-[112px] rounded-md object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-[#f3f6f4]">
+                        {isZh ? "微信扫码加群领体验码" : "Scan WeChat for Trial Code"}
+                      </span>
+                      <span className="rounded-full bg-[#10a37f]/20 px-2 py-0.5 text-[11px] font-medium text-[#2fd4a8]">
+                        {isZh ? `每人 ¥${trialYuan} 真实大模型预算` : `¥${trialYuan} Real LLM`}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-5 text-[#9aa6a0]">
+                      {isZh
+                        ? "扫码添加并备注「内功台」，进群即领桌面端专属体验码（一码一号，体验 NocoDB / Gitea 等 6 大 AI 工作台）；用完可联系顾问扩容或开启企业 POC。"
+                        : `Scan & note "Neigong" to join the WeChat group for your personal desktop trial code (¥${trialYuan} real LLM budget across all 6 apps).`}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="rounded-xl border border-white/8 bg-black/25 px-4 py-3 text-xs leading-6 text-[#9aa6a0]">
                 <div className="mb-1.5 flex items-center gap-1.5 font-medium text-[#f3f6f4]">
@@ -239,9 +332,19 @@ export default function Login() {
                   <span>{isZh ? "推荐 1 分钟体验路线" : "1-Minute Walkthrough"}</span>
                 </div>
                 <ol className="list-inside list-decimal space-y-1">
-                  <li>{isZh ? "下载左侧 macOS / Windows 客户端，打开点击「一键进入在线体验工作台」直接用全部微应用" : "Download the macOS or Windows desktop app and click 1-Click Demo Sign-In to run all apps"}</li>
-                  <li>{isZh ? "进管理后台打开「企业连接」查看 NocoDB 与 Gitea 1.22，点「回放」实时拉取业务数据与 PR" : "Open Connections in the console to replay live NocoDB & Gitea 1.22 API calls"}</li>
-                  <li>{isZh ? "按 ⌘J 唤出 AI 管理助手，输入「查看当前企业连接与部门」体验流式调真实工具" : "Press ⌘J to ask the AI assistant to inspect live connections & departments"}</li>
+                  {trialMode ? (
+                    <>
+                      <li>{isZh ? `微信扫码加群领取专属体验码（每人独享 ¥${trialYuan} 真实大模型预算）` : `Scan the WeChat QR to receive your personal ¥${trialYuan} desktop trial code`}</li>
+                      <li>{isZh ? "下载左侧 macOS / Windows Demo 客户端，输入体验码直达 6 大真实业务工作台" : "Download the macOS or Windows Demo app and enter your trial code to run all 6 workbenches"}</li>
+                      <li>{isZh ? "点击上方按钮只读参观管理后台，查看 NocoDB / Gitea 接口回放并按 ⌘J 免费试用只读 AI 助手" : "Open the read-only Admin Console to replay live NocoDB / Gitea APIs and try ⌘J AI free"}</li>
+                    </>
+                  ) : (
+                    <>
+                      <li>{isZh ? "下载左侧 macOS / Windows 客户端，打开点击「一键进入在线体验工作台」直接用全部微应用" : "Download the macOS or Windows desktop app and click 1-Click Demo Sign-In to run all apps"}</li>
+                      <li>{isZh ? "进管理后台打开「企业连接」查看 NocoDB 与 Gitea 1.22，点「回放」实时拉取业务数据与 PR" : "Open Connections in the console to replay live NocoDB & Gitea 1.22 API calls"}</li>
+                      <li>{isZh ? "按 ⌘J 唤出 AI 管理助手，输入「查看当前企业连接与部门」体验流式调真实工具" : "Press ⌘J to ask the AI assistant to inspect live connections & departments"}</li>
+                    </>
+                  )}
                 </ol>
               </div>
 

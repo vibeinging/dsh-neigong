@@ -433,3 +433,84 @@
   color: var(--dsw-alias-label-primary);
   font-size: 12px;
 }
+
+.trialQrCard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(16, 163, 127, 0.28);
+  background: rgba(16, 163, 127, 0.06);
+}
+
+.trialQrFrame {
+  flex: none;
+  padding: 5px;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+
+.trialQrImg {
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.trialQrCopy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.trialQrCopy strong {
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.trialQrBadge {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #0e8a6b;
+  background: rgba(16, 163, 127, 0.14);
+}
+
+:global(body[data-ds-dark-theme]) .trialQrBadge {
+  color: #2fd4a8;
+  background: rgba(47, 212, 168, 0.16);
+}
+
+.trialQrCopy p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.trialManual {
+  border-top: 1px solid var(--dsw-alias-settings-card-stroke);
+  padding-top: 10px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.trialManual summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.trialManual summary:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+.trialManual form {
+  margin-top: 12px;
+}

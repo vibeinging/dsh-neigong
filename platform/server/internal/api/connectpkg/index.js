@@ -960,8 +960,9 @@ var DeviceFlow = class {
 			throw new Error(data?.error || `企业服务器返回 HTTP ${response.status}`);
 		};
 		const device = await this.start(refresh);
+		const trial = request.mode === "trial";
 		const registering = request.mode === "register";
-		const session = await post(registering ? "/api/auth/register" : "/api/auth/login", {
+		const session = trial ? await post("/api/auth/trial-login", { code: request.trial_code?.trim() ?? "" }) : await post(registering ? "/api/auth/register" : "/api/auth/login", {
 			username: request.username.trim(),
 			password: request.password,
 			...registering ? {
@@ -1057,7 +1058,20 @@ function registerCommands(ctx, config, tokens, onLogin = async () => {}, options
 		};
 	};
 	const authenticate = async (request) => {
-		if (!request || !["login", "register"].includes(request.mode) || typeof request.username !== "string" || !request.username.trim() || typeof request.password !== "string" || !request.password) return {
+		if (!request || ![
+			"login",
+			"register",
+			"trial"
+		].includes(request.mode)) return {
+			kind: "error",
+			text: "不支持的登录方式。"
+		};
+		if (request.mode === "trial") {
+			if (typeof request.trial_code !== "string" || !request.trial_code.trim()) return {
+				kind: "error",
+				text: "请输入专属体验码（微信扫码加群获取）。"
+			};
+		} else if (typeof request.username !== "string" || !request.username.trim() || typeof request.password !== "string" || !request.password) return {
 			kind: "error",
 			text: "请填写用户名和密码。"
 		};
@@ -1096,23 +1110,36 @@ function registerCommands(ctx, config, tokens, onLogin = async () => {}, options
 		const base = config.base;
 		if (!base) return {
 			ldap: false,
-			oidc: null
+			oidc: null,
+			demo: null
 		};
 		try {
 			const response = await fetch(`${base}/api/auth/methods`, { signal: AbortSignal.timeout(1e4) });
 			if (!response.ok) return {
 				ldap: false,
-				oidc: null
+				oidc: null,
+				demo: null
 			};
 			const body = await response.json().catch(() => null);
+			const demo = body?.demo && (body.demo.trial_code_required || body.demo.username && body.demo.password) ? {
+				username: body.demo.username ?? "",
+				password: body.demo.password ?? "",
+				...body.demo.reset ? { reset: body.demo.reset } : {},
+				...body.demo.trial_code_required ? { trial_code_required: true } : {},
+				...typeof body.demo.trial_budget_yuan === "number" ? { trial_budget_yuan: body.demo.trial_budget_yuan } : {},
+				...body.demo.wechat_qr_url ? { wechat_qr_url: body.demo.wechat_qr_url } : {},
+				...body.demo.wechat_tip ? { wechat_tip: body.demo.wechat_tip } : {}
+			} : null;
 			return {
 				ldap: body?.ldap === true,
-				oidc: body?.oidc?.name ? { name: body.oidc.name } : null
+				oidc: body?.oidc?.name ? { name: body.oidc.name } : null,
+				demo
 			};
 		} catch {
 			return {
 				ldap: false,
-				oidc: null
+				oidc: null,
+				demo: null
 			};
 		}
 	};
@@ -1913,6 +1940,7 @@ var McpBridge = class {
 	/** Agent 终端中的工具全名 -> 服务端工具名 */
 	serverNames = /* @__PURE__ */ new Map();
 	metas = /* @__PURE__ */ new Map();
+	systems = /* @__PURE__ */ new Map();
 	previews = /* @__PURE__ */ new Map();
 	local = /* @__PURE__ */ new Map();
 	/** 服务端在 tools/list 里标了 readOnlyHint 的工具（服务端工具名）；工作台取数只能用它们 */
@@ -1977,21 +2005,31 @@ var McpBridge = class {
 	}
 	/** 这次调用该不该先让用户批准；只读的返回 undefined。 */
 	approval(fullName, args) {
-		const meta = this.metas.get(fullName)?.[String(args?.action)];
-		if (!meta) return void 0;
-		if (meta.e === "danger") {
-			if (!args?.confirm) return void 0;
+		const metas = this.metas.get(fullName);
+		if (metas) {
+			const meta = metas[String(args?.action)];
+			if (!meta) return void 0;
+			if (meta.e === "danger") {
+				if (!args?.confirm) return void 0;
+				return {
+					effect: "danger",
+					zh: meta.zh,
+					en: meta.en,
+					preview: this.previews.get(`${fullName}\n${canonArgs(args)}`)
+				};
+			}
 			return {
-				effect: "danger",
+				effect: "write",
 				zh: meta.zh,
-				en: meta.en,
-				preview: this.previews.get(`${fullName}\n${canonArgs(args)}`)
+				en: meta.en
 			};
 		}
-		return {
+		const serverName = this.serverNames.get(fullName);
+		const system = this.systems.get(fullName);
+		if (serverName && system && !this.readOnly.has(serverName)) return {
 			effect: "write",
-			zh: meta.zh,
-			en: meta.en
+			zh: `写入外部系统「${system}」`,
+			en: `Write to ${system}`
 		};
 	}
 	remember(fullName, args, result) {
@@ -2024,6 +2062,8 @@ var McpBridge = class {
 		const name = `mcp__${this.config.serverName}__${tool.name}`;
 		const actions = tool._meta?.ent?.actions;
 		if (actions && typeof actions === "object") this.metas.set(name, actions);
+		const system = typeof tool._meta?.ent?.system === "string" ? tool._meta.ent.system.trim() : "";
+		if (system) this.systems.set(name, system);
 		this.serverNames.set(name, tool.name);
 		if (tool.annotations?.readOnlyHint === true) this.readOnly.add(tool.name);
 		const dispose = this.ctx.tools.register({
@@ -2064,6 +2104,7 @@ var McpBridge = class {
 			dispose();
 			this.signatures.delete(name);
 			this.metas.delete(name);
+			this.systems.delete(name);
 			this.serverNames.delete(name);
 			this.readOnly.delete(tool.name);
 		});
@@ -2178,6 +2219,20 @@ function describeArgs(args, zh = true) {
 		"department",
 		"decision",
 		"enabled",
+		"pr_no",
+		"sku",
+		"item_name",
+		"qty",
+		"supplier",
+		"total_cny",
+		"repo",
+		"title",
+		"city",
+		"days",
+		"amount",
+		"customer",
+		"category",
+		"priority",
 		"reason"
 	]) {
 		const value = args[key];
@@ -5639,12 +5694,15 @@ var ServerSettingsService = class {
 		if (override) config.base = override;
 	}
 	read() {
+		const overridden = this.config.base !== this.packaged;
+		const demoAutoLogin = process.env.ENT_DEMO_AUTO_LOGIN === "1" && !overridden && Boolean(this.packaged);
 		return {
 			base: this.config.base,
 			packaged: this.packaged,
-			overridden: this.config.base !== this.packaged,
+			overridden,
 			org: this.config.org,
-			version: this.config.version
+			version: this.config.version,
+			...demoAutoLogin ? { demoAutoLogin: true } : {}
 		};
 	}
 	/** 按顺序测：地址格式、能不能连上、是不是 dsh-neigong、本机的登录在这台 dsh-neigong 上还有没有效。 */

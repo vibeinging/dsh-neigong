@@ -201,13 +201,16 @@ func demoSite(cfg *config.Config) *api.DemoSite {
 		return nil
 	}
 	return &api.DemoSite{
-		Username:     cfg.BootstrapAdmin,
-		Password:     cfg.BootstrapAdminPassword,
-		Reset:        cfg.DemoReset,
-		ResetEvery:   cfg.DemoResetEvery,
-		VideoDir:     cfg.DemoVideoDir,
-		StatsFile:    cfg.DemoStatsFile,
-		AllowedHosts: cfg.DemoAllowedHosts,
-		SystemsJSON:  cfg.DemoSystemsJSON,
+		Username:          cfg.BootstrapAdmin,
+		Password:          cfg.BootstrapAdminPassword,
+		Reset:             cfg.DemoReset,
+		ResetEvery:        cfg.DemoResetEvery,
+		VideoDir:          cfg.DemoVideoDir,
+		StatsFile:         cfg.DemoStatsFile,
+		AllowedHosts:      cfg.DemoAllowedHosts,
+		SystemsJSON:       cfg.DemoSystemsJSON,
+		TrialCodeRequired: cfg.DemoTrialMode,
+		TrialAdminToken:   cfg.DemoTrialAdminToken,
+		WechatQRPath:      cfg.DemoWechatQRPath,
 	}
 }

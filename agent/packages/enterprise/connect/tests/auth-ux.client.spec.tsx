@@ -210,4 +210,55 @@ describe('DesktopEntry Demo auto-login', () => {
     await page.findByRole('button', { name: '一键进入在线体验工作台' })
     expect(authenticate).not.toHaveBeenCalled()
   })
+
+  it('skips demo auto-login and shows trial code + WeChat QR form when trial_code_required is true', async () => {
+    const session = createDesktopSession(async () => ({ failure: { reason: 'auth' } }))
+    const authenticate = vi.fn(async () => {})
+    const browserLogin = {
+      readAuthMethods: vi.fn(async () => ({
+        ldap: false,
+        oidc: null,
+        demo: {
+          username: 'admin',
+          password: 'demo-password',
+          trial_code_required: true,
+          trial_budget_yuan: 5,
+          wechat_qr_url: '/demo/wechat-qr.png',
+        },
+      })),
+      startBrowserLogin: vi.fn(),
+      waitBrowserLogin: vi.fn(),
+      cancelBrowserLogin: vi.fn(async () => {}),
+    }
+
+    const page = render(
+      <DesktopEntry
+        workspace={<div>workspace</div>}
+        session={session}
+        readBase={async () => 'https://demo.example'}
+        saveBase={vi.fn()}
+        authenticate={authenticate}
+        browserLogin={browserLogin}
+        demoAutoLogin={async () => true}
+        isManualLogout={() => false}
+      />,
+    )
+
+    const input = await page.findByPlaceholderText('例如：XH-A8K2-9P4M')
+    const qr = await page.findByAltText('微信扫码加群领取专属体验码')
+    expect(qr.getAttribute('src')).toBe('https://demo.example/demo/wechat-qr.png')
+    expect(authenticate).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: 'xh-test-1234' } })
+    fireEvent.click(page.getByRole('button', { name: '验证体验码并进入工作台' }))
+    await waitFor(() => {
+      expect(authenticate).toHaveBeenCalledWith({
+        mode: 'trial',
+        base: 'https://demo.example',
+        username: '',
+        password: '',
+        trial_code: 'XH-TEST-1234',
+      })
+    })
+  })
 })

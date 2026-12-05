@@ -50,6 +50,12 @@ type Config struct {
 	DemoAllowedHosts []string
 	// DemoSystemsJSON：演示站首页展示的已对接真实老系统入口列表（JSON 数组）。
 	DemoSystemsJSON string
+	// DemoTrialMode：桌面端开启「体验码准入」模式（一码一号，每人默认 ¥5 预算硬顶，管理员仅可只读浏览 Web 管理后台）。
+	DemoTrialMode bool
+	// DemoTrialAdminToken：仅由私有运维 CLI 使用的发码密钥（绝不暴露给公开演示 admin 会话）。
+	DemoTrialAdminToken string
+	// DemoWechatQRPath：微信加群领码二维码图片路径（通过 GET /demo/wechat-qr.png 提供）。
+	DemoWechatQRPath string
 }
 
 func Load() (*Config, error) {
@@ -95,6 +101,15 @@ func Load() (*Config, error) {
 	c.DemoVideoDir = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_VIDEO_DIR"))
 	c.DemoStatsFile = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_STATS_FILE"))
 	c.DemoSystemsJSON = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_SYSTEMS"))
+	if v := os.Getenv("DSH_NEIGONG_DEMO_TRIAL_MODE"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("DSH_NEIGONG_DEMO_TRIAL_MODE: %w", err)
+		}
+		c.DemoTrialMode = b
+	}
+	c.DemoTrialAdminToken = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_TRIAL_ADMIN_TOKEN"))
+	c.DemoWechatQRPath = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_WECHAT_QR"))
 	if rawHosts := strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_ALLOWED_HOSTS")); rawHosts != "" {
 		for _, item := range strings.Split(rawHosts, ",") {
 			if h := strings.TrimSpace(item); h != "" {

@@ -36,6 +36,12 @@ type DemoSite struct {
 	AllowedHosts []string
 	// 演示站登录页展示的已对接真实老系统入口列表（JSON 数组）
 	SystemsJSON string
+	// 开启体验码准入模式：桌面端需凭专属体验码登录（一码一号，每人 ¥5 预算硬停）；Web 管理后台仍开放 admin 只读参观（无付费模型预算）。
+	TrialCodeRequired bool
+	// 体验码签发/扩容/吊销的私密运维令牌（仅保存在服务端 demo.env，绝不暴露给公开只读 admin 会话）
+	TrialAdminToken string
+	// 加群领取体验码的微信二维码图片路径（通过 GET /demo/wechat-qr.png 提供）
+	WechatQRPath string
 	// dsh-neigong 自己监听的端口：对外请求只许连本机的这个端口（示例连接就是连自己）
 	selfPort string
 }
@@ -297,6 +303,11 @@ type demoSiteInfo struct {
 	Videos []string `json:"videos,omitempty"`
 	// 已对接的真实老系统公网预览入口（便于访客对照验真）
 	Systems []demoExternalSystem `json:"systems,omitempty"`
+	// 体验码准入配置（桌面端凭码进入、每人独立预算、微信扫码加群领码）
+	TrialCodeRequired bool   `json:"trial_code_required,omitempty"`
+	TrialBudgetYuan   int    `json:"trial_budget_yuan,omitempty"`
+	WechatQRURL       string `json:"wechat_qr_url,omitempty"`
+	WechatTip         string `json:"wechat_tip,omitempty"`
 }
 
 // nextDemoReset 按 cron「0 */N * * *」的规律算下次重置：从当地零点起每隔 every 一次，到第二天零点重新对齐。
@@ -327,6 +338,16 @@ func (s *Server) demoSiteInfo() *demoSiteInfo {
 	if d.ResetEvery > 0 {
 		next := nextDemoReset(time.Now(), d.ResetEvery)
 		info.NextReset = &next
+	}
+	if d.TrialCodeRequired {
+		info.TrialCodeRequired = true
+		info.TrialBudgetYuan = 5
+		info.WechatTip = "微信扫码添加备注「内功台」进群领取专属体验码（每人 ¥5 真实大模型体验预算）"
+	}
+	if d.WechatQRPath != "" {
+		if st, err := os.Stat(d.WechatQRPath); err == nil && !st.IsDir() {
+			info.WechatQRURL = "/demo/wechat-qr.png"
+		}
 	}
 	return info
 }

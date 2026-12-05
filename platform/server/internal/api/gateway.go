@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -233,6 +234,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			TokenID:          k.TokenID,
 			UserLimit:        quota.MonthlyTokenLimit,
 			UserCostLimitFen: quota.MonthlyCostLimitFen,
+			LifetimeCost:     s.opts.DemoSite != nil && s.opts.DemoSite.TrialCodeRequired,
 			TokenLimit:       k.Limit,
 			Reserve:          reserve,
 			ReserveCostFen:   reserveCostFen,
@@ -248,7 +250,15 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, store.ErrUserCostExceeded) {
 			msg := "本月模型费用额度已用完，请联系管理员"
-			if quota.MonthlyCostLimitFen != nil && *quota.MonthlyCostLimitFen == 0 {
+			if s.opts.DemoSite != nil && s.opts.DemoSite.TrialCodeRequired {
+				if quota.MonthlyCostLimitFen != nil && *quota.MonthlyCostLimitFen <= 0 {
+					msg = "当前演示账号仅限管理后台只读参观，不含大模型预算；请微信扫码加群领取专属体验码在桌面端体验"
+				} else if quota.MonthlyCostLimitFen != nil {
+					msg = fmt.Sprintf("您的专属体验预算（¥%.2f）已用完，无法继续调用模型。如需扩容或开启企业 POC，请微信扫码联系群内顾问", float64(*quota.MonthlyCostLimitFen)/100.0)
+				} else {
+					msg = "您的专属体验预算已用完，请微信扫码联系群内顾问扩容"
+				}
+			} else if quota.MonthlyCostLimitFen != nil && *quota.MonthlyCostLimitFen == 0 {
 				msg = "管理员暂未给你分配模型费用额度，请联系管理员"
 			}
 			writeGatewayError(w, r, http.StatusTooManyRequests, "insufficient_quota", "monthly_cost_exceeded", msg)

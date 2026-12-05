@@ -240,18 +240,29 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
     const owner = deps.ownerNow()
     const sessionId = props.sessionId ?? onScreenSession(ctx)
     const identity = JSON.stringify([owner, app?.name, sessionId])
-    const [confirmed, setConfirmed] = useState('')
+    const [checkState, setCheckState] = useState<{ identity: string; status: 'checking' | 'ok' | 'denied' }>({ identity: '', status: 'checking' })
     useEffect(() => {
       let live = true
-      setConfirmed('')
-      if (owner && app && sessionId) void Promise.resolve(remote.appSessionMatches({ name: app.name, sessionId }))
-        .then((result) => { if (live && unwrapRemote(result) === true) setConfirmed(identity) })
-        .catch(() => {})
+      setCheckState({ identity, status: 'checking' })
+      if (!owner || !app || !sessionId) {
+        setCheckState({ identity, status: 'checking' })
+        return () => { live = false }
+      }
+      void Promise.resolve(remote.appSessionMatches({ name: app.name, sessionId }))
+        .then((result) => {
+          if (live) setCheckState({ identity, status: unwrapRemote(result) === true ? 'ok' : 'denied' })
+        })
+        .catch(() => {
+          if (live) setCheckState({ identity, status: 'denied' })
+        })
       return () => { live = false }
     }, [identity])
     const pane = app?.workbench?.panes.find(item => item.id === parsed?.pane && item.type === 'panel')
     if (!app || !pane) return loaded ? missingPaneView(createElement) : createElement('div', { style: { padding: 16, fontSize: 13, opacity: 0.65 } }, '加载中…')
-    if (confirmed !== identity) return createElement('p', { role: 'status' }, '请从当前账号的工作台打开此页面。')
+    if (checkState.identity !== identity || checkState.status === 'checking') {
+      return createElement('div', { style: { padding: 16, fontSize: 13, opacity: 0.65 } }, '正在加载工作台…')
+    }
+    if (checkState.status === 'denied') return createElement('p', { role: 'status' }, '请从当前账号的工作台打开此页面。')
     return createElement(PanelPane, { key: identity + pane.id, app, pane, info, visible, sessionId })
   }
 
