@@ -260,3 +260,118 @@ func TestDemoTrialCodeFlowAndHardCap(t *testing.T) {
 	code, body = trialCli2.do("POST", "/api/auth/trial-login", map[string]string{"code": trialCode}, nil)
 	expect(t, "吊销后不能再用体验码登录", code, 403, body)
 }
+
+func TestDemoGroupPasscodeAutoProvisionAndCaps(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	if _, err := api.Bootstrap(ctx, st, "admin", "admin-password-123"); err != nil {
+		t.Fatal(err)
+	}
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	box, _ := secret.NewBox(key)
+	feishuQR := filepath.Join(t.TempDir(), "feishu.png")
+	if err := os.WriteFile(feishuQR, []byte("\x89PNG\r\n\x1a\nfeishu"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewUnstartedServer(nil)
+	srv := api.New(st, box, api.Options{
+		Version: "test",
+		DataDir: t.TempDir(),
+		Addr:    ts.Listener.Addr().String(),
+		DemoSite: &api.DemoSite{
+			Username:          "admin",
+			Password:          "admin-password-123",
+			TrialCodeRequired: true,
+			TrialAdminToken:   "secret-ops-token",
+			FeishuQRPath:      feishuQR,
+			GroupPasscodes:    []string{"NEIGONG2026", "星河内功"},
+			GroupDailyCap:     5,
+			GroupIPDailyCap:   2,
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts.Config.Handler = srv.Handler()
+	ts.Start()
+	t.Cleanup(ts.Close)
+
+	anon := newClient(t, ts.URL)
+	// 1. /api/auth/methods 返回 feishu_qr_url 与 group_passcode_enabled，/demo/feishu-qr.png 可正常访问
+	code, body := anon.do("GET", "/api/auth/methods", nil, nil)
+	expect(t, "auth methods", code, 200, body)
+	var methods struct {
+		Demo *struct {
+			FeishuQRURL          string `json:"feishu_qr_url"`
+			GroupPasscodeEnabled bool   `json:"group_passcode_enabled"`
+		} `json:"demo"`
+	}
+	if err := json.Unmarshal(body, &methods); err != nil || methods.Demo == nil || methods.Demo.FeishuQRURL != "/demo/feishu-qr.png" || !methods.Demo.GroupPasscodeEnabled {
+		t.Fatalf("unexpected methods demo payload: %s", body)
+	}
+	code, body = anon.do("GET", "/demo/feishu-qr.png", nil, nil)
+	expect(t, "feishu qr png", code, 200, body)
+
+	// 2. 设备 A 用群口令（小写）登录 -> 自动签发独立 trial_* 账号，预算 ¥5.00
+	devA1 := newClient(t, ts.URL)
+	code, body = devA1.do("POST", "/api/auth/trial-login", map[string]string{
+		"code":      "neigong2026",
+		"device_id": "device-alpha-0001",
+	}, nil)
+	expect(t, "device A first group passcode login", code, 200, body)
+	var meA1 struct {
+		Username string `json:"username"`
+	}
+	_ = json.Unmarshal(body, &meA1)
+	if !strings.HasPrefix(meA1.Username, "trial_gp") {
+		t.Fatalf("unexpected auto-provisioned user A: %+v body=%s", meA1, body)
+	}
+	uA, err := st.GetUserByUsername(ctx, meA1.Username)
+	if err != nil || uA.DisplayName != "星河体验官" || uA.MonthlyCostLimitFen == nil || *uA.MonthlyCostLimitFen != 500 {
+		t.Fatalf("expected 星河体验官 with ¥5.00 budget on auto-provisioned user A, got %+v err=%v", uA, err)
+	}
+
+	// 3. 同一台设备 A 再次登录 -> 必须复用同一个账号（不消耗 IP 限额，也不重发额度）
+	devA2 := newClient(t, ts.URL)
+	code, body = devA2.do("POST", "/api/auth/trial-login", map[string]string{
+		"code":      "NEIGONG2026",
+		"device_id": "device-alpha-0001",
+	}, nil)
+	expect(t, "device A repeat login reuses account", code, 200, body)
+	var meA2 struct {
+		Username string `json:"username"`
+	}
+	_ = json.Unmarshal(body, &meA2)
+	if meA2.Username != meA1.Username {
+		t.Fatalf("same device must reuse same trial user: first=%q second=%q", meA1.Username, meA2.Username)
+	}
+
+	// 4. 另一台设备 B 用同一群口令登录（也测试中文口令） -> 获得第二个完全独立的账号
+	devB := newClient(t, ts.URL)
+	code, body = devB.do("POST", "/api/auth/trial-login", map[string]string{
+		"code":      "星河内功",
+		"device_id": "device-beta-0002",
+	}, nil)
+	expect(t, "device B Chinese group passcode login", code, 200, body)
+	var meB struct {
+		Username string `json:"username"`
+	}
+	_ = json.Unmarshal(body, &meB)
+	if meB.Username == "" || meB.Username == meA1.Username {
+		t.Fatalf("different device must get isolated user: A=%q B=%q", meA1.Username, meB.Username)
+	}
+
+	// 5. 同 IP 第 3 台假设备 C -> 触发 GroupIPDailyCap=2 返回 429
+	devC := newClient(t, ts.URL)
+	code, body = devC.do("POST", "/api/auth/trial-login", map[string]string{
+		"code":      "NEIGONG2026",
+		"device_id": "device-gamma-0003",
+	}, nil)
+	expect(t, "3rd device from same IP blocked by GroupIPDailyCap", code, 429, body)
+
+	// 6. 已存在的设备 A 即使在达到 IP 上限后依然能正常重登
+	devA3 := newClient(t, ts.URL)
+	code, body = devA3.do("POST", "/api/auth/trial-login", map[string]string{
+		"code":      "NEIGONG2026",
+		"device_id": "device-alpha-0001",
+	}, nil)
+	expect(t, "existing device A still logs in after IP cap", code, 200, body)
+}

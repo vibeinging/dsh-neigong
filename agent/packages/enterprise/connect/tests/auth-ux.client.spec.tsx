@@ -223,6 +223,8 @@ describe('DesktopEntry Demo auto-login', () => {
           password: 'demo-password',
           trial_code_required: true,
           trial_budget_yuan: 5,
+          group_passcode_enabled: true,
+          feishu_qr_url: '/demo/feishu-qr.png',
           wechat_qr_url: '/demo/wechat-qr.png',
         },
       })),
@@ -244,20 +246,20 @@ describe('DesktopEntry Demo auto-login', () => {
       />,
     )
 
-    const input = await page.findByPlaceholderText('例如：XH-A8K2-9P4M')
-    const qr = await page.findByAltText('微信扫码加群领取专属体验码')
-    expect(qr.getAttribute('src')).toBe('https://demo.example/demo/wechat-qr.png')
+    const input = await page.findByPlaceholderText('输入飞书群公告体验口令或专属体验码')
+    const qr = await page.findByAltText('飞书扫码加入开源交流群获取体验口令')
+    expect(qr.getAttribute('src')).toBe('https://demo.example/demo/feishu-qr.png')
     expect(authenticate).not.toHaveBeenCalled()
 
-    fireEvent.change(input, { target: { value: 'xh-test-1234' } })
-    fireEvent.click(page.getByRole('button', { name: '验证体验码并进入工作台' }))
+    fireEvent.change(input, { target: { value: 'neigong2026' } })
+    fireEvent.click(page.getByRole('button', { name: '立即进入工作台' }))
     await waitFor(() => {
       expect(authenticate).toHaveBeenCalledWith({
         mode: 'trial',
         base: 'https://demo.example',
         username: '',
         password: '',
-        trial_code: 'XH-TEST-1234',
+        trial_code: 'NEIGONG2026',
       })
     })
   })

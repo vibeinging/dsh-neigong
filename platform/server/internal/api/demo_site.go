@@ -40,8 +40,16 @@ type DemoSite struct {
 	TrialCodeRequired bool
 	// 体验码签发/扩容/吊销的私密运维令牌（仅保存在服务端 demo.env，绝不暴露给公开只读 admin 会话）
 	TrialAdminToken string
-	// 加群领取体验码的微信二维码图片路径（通过 GET /demo/wechat-qr.png 提供）
+	// 微信二维码图片路径（通过 GET /demo/wechat-qr.png 提供，用于反馈与商务联系）
 	WechatQRPath string
+	// 飞书开源交流群二维码图片路径（通过 GET /demo/feishu-qr.png 提供，用于扫码入群取体验口令）
+	FeishuQRPath string
+	// 社群公告体验口令列表：支持用户输入固定群口令，由服务端按设备自动签发独立 ¥5 账号
+	GroupPasscodes []string
+	// 群口令 24 小时内全站最多自动签发的新账号数（<=0 默认 50）
+	GroupDailyCap int
+	// 群口令 24 小时内单 IP 最多自动签发的新账号数（<=0 默认 3）
+	GroupIPDailyCap int
 	// dsh-neigong 自己监听的端口：对外请求只许连本机的这个端口（示例连接就是连自己）
 	selfPort string
 }
@@ -303,11 +311,13 @@ type demoSiteInfo struct {
 	Videos []string `json:"videos,omitempty"`
 	// 已对接的真实老系统公网预览入口（便于访客对照验真）
 	Systems []demoExternalSystem `json:"systems,omitempty"`
-	// 体验码准入配置（桌面端凭码进入、每人独立预算、微信扫码加群领码）
-	TrialCodeRequired bool   `json:"trial_code_required,omitempty"`
-	TrialBudgetYuan   int    `json:"trial_budget_yuan,omitempty"`
-	WechatQRURL       string `json:"wechat_qr_url,omitempty"`
-	WechatTip         string `json:"wechat_tip,omitempty"`
+	// 体验码与社群入群配置（支持飞书群口令自动签发独立设备账号 + 微信反馈入口）
+	TrialCodeRequired    bool   `json:"trial_code_required,omitempty"`
+	TrialBudgetYuan      int    `json:"trial_budget_yuan,omitempty"`
+	GroupPasscodeEnabled bool   `json:"group_passcode_enabled,omitempty"`
+	FeishuQRURL          string `json:"feishu_qr_url,omitempty"`
+	WechatQRURL          string `json:"wechat_qr_url,omitempty"`
+	WechatTip            string `json:"wechat_tip,omitempty"`
 }
 
 // nextDemoReset 按 cron「0 */N * * *」的规律算下次重置：从当地零点起每隔 every 一次，到第二天零点重新对齐。
@@ -342,7 +352,13 @@ func (s *Server) demoSiteInfo() *demoSiteInfo {
 	if d.TrialCodeRequired {
 		info.TrialCodeRequired = true
 		info.TrialBudgetYuan = 5
-		info.WechatTip = "微信扫码添加备注「内功台」进群领取专属体验码（每人 ¥5 真实大模型体验预算）"
+		info.GroupPasscodeEnabled = len(d.GroupPasscodes) > 0
+		info.WechatTip = "飞书扫码加入开源交流群，查看群公告体验口令即可直接登录体验"
+	}
+	if d.FeishuQRPath != "" {
+		if st, err := os.Stat(d.FeishuQRPath); err == nil && !st.IsDir() {
+			info.FeishuQRURL = "/demo/feishu-qr.png"
+		}
 	}
 	if d.WechatQRPath != "" {
 		if st, err := os.Stat(d.WechatQRPath); err == nil && !st.IsDir() {

@@ -2,7 +2,9 @@ package api
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/rbac"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/secret"
@@ -17,8 +20,11 @@ import (
 )
 
 const (
-	defaultTrialBudgetFen = int64(500) // 每人默认 ¥5.00
-	trialCodeAlphabet     = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+	defaultTrialBudgetFen     = int64(500) // 每人默认 ¥5.00
+	defaultGroupDailyCap      = 50         // 群口令全站每 24h 默认最多自动开通 50 个新体验账号
+	defaultGroupIPDailyCap    = 3          // 群口令单 IP 每 24h 默认最多自动开通 3 个新体验账号
+	groupTrialCodePrefix      = "GP-"
+	trialCodeAlphabet         = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 )
 
 var trialCodeUserSafeRe = regexp.MustCompile(`[^a-z0-9]`)
@@ -53,13 +59,26 @@ func (s *Server) requireTrialAdmin(w http.ResponseWriter, r *http.Request) bool 
 	return true
 }
 
-// GET /demo/wechat-qr.png：提供体验站加群领体验码的微信二维码图片。
+// GET /demo/wechat-qr.png：提供体验站微信反馈与商务合作二维码图片。
 func (s *Server) handleDemoWechatQR(w http.ResponseWriter, r *http.Request) {
 	if s.opts.DemoSite == nil || s.opts.DemoSite.WechatQRPath == "" {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	data, err := os.ReadFile(s.opts.DemoSite.WechatQRPath)
+	serveDemoQR(w, s.opts.DemoSite.WechatQRPath)
+}
+
+// GET /demo/feishu-qr.png：提供体验站飞书开源交流群二维码图片（入群公告取体验口令）。
+func (s *Server) handleDemoFeishuQR(w http.ResponseWriter, r *http.Request) {
+	if s.opts.DemoSite == nil || s.opts.DemoSite.FeishuQRPath == "" {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	serveDemoQR(w, s.opts.DemoSite.FeishuQRPath)
+}
+
+func serveDemoQR(w http.ResponseWriter, path string) {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
@@ -70,16 +89,109 @@ func (s *Server) handleDemoWechatQR(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-// POST /api/auth/trial-login：桌面端输入专属体验码登录。
-// 一码一号：首次核销自动创建独立普通员工账号（绑定该体验码的 budget_fen，默认 ¥5.00）并分配星河科技主部门（自动获得 6 大应用）；
-// 重复输入同一体验码始终复用同一个账号与累计消费余额，绝不重复发预算。
+func (s *Server) matchesGroupPasscode(normalizedCode string) bool {
+	if s.opts.DemoSite == nil || len(s.opts.DemoSite.GroupPasscodes) == 0 {
+		return false
+	}
+	for _, raw := range s.opts.DemoSite.GroupPasscodes {
+		want := store.NormalizeTrialCode(raw)
+		if want != "" && subtle.ConstantTimeCompare([]byte(normalizedCode), []byte(want)) == 1 {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) allowGroupTrialIP(ip string, limit int, now time.Time) bool {
+	if limit <= 0 {
+		return true
+	}
+	cutoff := now.Add(-24 * time.Hour)
+	s.groupTrialMu.Lock()
+	defer s.groupTrialMu.Unlock()
+	if s.groupTrialIP == nil {
+		s.groupTrialIP = make(map[string][]time.Time)
+	}
+	recent := s.groupTrialIP[ip][:0]
+	for _, ts := range s.groupTrialIP[ip] {
+		if ts.After(cutoff) {
+			recent = append(recent, ts)
+		}
+	}
+	if len(recent) >= limit {
+		s.groupTrialIP[ip] = recent
+		return false
+	}
+	s.groupTrialIP[ip] = append(recent, now)
+	return true
+}
+
+func (s *Server) resolveGroupPasscodeCode(r *http.Request, normalizedPasscode, rawDeviceID, ip string) (*store.DemoTrialCode, int, string, error) {
+	ctx := r.Context()
+	fp := strings.TrimSpace(rawDeviceID)
+	if len(fp) > 128 {
+		fp = fp[:128]
+	}
+	if len(fp) < 8 {
+		// 兼容旧版本桌面端（尚未发送 device_id）：按 IP + User-Agent 稳定映射
+		sum := sha256.Sum256([]byte(ip + "|" + strings.TrimSpace(r.UserAgent())))
+		fp = "ua:" + hex.EncodeToString(sum[:8])
+	}
+	sum := sha256.Sum256([]byte("group-trial:" + normalizedPasscode + ":" + fp))
+	derivedCode := groupTrialCodePrefix + strings.ToUpper(hex.EncodeToString(sum[:5]))
+
+	existing, err := s.store.GetDemoTrialCode(ctx, derivedCode)
+	if err == nil {
+		return existing, 0, "", nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return nil, 0, "", err
+	}
+
+	now := time.Now().UTC()
+	dailyCap := s.opts.DemoSite.GroupDailyCap
+	if dailyCap <= 0 {
+		dailyCap = defaultGroupDailyCap
+	}
+	count24h, err := s.store.CountDemoTrialCodesByPrefixSince(ctx, groupTrialCodePrefix, now.Add(-24*time.Hour))
+	if err != nil {
+		return nil, 0, "", err
+	}
+	if count24h >= dailyCap {
+		return nil, http.StatusTooManyRequests, "今日自动体验名额已满，请在飞书群或微信联系我们获取专属体验码", nil
+	}
+
+	ipCap := s.opts.DemoSite.GroupIPDailyCap
+	if ipCap <= 0 {
+		ipCap = defaultGroupIPDailyCap
+	}
+	if !s.allowGroupTrialIP(ip, ipCap, now) {
+		return nil, http.StatusTooManyRequests, "当前网络今日已达到体验账号开通上限，请复用已有账号或在飞书群联系我们", nil
+	}
+
+	exp := now.AddDate(0, 0, 30)
+	created, err := s.store.CreateDemoTrialCode(ctx, derivedCode, "星河体验官", defaultTrialBudgetFen, &exp)
+	if errors.Is(err, store.ErrDuplicate) {
+		existing, gerr := s.store.GetDemoTrialCode(ctx, derivedCode)
+		return existing, 0, "", gerr
+	}
+	if err != nil {
+		return nil, 0, "", err
+	}
+	return created, 0, "", nil
+}
+
+// POST /api/auth/trial-login：桌面端输入群口令或专属体验码登录。
+// - 专属体验码（XH-XXXX-XXXX）：一码一号，首次核销自动创建独立普通员工账号（默认 ¥5.00 预算）；
+// - 群公告口令（GroupPasscodes）：输入后按客户端 device_id 自动签发独立设备体验账号（同设备复用不重发额度，叠加 IP/全站 24h 防刷上限）。
 func (s *Server) handleTrialLogin(w http.ResponseWriter, r *http.Request) {
 	if s.opts.DemoSite == nil || !s.opts.DemoSite.TrialCodeRequired {
 		writeErr(w, http.StatusNotFound, "当前站点未开启体验码准入模式")
 		return
 	}
 	var req struct {
-		Code string `json:"code"`
+		Code     string `json:"code"`
+		DeviceID string `json:"device_id"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -90,27 +202,42 @@ func (s *Server) handleTrialLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusTooManyRequests, "尝试次数过多，请 15 分钟后再试")
 		return
 	}
-	if len(code) < 4 || len(code) > 40 {
+	if utf8.RuneCountInString(code) < 2 || len(code) > 64 {
 		s.limiter.failLogin(ip, "trial:"+code)
-		writeErr(w, http.StatusUnauthorized, "请输入有效的专属体验码（微信扫码加群获取）")
+		writeErr(w, http.StatusUnauthorized, "请输入有效的体验口令或专属体验码（飞书扫码进群公告获取）")
 		return
 	}
+	via := "trial_code"
 	tc, err := s.store.GetDemoTrialCode(r.Context(), code)
 	if errors.Is(err, store.ErrNotFound) {
-		s.limiter.failLogin(ip, "trial:"+code)
-		writeErr(w, http.StatusUnauthorized, "体验码不存在或输入有误，请核对或微信扫码加群领取")
-		return
-	}
-	if err != nil {
+		if s.matchesGroupPasscode(code) {
+			var status int
+			var msg string
+			tc, status, msg, err = s.resolveGroupPasscodeCode(r, code, req.DeviceID, ip)
+			if err != nil {
+				s.internalErr(w, r, err)
+				return
+			}
+			if status > 0 {
+				writeErr(w, status, msg)
+				return
+			}
+			via = "group_passcode"
+		} else {
+			s.limiter.failLogin(ip, "trial:"+code)
+			writeErr(w, http.StatusUnauthorized, "体验口令或体验码不存在，请核对飞书群公告中的最新体验口令")
+			return
+		}
+	} else if err != nil {
 		s.internalErr(w, r, err)
 		return
 	}
 	if tc.Revoked {
-		writeErr(w, http.StatusForbidden, "该体验码已停用，请联系群内顾问")
+		writeErr(w, http.StatusForbidden, "该体验账号已停用，请在飞书群联系我们")
 		return
 	}
 	if tc.ExpiresAt != nil && tc.ExpiresAt.Before(time.Now()) {
-		writeErr(w, http.StatusForbidden, "该体验码已过期，请联系群内顾问重新获取")
+		writeErr(w, http.StatusForbidden, "该体验口令已过期，请查看飞书群公告获取最新口令")
 		return
 	}
 
@@ -122,7 +249,7 @@ func (s *Server) handleTrialLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if u.Disabled {
-			writeErr(w, http.StatusForbidden, "该体验账号已停用，请联系群内顾问")
+			writeErr(w, http.StatusForbidden, "该体验账号已停用，请在飞书群联系我们")
 			return
 		}
 	} else {
@@ -137,7 +264,7 @@ func (s *Server) handleTrialLogin(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.TouchLogin(r.Context(), u.ID); err != nil {
 		s.log.Warn("记录登录时间失败", "err", err)
 	}
-	s.auditAs(r, u, auditLogin, u.Username, map[string]any{"via": "trial_code", "code": tc.Code, "label": tc.Label})
+	s.auditAs(r, u, auditLogin, u.Username, map[string]any{"via": via, "code": tc.Code, "label": tc.Label})
 	s.demoStat("trial_login", tc.Code)
 	s.startPasswordSession(w, r, u, true)
 }

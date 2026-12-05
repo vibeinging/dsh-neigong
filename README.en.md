@@ -52,8 +52,8 @@
     <td width="33%" valign="top">
       <strong>💻 Full Desktop Showroom (6 Workbenches)</strong><br /><br />
       1. <a href="#2-download-desktop-app-macos--windows">Download the Demo Desktop App</a> (Mac / Win)<br />
-      2. <a href="#community--trial-codes">Scan WeChat</a> to get a free trial code<br />
-      3. <strong>1 code = 1 dedicated account</strong> across all 6 live workbenches &amp; write approvals
+      2. <a href="#community--feedback">Scan Feishu QR</a> to grab the pinned group passcode<br />
+      3. <strong>Auto-provisions an isolated account per device</strong> across all 6 live workbenches
     </td>
     <td width="33%" valign="top">
       <strong>🚀 Self-Host in 30 Seconds</strong><br /><br />
@@ -330,7 +330,7 @@ See [Verified Legacy Integrations](integrations/README.md) and [Official Extensi
 ### 0. Try the Live Sandbox First (Zero Setup)
 
 - **Web Portal & Admin Console**: Visit **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)** for one-click access to the full Admin Console (with `⌘J` assistant), live unmodified **NocoDB** (`/demo-nocodb/`), and live **Gitea 1.22** (`/demo-gitea/xinghe-dev/erp-procurement-service`).
-- **Full Desktop AI Showroom**: Download the **Demo Desktop Edition** below and scan WeChat (note `Neigong`) to receive your free personal trial code (**1 code = 1 isolated account, preserved across sessions**).
+- **Full Desktop AI Showroom**: Download the **Demo Desktop Edition** below, scan the **Feishu Community Group** QR to grab the pinned passcode, and enter it to auto-provision an isolated account per device across all 6 live workbenches.
 
 ### 1. Start the Control Plane (Admin Console & MCP Gateway)
 
@@ -421,21 +421,21 @@ Automatically configures device-code login, model gateway, MCP connections, and 
 
 ---
 
-## Community & Trial Codes
+## Community & Feedback
 
-Join our community to claim a **free Desktop Trial Code**, discuss self-hosting and legacy integrations, or reach out for enterprise POC delivery & commercial licensing (also open on [GitHub Discussions](https://github.com/vibeinging/dsh-neigong/discussions) & [Issues](https://github.com/vibeinging/dsh-neigong/issues)):
+The desktop trial passcode is pinned in our **Feishu Community Group**—join directly to auto-provision an isolated trial account. For product feedback, bug reports, enterprise POCs, or commercial licensing, reach out on WeChat (or open a thread on [GitHub Discussions](https://github.com/vibeinging/dsh-neigong/discussions) & [Issues](https://github.com/vibeinging/dsh-neigong/issues)):
 
 <table>
   <tr>
     <td align="center" width="320">
-      <img src="docs/assets/wechat-contact-qr.png" alt="WeChat QR for trial codes and community" width="180" /><br />
-      <b>WeChat (Free Trial Code / Commercial)</b><br />
-      <sub>Scan on WeChat with note <code>Neigong</code> to join the WeChat group, get your trial code, or discuss enterprise delivery</sub>
+      <img src="docs/assets/feishu-group-qr.png" alt="DSH Neigong Feishu Open-Source Community QR" width="180" /><br />
+      <b>Feishu Community Group (Permanent · Passcode)</b><br />
+      <sub>Scan with Feishu to join directly and grab the pinned desktop passcode</sub>
     </td>
     <td align="center" width="320">
-      <img src="docs/assets/feishu-group-qr.png" alt="DSH Neigong Feishu Open-Source Community QR" width="180" /><br />
-      <b>Feishu Community Group (Permanent)</b><br />
-      <sub>Scan with Feishu to join our topic-threaded Q&amp;A group directly</sub>
+      <img src="docs/assets/wechat-contact-qr.png" alt="WeChat QR for product feedback and commercial inquiries" width="180" /><br />
+      <b>WeChat (Feedback · Enterprise POC &amp; Licensing)</b><br />
+      <sub>Note <code>Neigong</code> for product feedback, self-hosting help, or enterprise delivery</sub>
     </td>
   </tr>
 </table>

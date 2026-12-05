@@ -235,3 +235,13 @@ func (s *Store) UpdateDemoTrialCode(ctx context.Context, code string, budgetFen 
 	}
 	return s.GetDemoTrialCode(ctx, code)
 }
+
+// CountDemoTrialCodesByPrefixSince 统计某前缀的自动签发体验码在指定时间后的新增数量（用于群口令全站每日防刷上限）。
+func (s *Store) CountDemoTrialCodesByPrefixSince(ctx context.Context, prefix string, since time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM demo_trial_codes WHERE code LIKE $1 AND created_at >= $2`,
+		prefix+"%", since.UTC(),
+	).Scan(&n)
+	return n, err
+}

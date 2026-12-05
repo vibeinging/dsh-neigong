@@ -109,6 +109,8 @@ export function registerCommands(
           reset?: string
           trial_code_required?: boolean
           trial_budget_yuan?: number
+          group_passcode_enabled?: boolean
+          feishu_qr_url?: string
           wechat_qr_url?: string
           wechat_tip?: string
         } | null
@@ -120,6 +122,8 @@ export function registerCommands(
             ...(body.demo.reset ? { reset: body.demo.reset } : {}),
             ...(body.demo.trial_code_required ? { trial_code_required: true } : {}),
             ...(typeof body.demo.trial_budget_yuan === 'number' ? { trial_budget_yuan: body.demo.trial_budget_yuan } : {}),
+            ...(body.demo.group_passcode_enabled ? { group_passcode_enabled: true } : {}),
+            ...(body.demo.feishu_qr_url ? { feishu_qr_url: body.demo.feishu_qr_url } : {}),
             ...(body.demo.wechat_qr_url ? { wechat_qr_url: body.demo.wechat_qr_url } : {}),
             ...(body.demo.wechat_tip ? { wechat_tip: body.demo.wechat_tip } : {}),
           }

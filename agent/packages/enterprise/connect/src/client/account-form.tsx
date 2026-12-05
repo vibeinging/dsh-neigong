@@ -189,9 +189,11 @@ export function AccountForm({ readBase, openServerEditor, authenticate, browserL
 
   const unconfigured = baseLoaded && !base
   const trialMode = Boolean(!registering && methods.demo?.trial_code_required && base)
-  const qrSrc = methods.demo?.wechat_qr_url && base
-    ? (methods.demo.wechat_qr_url.startsWith('http') ? methods.demo.wechat_qr_url : `${base.replace(/\/+$/, '')}${methods.demo.wechat_qr_url}`)
-    : ''
+  const resolveUrl = (u?: string) => (u && base ? (u.startsWith('http') ? u : `${base.replace(/\/+$/, '')}${u}`) : '')
+  const feishuQrSrc = resolveUrl(methods.demo?.feishu_qr_url)
+  const wechatQrSrc = resolveUrl(methods.demo?.wechat_qr_url)
+  const primaryQrSrc = feishuQrSrc || wechatQrSrc
+  const isFeishuPrimary = Boolean(feishuQrSrc)
 
   return <section className={css.auth} aria-label="企业账号">
     {unconfigured && <div className={css.setupCallout}>
@@ -208,7 +210,7 @@ export function AccountForm({ readBase, openServerEditor, authenticate, browserL
       </div>
     </div>}
     <header className={css.authHeading}>
-      <h2>{trialMode ? '输入专属体验码' : registering ? '注册企业账号' : '登录企业账号'}</h2>
+      <h2>{trialMode ? '输入体验口令' : registering ? '注册企业账号' : '登录企业账号'}</h2>
       {!trialMode && <button type="button" className={css.switchMode} disabled={busy}
         onClick={() => switchTo(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? '注册账号' : '返回登录'}</button>}
     </header>
@@ -216,14 +218,14 @@ export function AccountForm({ readBase, openServerEditor, authenticate, browserL
       <>
         <form onSubmit={submitTrial} className={css.authForm}>
           <label>
-            专属体验码
+            体验口令 / 专属体验码
             <Input
               name="trialCode"
               required
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
-              placeholder="例如：XH-A8K2-9P4M"
+              placeholder="输入飞书群公告体验口令或专属体验码"
               value={trialCode}
               onChange={event => setTrialCode(event.target.value)}
             />
@@ -231,18 +233,26 @@ export function AccountForm({ readBase, openServerEditor, authenticate, browserL
           {notice && <p role="status" className={css.authNotice}>{notice}</p>}
           {error && <p role="alert" className={css.error}>{error}</p>}
           <Button className={css.authSubmit} type="submit" variant="primary" disabled={busy || !trialCode.trim()}>
-            {busy ? '正在验证体验码…' : '验证体验码并进入工作台'}
+            {busy ? '正在开通体验账号…' : '立即进入工作台'}
           </Button>
         </form>
-        {qrSrc && (
+        {primaryQrSrc && (
           <div className={css.trialQrCard}>
             <div className={css.trialQrFrame}>
-              <img src={qrSrc} alt="微信扫码加群领取专属体验码" className={css.trialQrImg} />
+              <img
+                src={primaryQrSrc}
+                alt={isFeishuPrimary ? '飞书扫码加入开源交流群获取体验口令' : '扫码获取体验口令'}
+                className={css.trialQrImg}
+              />
             </div>
             <div className={css.trialQrCopy}>
-              <strong>微信扫码加群领体验码</strong>
-              <span className={css.trialQrBadge}>免费领取 · 一码一号</span>
-              <p>扫码添加备注「内功台」进群领码；一码一号，解锁 NocoDB / Gitea 等 6 大企业真实 AI 工作台。</p>
+              <strong>{isFeishuPrimary ? '飞书扫码进群获取体验口令' : '扫码加群获取体验口令'}</strong>
+              <span className={css.trialQrBadge}>{isFeishuPrimary ? '永久群 · 公告直取 · 自动开通' : '免费领取 · 自动开通'}</span>
+              <p>
+                {isFeishuPrimary
+                  ? '飞书扫码直接入群，查看群公告里的体验口令填入上方，即自动开通独立体验账号并解锁 NocoDB / Gitea 等 6 大真实 AI 工作台。'
+                  : '扫码加群获取体验口令填入上方，即自动开通独立体验账号并解锁 6 大企业真实 AI 工作台。'}
+              </p>
             </div>
           </div>
         )}

@@ -231,6 +231,8 @@ export async function apply(ctx: any): Promise<void> {
               ...(rawDemo.reset ? { reset: rawDemo.reset } : {}),
               ...(rawDemo.trial_code_required ? { trial_code_required: true } : {}),
               ...(typeof rawDemo.trial_budget_yuan === 'number' ? { trial_budget_yuan: rawDemo.trial_budget_yuan } : {}),
+              ...(rawDemo.group_passcode_enabled ? { group_passcode_enabled: true } : {}),
+              ...(rawDemo.feishu_qr_url ? { feishu_qr_url: rawDemo.feishu_qr_url } : {}),
               ...(rawDemo.wechat_qr_url ? { wechat_qr_url: rawDemo.wechat_qr_url } : {}),
               ...(rawDemo.wechat_tip ? { wechat_tip: rawDemo.wechat_tip } : {}),
             }

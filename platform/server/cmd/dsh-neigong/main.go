@@ -212,5 +212,9 @@ func demoSite(cfg *config.Config) *api.DemoSite {
 		TrialCodeRequired: cfg.DemoTrialMode,
 		TrialAdminToken:   cfg.DemoTrialAdminToken,
 		WechatQRPath:      cfg.DemoWechatQRPath,
+		FeishuQRPath:      cfg.DemoFeishuQRPath,
+		GroupPasscodes:    cfg.DemoGroupPasscodes,
+		GroupDailyCap:     cfg.DemoGroupDailyCap,
+		GroupIPDailyCap:   cfg.DemoGroupIPDailyCap,
 	}
 }

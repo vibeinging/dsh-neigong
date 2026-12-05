@@ -1,7 +1,28 @@
 import { execFile } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import fs from 'node:fs'
 import os from 'node:os'
+import path from 'node:path'
+import { dshHome } from './config.js'
 import type { PluginConfig } from './dsh.js'
 import type { AccountRequest } from './types.js'
+
+/** 为当前设备生成并持久化稳定设备标识（用于群口令自动开通独立体验账号且跨重启/切换网络复用同一账号）。 */
+function stableTrialDeviceId(): string {
+  const file = path.join(dshHome(), 'enterprise-device-id')
+  try {
+    const existing = fs.readFileSync(file, 'utf8').trim()
+    if (/^[a-z0-9_-]{8,128}$/i.test(existing)) return existing
+  } catch { /* first launch */ }
+  const generated = randomBytes(16).toString('hex')
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, `${generated}\n`, { mode: 0o600 })
+    return generated
+  } catch {
+    return createHash('sha256').update(`${os.hostname()}|${process.platform}|${process.arch}|${os.homedir()}`).digest('hex').slice(0, 32)
+  }
+}
 
 export interface DeviceStart {
   device_code: string
@@ -78,7 +99,7 @@ export class DeviceFlow {
     const trial = request.mode === 'trial'
     const registering = request.mode === 'register'
     const session = trial
-      ? await post('/api/auth/trial-login', { code: request.trial_code?.trim() ?? '' })
+      ? await post('/api/auth/trial-login', { code: request.trial_code?.trim() ?? '', device_id: stableTrialDeviceId() })
       : await post(registering ? '/api/auth/register' : '/api/auth/login', {
           username: request.username.trim(), password: request.password,
           ...(registering ? { invite_code: request.invite_code?.trim(), display_name: request.display_name?.trim() } : {}),

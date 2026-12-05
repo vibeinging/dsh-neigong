@@ -128,6 +128,7 @@ func (s *Server) routes() []route {
 		pub("POST /api/auth/demo-login", s.handleDemoLogin),
 		pub("POST /api/auth/trial-login", s.handleTrialLogin),
 		pub("GET /demo/wechat-qr.png", s.handleDemoWechatQR),
+		pub("GET /demo/feishu-qr.png", s.handleDemoFeishuQR),
 		pub("GET /api/demo/trial-codes", s.handleListDemoTrialCodes),
 		pub("POST /api/demo/trial-codes", s.handleCreateDemoTrialCodes),
 		pub("PATCH /api/demo/trial-codes/{code}", s.handleUpdateDemoTrialCode),

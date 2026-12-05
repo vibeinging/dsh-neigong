@@ -56,9 +56,11 @@ export interface DemoSite {
   videos?: string[];
   /** 已对接的真实老系统公网预览入口 */
   systems?: DemoSystem[];
-  /** 桌面端体验码准入模式（一码一号，每人独立预算） */
+  /** 桌面端体验口令/体验码准入模式 */
   trial_code_required?: boolean;
   trial_budget_yuan?: number;
+  group_passcode_enabled?: boolean;
+  feishu_qr_url?: string;
   wechat_qr_url?: string;
   wechat_tip?: string;
 }

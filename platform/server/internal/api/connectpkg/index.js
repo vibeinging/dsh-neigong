@@ -900,6 +900,22 @@ function modelGateway(http, version) {
 }
 //#endregion
 //#region lib/types/device.js
+/** 为当前设备生成并持久化稳定设备标识（用于群口令自动开通独立体验账号且跨重启/切换网络复用同一账号）。 */
+function stableTrialDeviceId() {
+	const file = path.join(dshHome(), "enterprise-device-id");
+	try {
+		const existing = fs.readFileSync(file, "utf8").trim();
+		if (/^[a-z0-9_-]{8,128}$/i.test(existing)) return existing;
+	} catch {}
+	const generated = randomBytes(16).toString("hex");
+	try {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, `${generated}\n`, { mode: 384 });
+		return generated;
+	} catch {
+		return createHash("sha256").update(`${os.hostname()}|${process.platform}|${process.arch}|${os.homedir()}`).digest("hex").slice(0, 32);
+	}
+}
 /** Thrown when account registration succeeded on the server, but linking the device failed afterwards. */
 var RegisteredNeedLoginError = class extends Error {
 	registered = true;
@@ -962,7 +978,10 @@ var DeviceFlow = class {
 		const device = await this.start(refresh);
 		const trial = request.mode === "trial";
 		const registering = request.mode === "register";
-		const session = trial ? await post("/api/auth/trial-login", { code: request.trial_code?.trim() ?? "" }) : await post(registering ? "/api/auth/register" : "/api/auth/login", {
+		const session = trial ? await post("/api/auth/trial-login", {
+			code: request.trial_code?.trim() ?? "",
+			device_id: stableTrialDeviceId()
+		}) : await post(registering ? "/api/auth/register" : "/api/auth/login", {
 			username: request.username.trim(),
 			password: request.password,
 			...registering ? {
@@ -1127,6 +1146,8 @@ function registerCommands(ctx, config, tokens, onLogin = async () => {}, options
 				...body.demo.reset ? { reset: body.demo.reset } : {},
 				...body.demo.trial_code_required ? { trial_code_required: true } : {},
 				...typeof body.demo.trial_budget_yuan === "number" ? { trial_budget_yuan: body.demo.trial_budget_yuan } : {},
+				...body.demo.group_passcode_enabled ? { group_passcode_enabled: true } : {},
+				...body.demo.feishu_qr_url ? { feishu_qr_url: body.demo.feishu_qr_url } : {},
 				...body.demo.wechat_qr_url ? { wechat_qr_url: body.demo.wechat_qr_url } : {},
 				...body.demo.wechat_tip ? { wechat_tip: body.demo.wechat_tip } : {}
 			} : null;

@@ -54,8 +54,16 @@ type Config struct {
 	DemoTrialMode bool
 	// DemoTrialAdminToken：仅由私有运维 CLI 使用的发码密钥（绝不暴露给公开演示 admin 会话）。
 	DemoTrialAdminToken string
-	// DemoWechatQRPath：微信加群领码二维码图片路径（通过 GET /demo/wechat-qr.png 提供）。
+	// DemoWechatQRPath：微信二维码图片路径（通过 GET /demo/wechat-qr.png 提供，用于产品反馈与商务合作）。
 	DemoWechatQRPath string
+	// DemoFeishuQRPath：飞书开源交流群二维码图片路径（通过 GET /demo/feishu-qr.png 提供，用于扫码直取体验口令）。
+	DemoFeishuQRPath string
+	// DemoGroupPasscodes：飞书群/社群置顶体验口令列表（逗号分隔），输入后自动按设备签发独立 ¥5 账号。
+	DemoGroupPasscodes []string
+	// DemoGroupDailyCap：群口令每日全站自动签发新账号上限（默认 50，防止泄露刷爆费用）。
+	DemoGroupDailyCap int
+	// DemoGroupIPDailyCap：群口令每日单 IP 自动签发新账号上限（默认 3）。
+	DemoGroupIPDailyCap int
 }
 
 func Load() (*Config, error) {
@@ -110,6 +118,28 @@ func Load() (*Config, error) {
 	}
 	c.DemoTrialAdminToken = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_TRIAL_ADMIN_TOKEN"))
 	c.DemoWechatQRPath = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_WECHAT_QR"))
+	c.DemoFeishuQRPath = strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_FEISHU_QR"))
+	if rawCodes := strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_GROUP_PASSCODE")); rawCodes != "" {
+		for _, item := range strings.Split(rawCodes, ",") {
+			if p := strings.TrimSpace(item); p != "" {
+				c.DemoGroupPasscodes = append(c.DemoGroupPasscodes, p)
+			}
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_GROUP_DAILY_CAP")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return nil, fmt.Errorf("DSH_NEIGONG_DEMO_GROUP_DAILY_CAP: 需为非负整数")
+		}
+		c.DemoGroupDailyCap = n
+	}
+	if v := strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_GROUP_IP_DAILY_CAP")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return nil, fmt.Errorf("DSH_NEIGONG_DEMO_GROUP_IP_DAILY_CAP: 需为非负整数")
+		}
+		c.DemoGroupIPDailyCap = n
+	}
 	if rawHosts := strings.TrimSpace(os.Getenv("DSH_NEIGONG_DEMO_ALLOWED_HOSTS")); rawHosts != "" {
 		for _, item := range strings.Split(rawHosts, ",") {
 			if h := strings.TrimSpace(item); h != "" {

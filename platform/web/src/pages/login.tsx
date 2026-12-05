@@ -138,8 +138,8 @@ export default function Login() {
                 <p className="max-w-xl text-[15px] leading-relaxed text-[#9aa6a0]">
                   {trialMode
                     ? isZh
-                      ? "当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），密钥统一托管在服务端，写操作默认开启人工确认。点击右侧可直接进入管理后台，桌面客户端凭微信群体验码即开即用。"
-                      : "Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live with server-held tokens and write approvals. Open the Admin Console directly on the right, or grab a WeChat group trial code for the desktop app."
+                      ? "当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），密钥统一托管在服务端，写操作默认开启人工确认。点击右侧可直接进入管理后台，桌面客户端凭飞书群体验口令自动开通独立账号。"
+                      : "Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live with server-held tokens and write approvals. Open the Admin Console on the right, or join our Feishu group to get the desktop passcode."
                     : isZh
                       ? "当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），所有令牌锁在服务端、写前强制人工确认，内置零成本流式演示模型与只增不改审计日志。"
                       : "Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live into this sandbox with server-held tokens, write confirmation locks, append-only audit logs, and a zero-cost streaming demo assistant."}
@@ -175,8 +175,8 @@ export default function Login() {
                   <div className="text-xs font-medium tracking-wider text-[#6c7872] uppercase">
                     {trialMode
                       ? isZh
-                        ? "下载 Demo 桌面端（凭体验码进入 · 内置 6 大实景工作台）"
-                        : "Download Demo Desktop App (Trial Code · 6 Live Workbenches)"
+                        ? "下载 Demo 桌面端（飞书群口令自动开通 · 内置 6 大实景工作台）"
+                        : "Download Demo Desktop App (Feishu Passcode Auto-Start · 6 Live Workbenches)"
                       : isZh
                         ? "下载开箱免登录 Demo 桌面端（自动登录 · 内置 6 大实景工作台与原库内嵌）"
                         : "Download Demo Desktop App (Auto Sign-In · 6 Live Workbenches Built In)"}
@@ -231,8 +231,8 @@ export default function Login() {
                 <p className="text-[11px] leading-relaxed text-[#6c7872]">
                   {trialMode
                     ? isZh
-                      ? "安装打开后输入微信群领取的专属体验码即可进入「我的工作台」（采购风控 NocoDB、研发值班 Gitea 1.22、跨 5 系统高管驾驶舱、差旅/IT/CRM）。开源未公证构建：macOS 首次请右键选「打开」；Windows 选「更多信息 → 仍要运行」。"
-                      : "Enter your WeChat group trial code to open the live Employee Workbench across NocoDB, Gitea 1.22, Executive 5-System Cockpit, Expense, ITSM & CRM. Unsigned build: macOS right-click → Open; Windows More info → Run anyway."
+                      ? "安装打开后输入飞书群公告里的体验口令即可自动开通独立账号并进入「我的工作台」（采购风控 NocoDB、研发值班 Gitea 1.22、跨 5 系统高管驾驶舱、差旅/IT/CRM）。开源未公证构建：macOS 首次请右键选「打开」；Windows 选「更多信息 → 仍要运行」。"
+                      : "Enter the passcode pinned in our Feishu community group to auto-provision your isolated workbench account across NocoDB, Gitea 1.22, Executive 5-System Cockpit, Expense, ITSM & CRM. Unsigned build: macOS right-click → Open; Windows More info → Run anyway."
                     : isZh
                       ? "打开即自动登录直达「我的工作台」，内含采购风控（NocoDB）、研发值班（Gitea 1.22）、高管驾驶舱（跨 5 系统）、差旅/IT/CRM 六大场景。开源未公证构建：macOS 首次请右键选「打开」；Windows 选「更多信息 → 仍要运行」。"
                       : "Launches straight into the live Employee Workbench with NocoDB Procurement, Gitea 1.22 R&D Ops, Executive 5-System Cockpit, Expense, ITSM & CRM. Unsigned build: macOS right-click → Open; Windows More info → Run anyway."}
@@ -288,28 +288,46 @@ export default function Login() {
                 {!busy && <ArrowRight size={17} aria-hidden />}
               </button>
 
-              {demo.wechat_qr_url && (
+              {(demo.feishu_qr_url || demo.wechat_qr_url) && (
                 <div className="demo-qr-card">
                   <div className="demo-qr-frame">
                     <img
-                      src={demo.wechat_qr_url}
-                      alt={isZh ? "微信扫码加群领取专属体验码" : "Scan WeChat QR for trial code"}
+                      src={demo.feishu_qr_url || demo.wechat_qr_url}
+                      alt={
+                        demo.feishu_qr_url
+                          ? isZh
+                            ? "飞书扫码加入开源交流群获取体验口令"
+                            : "Scan Feishu QR to join community group for trial passcode"
+                          : isZh
+                            ? "扫码获取体验口令"
+                            : "Scan QR for trial passcode"
+                      }
                       className="size-[112px] rounded-md object-contain"
                     />
                   </div>
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold text-[#f3f6f4]">
-                        {isZh ? "微信扫码加群领体验码" : "Scan WeChat for Trial Code"}
+                        {demo.feishu_qr_url
+                          ? isZh
+                            ? "飞书扫码进群取体验口令"
+                            : "Join Feishu Group for Passcode"
+                          : isZh
+                            ? "扫码加群获取体验口令"
+                            : "Scan for Trial Passcode"}
                       </span>
                       <span className="rounded-full bg-[#10a37f]/20 px-2 py-0.5 text-[11px] font-medium text-[#2fd4a8]">
-                        {isZh ? "免费领取 · 一码一号" : "Free Trial Code"}
+                        {isZh ? "永久群 · 公告直取" : "Permanent · Instant"}
                       </span>
                     </div>
                     <p className="text-xs leading-5 text-[#9aa6a0]">
-                      {isZh
-                        ? "扫码添加并备注「内功台」，进群即领桌面端专属体验码（独立账号，完整体验 NocoDB / Gitea 等 6 大 AI 工作台）；也欢迎交流私有部署或开启企业 POC。"
-                        : "Scan & note \"Neigong\" to join the WeChat group for your personal desktop trial code across all 6 live workbenches."}
+                      {demo.feishu_qr_url
+                        ? isZh
+                          ? "飞书扫码直接加入开源交流群，查看群公告里的体验口令，在桌面客户端输入即可自动开通独立体验账号（解锁 NocoDB / Gitea 等 6 大 AI 工作台）。"
+                          : "Scan with Feishu to join our community group directly—paste the pinned passcode into the desktop app to auto-start all 6 live workbenches."
+                        : isZh
+                          ? "扫码进群查看群公告体验口令，在桌面客户端输入即可自动开通独立体验账号。"
+                          : "Scan to join the community group and paste the pinned passcode into the desktop app."}
                     </p>
                   </div>
                 </div>
@@ -323,8 +341,8 @@ export default function Login() {
                 <ol className="list-inside list-decimal space-y-1">
                   {trialMode ? (
                     <>
-                      <li>{isZh ? "微信扫码加群领取桌面端专属体验码（一码一号，独立账号）" : "Scan the WeChat QR to receive your personal desktop trial code"}</li>
-                      <li>{isZh ? "下载左侧 macOS / Windows Demo 客户端，输入体验码直达 6 大真实业务工作台" : "Download the macOS or Windows Demo app and enter your trial code to run all 6 workbenches"}</li>
+                      <li>{isZh ? "飞书扫码直接入群，查看群公告置顶的桌面端体验口令" : "Scan the Feishu QR to join the group and grab the pinned passcode"}</li>
+                      <li>{isZh ? "下载左侧 macOS / Windows 客户端，输入口令自动开通独立账号并直达 6 大工作台" : "Download the macOS or Windows app and enter the passcode to auto-start all 6 workbenches"}</li>
                       <li>{isZh ? "点击上方按钮进入管理后台，查看 NocoDB / Gitea 连接配置与审计日志，并按 ⌘J 试用管理助手" : "Click above to open the Admin Console, inspect NocoDB / Gitea connections & audit logs, and try ⌘J"}</li>
                     </>
                   ) : (
@@ -336,6 +354,31 @@ export default function Login() {
                   )}
                 </ol>
               </div>
+
+              {demo.feishu_qr_url && demo.wechat_qr_url && (
+                <details className="group border-t border-white/10 pt-3 text-xs text-[#9aa6a0]">
+                  <summary className="cursor-pointer select-none hover:text-[#f3f6f4]">
+                    {isZh ? "问题反馈、私有部署或商务合作（添加作者微信）" : "Feedback, Self-Hosting & Enterprise POC (WeChat)"}
+                  </summary>
+                  <div className="mt-3 flex items-center gap-3.5 rounded-xl border border-white/10 bg-black/25 p-3">
+                    <div className="shrink-0 rounded-lg bg-white p-1.5">
+                      <img
+                        src={demo.wechat_qr_url}
+                        alt={isZh ? "微信扫码反馈与商务联系" : "WeChat QR for feedback and commercial inquiries"}
+                        className="size-[84px] rounded object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <div className="font-medium text-[#f3f6f4]">{isZh ? "产品反馈与企业交付联系" : "Product Feedback & Enterprise POC"}</div>
+                      <p className="leading-5 text-[#9aa6a0]">
+                        {isZh
+                          ? "体验中遇到 Bug、有功能建议，或需要私有化部署、老系统定制接入与商业授权，欢迎微信扫码备注「内功台」直接沟通。"
+                          : "Scan on WeChat with note \"Neigong\" for product feedback, bug reports, enterprise POCs, or commercial licensing."}
+                      </p>
+                    </div>
+                  </div>
+                </details>
+              )}
 
               <details className="group border-t border-white/10 pt-3 text-xs text-[#9aa6a0]">
                 <summary className="cursor-pointer select-none hover:text-[#f3f6f4]">

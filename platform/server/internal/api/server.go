@@ -87,6 +87,9 @@ type Server struct {
 	demo demoTravel
 	crm  demoCRM
 	itsm demoITSM
+	// 演示站群口令自动签发：按 IP 限制 24h 新增账号数
+	groupTrialMu sync.Mutex
+	groupTrialIP map[string][]time.Time
 	// 设置或模型变化后触发接入应用检查
 	connectKick chan struct{}
 	connectMu   sync.Mutex

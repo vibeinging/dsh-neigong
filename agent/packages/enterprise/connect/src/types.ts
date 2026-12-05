@@ -16,6 +16,8 @@ export interface DemoAuthInfo {
   reset?: string
   trial_code_required?: boolean
   trial_budget_yuan?: number
+  group_passcode_enabled?: boolean
+  feishu_qr_url?: string
   wechat_qr_url?: string
   wechat_tip?: string
 }
