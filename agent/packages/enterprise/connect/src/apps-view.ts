@@ -341,8 +341,17 @@ export function heroAppsMenu(createElement: (...args: any[]) => any, apps: Catal
     ] : null)
 }
 
+/** 点击应用时预填进输入框的友好中文基础文案（不含英文 /slug，便于用户修改后再发送）。 */
+export function defaultAppPrompt(app: CatalogApp, starter?: string): string {
+  const explicit = starter?.trim()
+  if (explicit) return explicit
+  const first = app.starters?.find(item => item.trim())?.trim()
+  if (first) return first
+  return `请帮我处理「${app.title}」相关任务：`
+}
+
 export function startText(app: CatalogApp, starter?: string): string {
-  return `/${app.name}${starter ? `\n${starter}` : ''}`
+  return defaultAppPrompt(app, starter)
 }
 
 export interface InProgressItem {

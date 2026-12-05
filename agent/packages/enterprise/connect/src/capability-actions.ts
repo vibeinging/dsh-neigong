@@ -4,7 +4,8 @@ import type { ExpertDependency } from './capabilities.js'
 import type { MeetingSource, MeetingState } from './meeting-source.js'
 import type { DocumentConnectionRequest } from './types.js'
 import type { DocumentSource } from './document-source.js'
-import { createSession, currentSessionOf, fillInput, openSession, resolveWorkspaceId, sendToSession } from './host-session.js'
+import { createSession, currentSessionOf, fillInputWhenReady, openSession, resolveWorkspaceId, sendToSession } from './host-session.js'
+import { defaultAppPrompt } from './apps-view.js'
 
 export function capabilityActions(ctx: any, remote: any, unwrap: (value: any) => any, onOpen: (app: CatalogApp, id: string) => Promise<void>) {
   return {
@@ -37,19 +38,22 @@ export function capabilityActions(ctx: any, remote: any, unwrap: (value: any) =>
       const sessionId = unwrap(await remote.startExpert({ name: expert.name, workspaceId }))
       if (typeof sessionId !== 'string') throw new Error('宿主没有返回应用会话')
       await openSession(ctx, sessionId)
-      await onOpen(expert, sessionId)
-      if (starter && !fillInput(ctx, starter, sessionId)) throw new Error('应用已打开，请在输入框填写任务')
+      const draft = defaultAppPrompt(expert, starter)
+      await Promise.all([
+        onOpen(expert, sessionId),
+        draft ? fillInputWhenReady(ctx, draft, sessionId, { replace: true }) : Promise.resolve(true),
+      ])
     },
     useSkill: async (name: string) => {
       const id = currentSessionOf(ctx.sessions?.list?.getSnapshot?.()) || await createSession(ctx)
       await openSession(ctx, id)
-      if (!fillInput(ctx, `/${name} `, id)) throw new Error(`请在输入框输入 /${name}`)
+      if (!(await fillInputWhenReady(ctx, `/${name} `, id))) throw new Error(`请在输入框输入 /${name}`)
     },
   }
 }
 
 export function useExpertLabel(ctx: any, remote: any, unwrap: (value: any) => any) {
-  const [label, setLabel] = useState<{ sessionId: string; name: string; title: string; version: number; owner: string; meeting_sources?: MeetingSource[]; document_sources?: DocumentSource[] } | null>(null)
+  const [label, setLabel] = useState<{ sessionId: string; name: string; title: string; version: number; owner: string; dedicated?: boolean; meeting_sources?: MeetingSource[]; document_sources?: DocumentSource[] } | null>(null)
   useEffect(() => {
     const sessions = ctx.sessions?.list
     if (!sessions) return

@@ -98,7 +98,14 @@ export async function sendToSession(ctx: any, id: string, text: string): Promise
   await send(session)
 }
 
-export function fillInput(ctx: any, text: string, sessionId?: string): boolean {
+export interface FillInputOptions {
+  /** 输入框已有内容时不覆盖也不追加，直接聚焦返回 true。 */
+  onlyIfEmpty?: boolean
+  /** 替换整个输入框草稿（而非追加到末尾）。 */
+  replace?: boolean
+}
+
+export function fillInput(ctx: any, text: string, sessionId?: string, options?: FillInputOptions): boolean {
   try {
     const resolver = ctx?.conversation?.input
     if (typeof resolver?.for !== 'function') return false
@@ -109,6 +116,10 @@ export function fillInput(ctx: any, text: string, sessionId?: string): boolean {
     const input = resolver.for(scope)
     const state = input?.state?.getSnapshot?.()
     if (!state || typeof state.draft !== 'string' || !Number.isInteger(state.draftRev) || !['plain', 'claimed'].includes(state.phase) || !Array.isArray(state.occurrences)) return false
+    if (options?.onlyIfEmpty && state.draft.trim()) {
+      try { input.focus?.() } catch {}
+      return true
+    }
     const compactReferences = typeof snapshot?.current !== 'string'
     let end = state.draft.length
     let previousEnd = 0
@@ -117,8 +128,9 @@ export function fillInput(ctx: any, text: string, sessionId?: string): boolean {
       previousEnd = item.offset
       if (compactReferences) end += 1 - item.length
     }
-    const span = { start: end, end, draftRev: state.draftRev }
-    const addition = (state.draft.trim() ? '\n\n' : '') + text
+    const replace = options?.replace === true
+    const span = { start: replace ? 0 : end, end, draftRev: state.draftRev }
+    const addition = replace ? text : (state.draft.trim() ? '\n\n' : '') + text
     const inserted = typeof input.actions?.insertText === 'function'
       ? input.actions.insertText(addition, span) === true
       : scope.bail?.('slash/input-insert-text', { text: addition, span }) === true
@@ -129,4 +141,20 @@ export function fillInput(ctx: any, text: string, sessionId?: string): boolean {
   } catch {
     return false
   }
+}
+
+/** 切到新建会话后输入框可能晚几帧才挂载：轮询等待挂载完成再填入并聚焦。 */
+export async function fillInputWhenReady(
+  ctx: any,
+  text: string,
+  sessionId?: string,
+  options?: FillInputOptions & { timeoutMs?: number },
+): Promise<boolean> {
+  if (fillInput(ctx, text, sessionId, options)) return true
+  const deadline = Date.now() + (options?.timeoutMs ?? 2500)
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+    if (fillInput(ctx, text, sessionId, options)) return true
+  }
+  return false
 }

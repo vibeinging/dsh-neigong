@@ -98,7 +98,7 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
       return (skills = loaded)
     })
     const directory = async () => (await skillsReady).directory()
-    const sessions = registerAppSessions(ctx, directory)
+    const sessions = registerAppSessions(ctx, directory, http)
     const meetings = new MeetingCLI(path.join(dshHome(), 'dsh-ent', 'personal-meetings'))
     ctx.effect(() => () => meetings.dispose())
     const experts = registerExpertSessions(ctx, config, http, meetings)
@@ -137,7 +137,7 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
         sessions.bindings(owner).bind(name, id)
         return id
       },
-      expertLabel: async ({ sessionId }) => experts.label(sessionId),
+      expertLabel: async ({ sessionId }) => experts.label(sessionId) ?? sessions.label(sessionId),
       setSkillSubscription: async (name, enabled) => {
         const result = await setAppSubscription(http, name, enabled, 'skills')
         if (result.ok) await skills?.refreshNow()

@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, IconAppsAddOutlineRegular, IconChecklistOutlineMedium, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
-import { openSession, resolveWorkspaceId, sendToSession } from './host-session.js'
-import { sendUnknownNotice, singleFlight } from './app-launcher.js'
-import { startText } from './apps-view.js'
+import { fillInputWhenReady, openSession, resolveWorkspaceId } from './host-session.js'
+import { singleFlight } from './app-launcher.js'
+import { defaultAppPrompt } from './apps-view.js'
 import type { CatalogApp } from './skills.js'
 import type { AppBindingMap } from './app-bindings.js'
 import { createWebOpener } from './web-link.js'
@@ -121,30 +121,33 @@ export function registerApps(
   }
 
   let workbenchOpener: ((app: CatalogApp, sessionId: string, force?: boolean) => Promise<boolean>) | undefined
-  const boundSession = (app: CatalogApp) => {
+  const boundBlankSession = (app: CatalogApp) => {
     const id = snapshot.bindings[app.name]?.sessionId
     if (!id) return undefined
     const sessions = ctx.sessions.list.getSnapshot()
     const archived = ctx.workspaces.list.getSnapshot().archivedSessionIds
-    return sessions.byId?.[id] && !archived?.includes(id) ? id : undefined
+    const row = sessions.byId?.[id]
+    return row && !archived?.includes(id) && row.blank === true ? id : undefined
   }
-  const prepare = async (app: CatalogApp, resume: boolean) => {
+  const prepare = async (app: CatalogApp, reuseBlank = true) => {
     const owner = snapshot.owner
     const epoch = generation
     if (!owner || !snapshot.apps.includes(app)) throw new Error('应用目录已刷新，请重新打开')
-    const previous = resume ? boundSession(app) : undefined
+    const previous = reuseBlank ? boundBlankSession(app) : undefined
     const id = unwrapRemote(await remote.openAppSession({ owner, name: app.name, workspaceId: await resolveWorkspaceId(ctx), resumeId: previous }))
     if (epoch !== generation || typeof id !== 'string') throw new Error('企业账号已切换，请重新打开')
     update({ bindings: { ...snapshot.bindings, [app.name]: { sessionId: id, updatedAt: new Date().toISOString() } } })
     return { id, resumed: id === previous }
   }
-  const open = async (app: CatalogApp) => {
-    const { id, resumed } = await prepare(app, app.launch === 'resume')
+  /** 点击应用：切到空白对话首页、展开右侧工作台，并在输入框预填友好中文基础文案供用户修改后发送（不自动发送）。 */
+  const open = async (app: CatalogApp, starter?: string, replaceDraft = false) => {
+    const { id, resumed } = await prepare(app, true)
     await openSession(ctx, id)
-    if (!resumed) {
-      try { await sendToSession(ctx, id, startText(app)) } catch { return sendUnknownNotice }
-    }
-    await workbenchOpener?.(app, id)
+    const draft = defaultAppPrompt(app, starter)
+    await Promise.all([
+      workbenchOpener?.(app, id),
+      draft ? fillInputWhenReady(ctx, draft, id, replaceDraft ? { replace: true } : { onlyIfEmpty: resumed }) : Promise.resolve(true),
+    ])
     return ''
   }
   const setEnabled = async (app: CatalogApp, enabled: boolean) => {
@@ -197,6 +200,9 @@ export function registerApps(
     const { data } = useOverview()
     const [details, setDetails] = useState(false)
     if (!expert || !data?.me?.owner || data.me.owner !== expert.owner) return null
+    if (expert.dedicated === false) {
+      return <span className={centerCSS.badge} title={`应用版本 ${expert.version}`}>{expert.title}</span>
+    }
     return <><button type="button" className={centerCSS.badge} title={`应用版本 ${expert.version}`} onClick={() => setDetails(true)}>{expert.title}</button>
       {details && <ExpertTask key={expert.sessionId} name={expert.name} owner={expert.owner} inSession sessionId={expert.sessionId} sessionSources={personalSources(expert)} actions={actions} openWeb={openWeb} onClose={() => setDetails(false)} />}</>
   }
@@ -294,11 +300,7 @@ export function registerApps(
       await actions.openExpert(entry.app, prompt)
       return ''
     }
-    const { id } = await prepare(entry.app, entry.app.launch === 'resume')
-    await openSession(ctx, id)
-    try { await sendToSession(ctx, id, prompt) } catch { return sendUnknownNotice }
-    await workbenchOpener?.(entry.app, id)
-    return ''
+    return open(entry.app, prompt, true)
   }
   const runAppAction = (entry: StoreApp, action: WorkbenchAction) =>
     runAppPrompt(entry, fillPrompt(action.prompt, {}))
@@ -316,7 +318,7 @@ export function registerApps(
       }
       const rows = Object.values(snap?.byId ?? {}) as any[]
       return rows
-        .filter((row) => row && typeof row.id === 'string' && !archived.has(row.id))
+        .filter((row) => row && typeof row.id === 'string' && !archived.has(row.id) && row.blank !== true)
         .map((row) => ({
           id: row.id as string,
           title: (typeof row.title === 'string' && row.title.trim()) || (typeof row.name === 'string' && row.name.trim()) || '未命名会话',
