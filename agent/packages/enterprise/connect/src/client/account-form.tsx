@@ -189,7 +189,6 @@ export function AccountForm({ readBase, openServerEditor, authenticate, browserL
 
   const unconfigured = baseLoaded && !base
   const trialMode = Boolean(!registering && methods.demo?.trial_code_required && base)
-  const trialYuan = methods.demo?.trial_budget_yuan || 5
   const qrSrc = methods.demo?.wechat_qr_url && base
     ? (methods.demo.wechat_qr_url.startsWith('http') ? methods.demo.wechat_qr_url : `${base.replace(/\/+$/, '')}${methods.demo.wechat_qr_url}`)
     : ''
@@ -242,7 +241,7 @@ export function AccountForm({ readBase, openServerEditor, authenticate, browserL
             </div>
             <div className={css.trialQrCopy}>
               <strong>微信扫码加群领体验码</strong>
-              <span className={css.trialQrBadge}>每人独享 ¥{trialYuan} 真实大模型预算</span>
+              <span className={css.trialQrBadge}>免费领取 · 一码一号</span>
               <p>扫码添加备注「内功台」进群领码；一码一号，解锁 NocoDB / Gitea 等 6 大企业真实 AI 工作台。</p>
             </div>
           </div>

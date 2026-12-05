@@ -89,7 +89,6 @@ export default function Login() {
   if (demo && !employeeAuth) {
     const systems = demo.systems && demo.systems.length > 0 ? demo.systems : [];
     const trialMode = !!demo.trial_code_required;
-    const trialYuan = demo.trial_budget_yuan || 5;
     return (
       <main className="demo-portal">
         <div className="demo-portal-inner">
@@ -121,13 +120,9 @@ export default function Login() {
                     ? isZh
                       ? `真实双老系统在线对接 · ${demo.reset || "定时"}自动重置`
                       : `Real Legacy Systems Connected · Resets ${demo.reset || "periodically"}`
-                    : trialMode
-                      ? isZh
-                        ? `双开源系统真实对接 · 凭体验码享每人 ¥${trialYuan} 额度`
-                        : `Real Systems Live · ¥${trialYuan} Desktop Trial Code`
-                      : isZh
-                        ? "双开源系统真实对接 · 在线实景体验"
-                        : "Real Systems Connected · Live Sandbox"}
+                    : isZh
+                      ? "双开源系统真实对接 · 在线实景体验"
+                      : "Real Systems Connected · Live Sandbox"}
                 </span>
                 {demo.next_reset && (
                   <span className="text-[#9aa6a0]">
@@ -143,8 +138,8 @@ export default function Login() {
                 <p className="max-w-xl text-[15px] leading-relaxed text-[#9aa6a0]">
                   {trialMode
                     ? isZh
-                      ? `当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），密钥统一托管在服务端，写操作默认开启人工确认。点击右侧可直接进入管理后台，桌面客户端凭微信群体验码享每人 ¥${trialYuan} 真实大模型额度。`
-                      : `Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live with server-held tokens and write approvals. Open the Admin Console directly on the right, or get a WeChat group trial code for the desktop app (¥${trialYuan} real LLM credit per customer).`
+                      ? "当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），密钥统一托管在服务端，写操作默认开启人工确认。点击右侧可直接进入管理后台，桌面客户端凭微信群体验码即开即用。"
+                      : "Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live with server-held tokens and write approvals. Open the Admin Console directly on the right, or grab a WeChat group trial code for the desktop app."
                     : isZh
                       ? "当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），所有令牌锁在服务端、写前强制人工确认，内置零成本流式演示模型与只增不改审计日志。"
                       : "Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live into this sandbox with server-held tokens, write confirmation locks, append-only audit logs, and a zero-cost streaming demo assistant."}
@@ -180,8 +175,8 @@ export default function Login() {
                   <div className="text-xs font-medium tracking-wider text-[#6c7872] uppercase">
                     {trialMode
                       ? isZh
-                        ? `下载 Demo 桌面端（凭体验码进入 · 每人 ¥${trialYuan} 真实大模型预算 · 内置 6 大实景工作台）`
-                        : `Download Demo Desktop App (Trial Code · ¥${trialYuan} Real LLM Budget · 6 Live Workbenches)`
+                        ? "下载 Demo 桌面端（凭体验码进入 · 内置 6 大实景工作台）"
+                        : "Download Demo Desktop App (Trial Code · 6 Live Workbenches)"
                       : isZh
                         ? "下载开箱免登录 Demo 桌面端（自动登录 · 内置 6 大实景工作台与原库内嵌）"
                         : "Download Demo Desktop App (Auto Sign-In · 6 Live Workbenches Built In)"}
@@ -236,8 +231,8 @@ export default function Login() {
                 <p className="text-[11px] leading-relaxed text-[#6c7872]">
                   {trialMode
                     ? isZh
-                      ? `安装打开后输入微信群领取的专属体验码即可进入「我的工作台」，独享 ¥${trialYuan} 真实大模型预算（采购风控 NocoDB、研发值班 Gitea 1.22、跨 5 系统高管驾驶舱、差旅/IT/CRM）。开源未公证构建：macOS 首次请右键选「打开」；Windows 选「更多信息 → 仍要运行」。`
-                      : `Enter your WeChat group trial code to enter the live Employee Workbench with a dedicated ¥${trialYuan} real LLM budget across NocoDB, Gitea 1.22, Executive 5-System Cockpit, Expense, ITSM & CRM. Unsigned build: macOS right-click → Open; Windows More info → Run anyway.`
+                      ? "安装打开后输入微信群领取的专属体验码即可进入「我的工作台」（采购风控 NocoDB、研发值班 Gitea 1.22、跨 5 系统高管驾驶舱、差旅/IT/CRM）。开源未公证构建：macOS 首次请右键选「打开」；Windows 选「更多信息 → 仍要运行」。"
+                      : "Enter your WeChat group trial code to open the live Employee Workbench across NocoDB, Gitea 1.22, Executive 5-System Cockpit, Expense, ITSM & CRM. Unsigned build: macOS right-click → Open; Windows More info → Run anyway."
                     : isZh
                       ? "打开即自动登录直达「我的工作台」，内含采购风控（NocoDB）、研发值班（Gitea 1.22）、高管驾驶舱（跨 5 系统）、差旅/IT/CRM 六大场景。开源未公证构建：macOS 首次请右键选「打开」；Windows 选「更多信息 → 仍要运行」。"
                       : "Launches straight into the live Employee Workbench with NocoDB Procurement, Gitea 1.22 R&D Ops, Executive 5-System Cockpit, Expense, ITSM & CRM. Unsigned build: macOS right-click → Open; Windows More info → Run anyway."}
@@ -308,13 +303,13 @@ export default function Login() {
                         {isZh ? "微信扫码加群领体验码" : "Scan WeChat for Trial Code"}
                       </span>
                       <span className="rounded-full bg-[#10a37f]/20 px-2 py-0.5 text-[11px] font-medium text-[#2fd4a8]">
-                        {isZh ? `每人 ¥${trialYuan} 真实大模型预算` : `¥${trialYuan} Real LLM`}
+                        {isZh ? "免费领取 · 一码一号" : "Free Trial Code"}
                       </span>
                     </div>
                     <p className="text-xs leading-5 text-[#9aa6a0]">
                       {isZh
-                        ? "扫码添加并备注「内功台」，进群即领桌面端专属体验码（一码一号，体验 NocoDB / Gitea 等 6 大 AI 工作台）；用完可联系顾问扩容或开启企业 POC。"
-                        : `Scan & note "Neigong" to join the WeChat group for your personal desktop trial code (¥${trialYuan} real LLM budget across all 6 apps).`}
+                        ? "扫码添加并备注「内功台」，进群即领桌面端专属体验码（独立账号，完整体验 NocoDB / Gitea 等 6 大 AI 工作台）；也欢迎交流私有部署或开启企业 POC。"
+                        : "Scan & note \"Neigong\" to join the WeChat group for your personal desktop trial code across all 6 live workbenches."}
                     </p>
                   </div>
                 </div>
@@ -328,7 +323,7 @@ export default function Login() {
                 <ol className="list-inside list-decimal space-y-1">
                   {trialMode ? (
                     <>
-                      <li>{isZh ? `微信扫码加群领取专属体验码（每人独享 ¥${trialYuan} 真实大模型预算）` : `Scan the WeChat QR to receive your personal ¥${trialYuan} desktop trial code`}</li>
+                      <li>{isZh ? "微信扫码加群领取桌面端专属体验码（一码一号，独立账号）" : "Scan the WeChat QR to receive your personal desktop trial code"}</li>
                       <li>{isZh ? "下载左侧 macOS / Windows Demo 客户端，输入体验码直达 6 大真实业务工作台" : "Download the macOS or Windows Demo app and enter your trial code to run all 6 workbenches"}</li>
                       <li>{isZh ? "点击上方按钮进入管理后台，查看 NocoDB / Gitea 连接配置与审计日志，并按 ⌘J 试用管理助手" : "Click above to open the Admin Console, inspect NocoDB / Gitea connections & audit logs, and try ⌘J"}</li>
                     </>

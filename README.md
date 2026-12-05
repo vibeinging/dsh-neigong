@@ -50,10 +50,10 @@
       · 零改源码直连真实 <strong>NocoDB 采购多维库</strong> 与 <strong>Gitea 1.22 代码库</strong>
     </td>
     <td width="33%" valign="top">
-      <strong>💻 桌面端实景体验（含 ¥5 额度）</strong><br /><br />
+      <strong>💻 桌面端实景体验（6 大工作台）</strong><br /><br />
       1. <a href="#2-下载桌面客户端macos--windows">下载预置体验版客户端</a>（Mac / Win）<br />
-      2. <a href="#交流群与领体验码">微信扫码加群</a> 领取专属体验码<br />
-      3. <strong>一码一号 · 每人独享 ¥5.00 真实大模型预算</strong>，解锁 6 大实景工作台与写前人工确认
+      2. <a href="#交流群与领体验码">微信扫码加群</a> 免费领取专属体验码<br />
+      3. <strong>一码一号 · 独立体验账号</strong>，解锁 6 大实景工作台与写前人工确认
     </td>
     <td width="33%" valign="top">
       <strong>🚀 30 秒内网私有部署</strong><br /><br />
@@ -334,7 +334,7 @@ flowchart LR
 ### 0. 先体验公开样板站（无需部署）
 
 - **在线门户与管理后台**：访问 **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)**，无需注册即可一键进入企业管理后台（含 `⌘J` 管理助手）、真实 **NocoDB 企业业务台**（`/demo-nocodb/`）与 **Gitea 1.22 研发代码库**（`/demo-gitea/xinghe-dev/erp-procurement-service`）。
-- **完整桌面端 AI 实景体验**：下载下方 **「预置体验版」** 桌面客户端，启动后扫码添加作者微信（备注 **`内功台`**）进群领取专属体验码（**一码一号，每人独享 ¥5.00 真实大模型预算，全生命周期保留**），即可畅享 6 大真实工作台与写前人工确认全流程。
+- **完整桌面端 AI 实景体验**：下载下方 **「预置体验版」** 桌面客户端，启动后扫码添加作者微信（备注 **`内功台`**）进群免费领取专属体验码（**一码一号，独立账号与工作台记录长期保留**），即可畅享 6 大真实工作台与写前人工确认全流程。
 
 ### 1. 启动服务端（管理后台与 MCP 网关）
 
@@ -427,14 +427,14 @@ curl -sSL http://<server>/setup.sh | sh
 
 ## 交流群与领体验码
 
-欢迎扫码加群领取 **桌面端专属体验码（每人独享 ¥5.00 真实大模型预算）**、交流私有化部署与传统老系统接入，或咨询企业 POC 交付与商业授权（也可在 [GitHub Discussions](https://github.com/vibeinging/dsh-neigong/discussions) / [Issues](https://github.com/vibeinging/dsh-neigong/issues) 留言）：
+欢迎扫码加群免费领取 **桌面端专属体验码**、交流私有化部署与传统老系统接入，或咨询企业 POC 交付与商业授权（也可在 [GitHub Discussions](https://github.com/vibeinging/dsh-neigong/discussions) / [Issues](https://github.com/vibeinging/dsh-neigong/issues) 留言）：
 
 <table>
   <tr>
     <td align="center" width="320">
       <img src="docs/assets/wechat-contact-qr.png" alt="作者微信二维码（扫码备注内功台进群领体验码）" width="180" /><br />
       <b>微信扫码加群领体验码 / 商业合作</b><br />
-      <sub>添加备注 <code>内功台</code> 拉入微信交流群，免费领取 ¥5 专属体验码或对接企业定制交付</sub>
+      <sub>添加备注 <code>内功台</code> 拉入微信交流群，免费领取桌面端专属体验码或对接企业定制交付</sub>
     </td>
     <td align="center" width="320">
       <img src="docs/assets/feishu-group-qr.png" alt="内功台飞书开源交流群永久二维码" width="180" /><br />
