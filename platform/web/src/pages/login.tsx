@@ -35,6 +35,7 @@ export default function Login() {
   const demo = methods.data?.demo ?? null;
   const ssoError = params.get("oidc_error");
   const reauth = params.get("reauth") === "1";
+  const manualLogin = params.get("manual") === "1";
   const hasExplicitNext = Boolean(params.get("next"));
   const demoSignedIn = Boolean(!loading && user && !reauth && demo && !employeeAuth);
   // 公开演示站根路径（无 ?next）始终展示体验门户（含微信领码二维码、三端下载与 NocoDB/Gitea 入口）；
@@ -304,6 +305,9 @@ export default function Login() {
                       }
                       className="size-[112px] rounded-md object-contain"
                     />
+                    <div className="demo-qr-pop" aria-hidden="true">
+                      <img src={demo.feishu_qr_url || demo.wechat_qr_url} alt="" />
+                    </div>
                   </div>
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -323,11 +327,11 @@ export default function Login() {
                     <p className="text-xs leading-5 text-[#9aa6a0]">
                       {demo.feishu_qr_url
                         ? isZh
-                          ? "飞书扫码直接加入开源交流群，查看群公告里的体验口令，在桌面客户端输入即可自动开通独立体验账号（解锁 NocoDB / Gitea 等 6 大 AI 工作台）。"
-                          : "Scan with Feishu to join our community group directly—paste the pinned passcode into the desktop app to auto-start all 6 live workbenches."
+                          ? "飞书扫码直接加入开源交流群，查看群公告里的体验口令，在桌面客户端输入即可自动开通独立体验账号（悬停二维码可放大）。"
+                          : "Scan with Feishu to join our community group directly—paste the pinned passcode into the desktop app to auto-start all 6 live workbenches (hover QR to enlarge)."
                         : isZh
-                          ? "扫码进群查看群公告体验口令，在桌面客户端输入即可自动开通独立体验账号。"
-                          : "Scan to join the community group and paste the pinned passcode into the desktop app."}
+                          ? "扫码进群查看群公告体验口令，在桌面客户端输入即可自动开通独立体验账号（悬停二维码可放大）。"
+                          : "Scan to join the community group and paste the pinned passcode into the desktop app (hover QR to enlarge)."}
                     </p>
                   </div>
                 </div>
@@ -361,49 +365,54 @@ export default function Login() {
                     {isZh ? "问题反馈、私有部署或商务合作（添加作者微信）" : "Feedback, Self-Hosting & Enterprise POC (WeChat)"}
                   </summary>
                   <div className="mt-3 flex items-center gap-3.5 rounded-xl border border-white/10 bg-black/25 p-3">
-                    <div className="shrink-0 rounded-lg bg-white p-1.5">
+                    <div className="demo-qr-frame !p-1.5">
                       <img
                         src={demo.wechat_qr_url}
                         alt={isZh ? "微信扫码反馈与商务联系" : "WeChat QR for feedback and commercial inquiries"}
                         className="size-[84px] rounded object-contain"
                       />
+                      <div className="demo-qr-pop" aria-hidden="true">
+                        <img src={demo.wechat_qr_url} alt="" />
+                      </div>
                     </div>
                     <div className="min-w-0 space-y-1">
                       <div className="font-medium text-[#f3f6f4]">{isZh ? "产品反馈与企业交付联系" : "Product Feedback & Enterprise POC"}</div>
                       <p className="leading-5 text-[#9aa6a0]">
                         {isZh
-                          ? "体验中遇到 Bug、有功能建议，或需要私有化部署、老系统定制接入与商业授权，欢迎微信扫码备注「内功台」直接沟通。"
-                          : "Scan on WeChat with note \"Neigong\" for product feedback, bug reports, enterprise POCs, or commercial licensing."}
+                          ? "体验中遇到 Bug、有功能建议，或需要私有化部署、老系统定制接入与商业授权，欢迎微信扫码备注「内功台」直接沟通（悬停二维码可放大）。"
+                          : "Scan on WeChat with note \"Neigong\" for product feedback, bug reports, enterprise POCs, or commercial licensing (hover QR to enlarge)."}
                       </p>
                     </div>
                   </div>
                 </details>
               )}
 
-              <details className="group border-t border-white/10 pt-3 text-xs text-[#9aa6a0]">
-                <summary className="cursor-pointer select-none hover:text-[#f3f6f4]">
-                  {trialMode
-                    ? isZh
-                      ? "使用其他账号登录"
-                      : "Sign in with another account"
-                    : isZh
-                      ? `手动输入账号登录（默认体验账号：${demo.username} / ${demo.password}）`
-                      : `Manual sign-in (${demo.username} / ${demo.password})`}
-                </summary>
-                <form onSubmit={submit} className="mt-4 space-y-3">
-                  <div>
-                    <label htmlFor="login-username" className="mb-1.5 block text-xs font-medium text-[#d1d8d4]">{t("login.username")}</label>
-                    <input id="login-username" className="h-10 w-full rounded-lg border border-white/15 bg-black/40 px-3 text-sm text-white outline-none focus:border-[#2fd4a8]" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} />
-                  </div>
-                  <div>
-                    <label htmlFor="login-password" className="mb-1.5 block text-xs font-medium text-[#d1d8d4]">{t("login.password")}</label>
-                    <PasswordInput id="login-password" label={t("login.password")} className="h-10 w-full rounded-lg border border-white/15 bg-black/40 px-3 text-sm text-white outline-none focus:border-[#2fd4a8]" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-                  </div>
-                  <button type="submit" disabled={busy || !username || !password} className="h-10 w-full rounded-lg border border-white/15 bg-white/10 text-sm font-medium text-white hover:bg-white/15 disabled:opacity-40">
-                    {t("login.submit")}
-                  </button>
-                </form>
-              </details>
+              {(!trialMode || manualLogin) && (
+                <details className="group border-t border-white/10 pt-3 text-xs text-[#9aa6a0]" open={manualLogin}>
+                  <summary className="cursor-pointer select-none hover:text-[#f3f6f4]">
+                    {trialMode
+                      ? isZh
+                        ? "使用其他账号登录"
+                        : "Sign in with another account"
+                      : isZh
+                        ? `手动输入账号登录（默认体验账号：${demo.username} / ${demo.password}）`
+                        : `Manual sign-in (${demo.username} / ${demo.password})`}
+                  </summary>
+                  <form onSubmit={submit} className="mt-4 space-y-3">
+                    <div>
+                      <label htmlFor="login-username" className="mb-1.5 block text-xs font-medium text-[#d1d8d4]">{t("login.username")}</label>
+                      <input id="login-username" className="h-10 w-full rounded-lg border border-white/15 bg-black/40 px-3 text-sm text-white outline-none focus:border-[#2fd4a8]" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} />
+                    </div>
+                    <div>
+                      <label htmlFor="login-password" className="mb-1.5 block text-xs font-medium text-[#d1d8d4]">{t("login.password")}</label>
+                      <PasswordInput id="login-password" label={t("login.password")} className="h-10 w-full rounded-lg border border-white/15 bg-black/40 px-3 text-sm text-white outline-none focus:border-[#2fd4a8]" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+                    </div>
+                    <button type="submit" disabled={busy || !username || !password} className="h-10 w-full rounded-lg border border-white/15 bg-white/10 text-sm font-medium text-white hover:bg-white/15 disabled:opacity-40">
+                      {t("login.submit")}
+                    </button>
+                  </form>
+                </details>
+              )}
             </section>
           </div>
         </div>
