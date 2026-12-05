@@ -45,7 +45,9 @@ export const panelCss = [
   '.ent-grid>.ent-w-metric{grid-column:span 6}',
   '.ent-grid>.ent-w-metric.ent-w-third{grid-column:span 4}',
   '@container (max-width:260px){.ent-grid>.ent-w-metric.ent-w-third{grid-column:span 12}}',
-  '@container (min-width:580px){.ent-grid>.ent-w-quarter{grid-column:span 3}.ent-grid>.ent-w-third{grid-column:span 4}.ent-grid>.ent-w-half{grid-column:span 6}.ent-grid>.ent-w-wide{grid-column:span 8}.ent-grid>.ent-w-full{grid-column:span 12}.ent-grid{gap:14px}}',
+  '@container (min-width:580px){.ent-grid>.ent-w-quarter{grid-column:span 3}.ent-grid>.ent-w-third{grid-column:span 4}.ent-grid>.ent-w-half{grid-column:span 6}.ent-grid>.ent-w-wide{grid-column:span 8}.ent-grid>.ent-w-full{grid-column:span 12}.ent-grid>[data-widget="table"].ent-w-half{grid-column:span 12}.ent-grid{gap:14px}}',
+  '@container (min-width:920px){.ent-grid>[data-widget="table"].ent-w-half{grid-column:span 6}}',
+  '@container (max-width:720px){.ent-row-actions-col{display:none}}',
   '.ent-card{transition:border-color .16s ease,box-shadow .16s ease}',
   '.ent-card:hover{border-color:color-mix(in srgb,var(--ee-accent) 32%,var(--ee-border))}',
   '.ent-card .ent-metric-refresh{opacity:.3;transition:opacity .15s ease;padding-inline:4px!important;min-width:22px!important;height:22px!important}',
@@ -216,7 +218,7 @@ export function tableView(h: H, index: number, widget: WorkbenchWidget, state: W
               h('thead', null, h('tr', null,
                 expandable ? h('th', { key: 'toggle', style: { ...th, width: 18, paddingLeft: 14, paddingRight: 0 } }) : null,
                 ...columns.map((column, c) => h('th', { key: c, style: { ...th, paddingLeft: c === 0 && !expandable ? 16 : 10, textAlign: column.format === 'money' || column.format === 'number' || column.format === 'compact' ? 'right' : 'left' } }, column.title)),
-                actions.length ? h('th', { key: 'actions', style: { ...th, paddingRight: 16, textAlign: 'right' } }, '操作') : null)),
+                actions.length ? h('th', { key: 'actions', className: expandable ? 'ent-row-actions-col' : undefined, style: { ...th, paddingRight: 16, textAlign: 'right' } }, '操作') : null)),
               h('tbody', null, ...rows.flatMap((row, r) => {
                 const expanded = open === r
                 const line = h('tr', { key: r, className: 'ent-row', style: { cursor: expandable ? 'pointer' : 'default', background: expanded ? 'var(--ee-soft)' : undefined }, onClick: expandable ? () => handlers.toggleRow?.(index, r) : undefined },
@@ -230,7 +232,7 @@ export function tableView(h: H, index: number, widget: WorkbenchWidget, state: W
                     const numeric = column.format === 'money' || column.format === 'number' || column.format === 'compact'
                     return h('td', { key: c, style: { ...td, paddingLeft: c === 0 && !expandable ? 16 : 10, fontWeight: c === 0 ? 550 : 400, textAlign: numeric ? 'right' : 'left' }, title: String(formatValue(value, column.format === 'status' ? undefined : column.format) ?? '') }, cell(h, value, column.format))
                   }),
-                  actions.length ? h('td', { key: 'actions', style: { ...td, paddingRight: 16, textAlign: 'right', maxWidth: 'none' }, onClick: (event: any) => event?.stopPropagation?.() },
+                  actions.length ? h('td', { key: 'actions', className: expandable ? 'ent-row-actions-col' : undefined, style: { ...td, paddingRight: 16, textAlign: 'right', maxWidth: 'none' }, onClick: (event: any) => event?.stopPropagation?.() },
                     h('span', { style: { display: 'inline-flex', gap: 6 } },
                       ...actions.map((action, a) => {
                         const key = `${index}:row:${r}:${a}`
@@ -326,7 +328,11 @@ function xyChart(h: H, kind: 'line' | 'bar', data: ChartData) {
     ]
   })
   const ticks = n <= 1 ? [0] : n <= 6 ? data.labels.map((_, i) => i) : [0, Math.floor((n - 1) / 2), n - 1]
-  const shortLabel = (lbl: string) => (n >= 5 && lbl.length > 8 ? `${lbl.slice(0, 7)}…` : lbl)
+  const shortLabel = (lbl: string) => {
+    const asciiOnly = /^[\x20-\x7e]+$/.test(lbl)
+    const maxLen = asciiOnly ? 11 : 7
+    return n >= 5 && lbl.length > maxLen ? `${lbl.slice(0, maxLen - 1)}…` : lbl
+  }
   const xLabels = ticks.map(i => h('text', { key: `x${i}`, x: xMid(i), y: H - 5, textAnchor: 'middle', fontSize: 10, fill: 'currentColor', fillOpacity: 0.65 },
     shortLabel(data.labels[i]),
     h('title', null, data.labels[i])))

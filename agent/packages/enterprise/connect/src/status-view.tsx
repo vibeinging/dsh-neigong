@@ -86,6 +86,12 @@ export function EnterprisePanelView({ title, state, actions, connectionControls 
   const { data, failed, failure, busy, notice, doctor } = state
   const me = data?.me
   const quota = effectiveQuota(data?.usage)
+  const costLimitFen = data?.usage?.quota?.monthly_cost_limit_fen
+  const costUsedFen = data?.usage?.quota?.month_cost_fen ?? 0
+  const hasCostBudget = typeof costLimitFen === 'number'
+  const costRemainingFen = hasCostBudget ? Math.max(0, costLimitFen - costUsedFen) : 0
+  const costRatio = hasCostBudget && costLimitFen > 0 ? Math.min(1, Math.max(0, costUsedFen / costLimitFen)) : hasCostBudget ? 1 : 0
+  const formatYuan = (fen: number) => `¥${(fen / 100).toFixed(2)}`
 
   return <div className={css.panel} data-ent-ui="panel" data-ent-state={me ? 'connected' : failed ? 'disconnected' : 'loading'}>
     <header className={css.header}>
@@ -111,10 +117,20 @@ export function EnterprisePanelView({ title, state, actions, connectionControls 
       </section>
       <section className={css.card} aria-labelledby="ent-panel-quota">
         <div className={css.row}>
-          <h3 id="ent-panel-quota">本月额度</h3>
-          {quota && <Tag tone={quota.usedRatio >= 0.9 ? 'warning' : 'neutral'}>剩余 {quota.remainingPercent}%</Tag>}
+          <h3 id="ent-panel-quota">{hasCostBudget ? '专属费用预算' : '本月额度'}</h3>
+          {hasCostBudget
+            ? <Tag tone={costLimitFen <= 0 || costRatio >= 0.85 ? 'warning' : 'neutral'}>
+                {costLimitFen <= 0 ? '只读参观' : `剩余 ${formatYuan(costRemainingFen)}`}
+              </Tag>
+            : quota && <Tag tone={quota.usedRatio >= 0.9 ? 'warning' : 'neutral'}>剩余 {quota.remainingPercent}%</Tag>}
         </div>
-        {quota === undefined ? <p>额度信息不可用</p> : quota === null ? <p>不限额</p> : <>
+        {hasCostBudget ? <>
+          <p>{formatYuan(costUsedFen)} / {formatYuan(costLimitFen)}</p>
+          {costLimitFen > 0 && <div className={css.meter} role="progressbar" aria-label="已用预算"
+            aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(costRatio * 100)}>
+            <div data-low={costRatio >= 0.85} style={{ width: `${Math.max(costRatio * 100, 3)}%` }} />
+          </div>}
+        </> : quota === undefined ? <p>额度信息不可用</p> : quota === null ? <p>不限额</p> : <>
           <p>{formatTokens(quota.used)} / {formatTokens(quota.limit)}</p>
           <div className={css.meter} role="progressbar" aria-label="已用额度"
             aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(quota.usedRatio * 100)}>
@@ -157,7 +173,24 @@ export function EnterpriseHeaderView({ data, failed, onClick }: {
 }) {
   const me = data?.me
   const quota = effectiveQuota(data?.usage)
-  const label = !me ? failed ? '企业 · 未连接' : '企业 · 检查中' : me.admin_live ? `管理模式 · ${adminRemaining(me)}` : quota ? `企业模型 · 剩余 ${quota.remainingPercent}%` : quota === null ? '企业模型 · 不限额' : `企业模型 · ${me.username}`
+  const costLimitFen = data?.usage?.quota?.monthly_cost_limit_fen
+  const costUsedFen = data?.usage?.quota?.month_cost_fen ?? 0
+  const costLabel = typeof costLimitFen === 'number'
+    ? (costLimitFen <= 0
+        ? '只读体验账号'
+        : `企业模型 · 余额 ¥${(Math.max(0, costLimitFen - costUsedFen) / 100).toFixed(2)}`)
+    : undefined
+  const label = !me
+    ? (failed ? '企业 · 未连接' : '企业 · 检查中')
+    : me.admin_live
+      ? `管理模式 · ${adminRemaining(me)}`
+      : costLabel
+        ? costLabel
+        : quota
+          ? `企业模型 · 剩余 ${quota.remainingPercent}%`
+          : quota === null
+            ? '企业模型 · 不限额'
+            : `企业模型 · ${me.username}`
   return <Button size="sm" icon={<IconUsersOutlineRegular size={14} aria-hidden="true" />}
     onClick={onClick} className={css.trigger}
     data-ent-ui="header" data-ent-state={me ? 'connected' : failed ? 'disconnected' : 'loading'}

@@ -363,10 +363,15 @@ export function EmployeeWorkbench({
     for (const entry of orderedApps) {
       const first = (entry.app.starters ?? []).find(t => t.trim())
       if (first) out.push({ key: `${entry.app.name}:${first}`, entry, text: first })
-      if (out.length >= 6) return out
+      if (out.length >= 4) return out
     }
     return out
   }, [orderedApps])
+
+  const namedSessions = useMemo(
+    () => recentSessions.filter(s => s.title && s.title !== '未命名会话'),
+    [recentSessions],
+  )
 
   const defaultSlots = useMemo<DashboardSlot[]>(() => {
     const slots: DashboardSlot[] = []
@@ -392,10 +397,10 @@ export function EmployeeWorkbench({
     // 4. 预算用量与快捷任务（双卡成对 6+6）
     slots.push({ id: 'sys:quota', size: 'md' })
     if (starters.length > 0) slots.push({ id: 'sys:starters', size: 'md' })
-    else if (recentSessions.length > 0) slots.push({ id: 'sys:sessions', size: 'md' })
+    else if (namedSessions.length > 0) slots.push({ id: 'sys:sessions', size: 'md' })
 
     // 5. 其余动态有数据或读取异常时展示，避免空卡片破坏视觉节奏
-    if (recentSessions.length > 0 && starters.length > 0) slots.push({ id: 'sys:sessions', size: 'md' })
+    if (namedSessions.length > 0 && starters.length > 0) slots.push({ id: 'sys:sessions', size: 'lg' })
     if (error) {
       slots.push({ id: 'sys:team', size: 'md' })
     } else if (picks.length > 0) {
@@ -406,7 +411,7 @@ export function EmployeeWorkbench({
     if ((activity?.installed.length ?? 0) > 0) slots.push({ id: 'sys:plugins', size: 'md' })
     if ((activity?.contributions.length ?? 0) > 0) slots.push({ id: 'sys:shares', size: 'md' })
     return slots
-  }, [activity?.contributions.length, activity?.installed.length, activity?.picks_scope, appWidgets, authored?.assets.length, error, picks.length, recentSessions.length, starters.length])
+  }, [activity?.contributions.length, activity?.installed.length, activity?.picks_scope, appWidgets, authored?.assets.length, error, namedSessions.length, picks.length, starters.length])
 
   const activeSlots = useMemo(() => {
     const source = customSlots ?? defaultSlots
@@ -636,7 +641,12 @@ export function EmployeeWorkbench({
             ? <ul className={`${css.appGrid}${slot.size === 'lg' ? ` ${css.appGridWide}` : ''}`}>
                 {orderedApps.map((entry) => {
                   const busy = openingKey === entry.app.name
-                  const conns = (entry.app.connections ?? []).slice(0, 2).map(c => CONN_TAG_LABELS[c] ?? c)
+                  const rawConns = (entry.app.connections ?? []).filter(c => c && c !== 'app')
+                  const badge = rawConns.length >= 3
+                    ? `跨 ${rawConns.length} 系统`
+                    : rawConns[0]
+                      ? (CONN_TAG_LABELS[rawConns[0]] ?? rawConns[0])
+                      : undefined
                   const liveWeb = Boolean(entry.app.workbench?.panes?.some(p => p.type === 'web'))
                   return <li
                     key={entry.app.name}
@@ -646,22 +656,27 @@ export function EmployeeWorkbench({
                     tabIndex={0}
                     onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !busy) { e.preventDefault(); void openApp(entry) } }}
                   >
-                    <span className={css.appTileIcon} aria-hidden="true">{appIconFallback(entry.app)}</span>
-                    <div className={css.appTileCopy}>
-                      <div className={css.appTileTitleRow}>
-                        <strong>{entry.app.title}</strong>
-                        {conns.length > 0 && <span className={css.appTileTag}>{conns[0]}</span>}
+                    <div className={css.appTileHead}>
+                      <span className={css.appTileIcon} aria-hidden="true">{appIconFallback(entry.app)}</span>
+                      <div className={css.appTileCopy}>
+                        <strong title={entry.app.title}>{entry.app.title}</strong>
+                        {entry.app.description && <small title={entry.app.description}>{entry.app.description}</small>}
                       </div>
-                      {entry.app.description && <small>{entry.app.description}</small>}
                     </div>
-                    <Button
-                      size="sm"
-                      variant={liveWeb ? 'primary' : 'outline'}
-                      disabled={busy}
-                      onClick={(e) => { e.stopPropagation(); void openApp(entry) }}
-                    >
-                      {busy ? '打开中…' : entryAction(entry)}
-                    </Button>
+                    <div className={css.appTileFoot}>
+                      <div className={css.appTileTags}>
+                        {badge && <span className={css.appTileTag}>{badge}</span>}
+                        {liveWeb && <span className={css.appTileWeb}>实时原库</span>}
+                      </div>
+                      <Button
+                        size="sm"
+                        variant={liveWeb ? 'primary' : 'outline'}
+                        disabled={busy}
+                        onClick={(e) => { e.stopPropagation(); void openApp(entry) }}
+                      >
+                        {busy ? '打开中…' : entryAction(entry)}
+                      </Button>
+                    </div>
                   </li>
                 })}
               </ul>

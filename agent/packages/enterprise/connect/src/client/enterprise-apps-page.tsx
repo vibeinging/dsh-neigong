@@ -62,7 +62,7 @@ function connectionBadges(app: CatalogApp): string[] {
   const seen = new Set<string>()
   const out: string[] = []
   const push = (slug?: string) => {
-    if (!slug || seen.has(slug)) return
+    if (!slug || slug === 'app' || seen.has(slug)) return
     seen.add(slug)
     out.push(CONNECTION_LABELS[slug] ?? slug)
   }
@@ -71,6 +71,12 @@ function connectionBadges(app: CatalogApp): string[] {
     for (const w of pane.widgets ?? []) push(w.source?.connection)
   }
   return out.slice(0, 4)
+}
+
+function categoryLabel(raw?: string, flagship = false): string {
+  if (!raw) return flagship ? '真实开源系统' : '高频效率'
+  if (raw === '示例') return '高频效率'
+  return raw
 }
 
 export function EnterpriseAppsPage({
@@ -110,7 +116,7 @@ export function EnterpriseAppsPage({
     const map = new Map<string, number>()
     for (const entry of sorted) {
       if (!entry.enabled) continue
-      const cat = entry.app.category || (isFlagship(entry.app) ? '真实开源系统' : '日常办公')
+      const cat = categoryLabel(entry.app.category, isFlagship(entry.app))
       map.set(cat, (map.get(cat) ?? 0) + 1)
     }
     return [...map.entries()]
@@ -119,7 +125,7 @@ export function EnterpriseAppsPage({
   const filtered = useMemo(() => {
     const kw = query.trim().toLocaleLowerCase()
     return sorted.filter((entry) => {
-      const cat = entry.app.category || (isFlagship(entry.app) ? '真实开源系统' : '日常办公')
+      const cat = categoryLabel(entry.app.category, isFlagship(entry.app))
       if (category === 'optional') {
         if (entry.enabled) return false
       } else if (category !== 'all') {
@@ -330,7 +336,7 @@ export function EnterpriseAppsPage({
               核心业务样板间（直连真实企业系统）
             </h2>
           </div>
-          <ul className={css.grid}>
+          <ul className={`${css.grid}${flagshipList.length >= 3 ? ` ${css.gridThree}` : ''}`}>
             {flagshipList.map(entry => renderCard(entry, true))}
           </ul>
         </div>

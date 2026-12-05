@@ -342,9 +342,10 @@
 
 .appTile {
   display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 12px 14px;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
   border-radius: 13px;
   border: 1px solid var(--wb-edge);
   background: var(--wb-subtle);
@@ -365,12 +366,19 @@
     var(--wb-subtle);
 }
 
+.appTileHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .appTileIcon {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
   border: 1px solid var(--wb-edge);
   background: var(--wb-card);
@@ -382,21 +390,41 @@
   min-width: 0;
 }
 
-.appTileTitleRow {
+.appTileFoot {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--wb-edge) 70%, transparent);
+}
+
+.appTileTags {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
+  flex-wrap: wrap;
 }
 
 .appTileTag {
   flex: none;
-  padding: 1px 6px;
+  padding: 1.5px 6.5px;
   border-radius: 5px;
   font-size: 10.5px;
   font-weight: 600;
   color: var(--wb-accent);
   background: color-mix(in srgb, var(--wb-accent) 12%, transparent);
+}
+
+.appTileWeb {
+  flex: none;
+  padding: 1.5px 6.5px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #3b82f6;
+  background: color-mix(in srgb, #3b82f6 11%, transparent);
 }
 
 .appTileCopy strong {
@@ -517,13 +545,20 @@ button.statChip:hover {
 /* System widget: Starter chips */
 .starterChips {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  min-width: 0;
 }
 
 .starterChip {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
   padding: 9px 12px;
   border-radius: 11px;
   border: 1px solid var(--wb-edge);
@@ -534,6 +569,11 @@ button.statChip:hover {
   font-size: 13px;
   cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.starterChip svg {
+  flex: none;
+  opacity: 0.6;
 }
 
 .starterChip:hover:not(:disabled) {

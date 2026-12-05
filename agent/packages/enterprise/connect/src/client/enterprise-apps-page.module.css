@@ -217,13 +217,14 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 13px;
-  padding: 18px 20px;
+  gap: 12px;
+  padding: 16px 18px;
   border-radius: 16px;
   border: 1px solid var(--ap-edge);
   background: var(--ap-card);
   box-shadow: var(--ap-shadow);
   min-width: 0;
+  overflow: hidden;
   transition: border-color 160ms ease, transform 160ms ease, background-color 160ms ease;
 }
 
@@ -358,7 +359,9 @@
 
 .starters {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+  min-width: 0;
 }
 
 .starterBtn {
@@ -366,6 +369,10 @@
   align-items: center;
   gap: 7px;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
   padding: 7px 10px;
   border-radius: 9px;
   border: 1px solid var(--ap-edge);
@@ -376,6 +383,10 @@
   text-align: left;
   cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.starterBtn svg {
+  flex: none;
 }
 
 .starterBtn:hover:not(:disabled) {
