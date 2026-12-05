@@ -122,6 +122,9 @@ export function DemoBar({ demo, className }: { demo: DemoSite; className?: strin
             {t("shell.demoProtectedBadge")}
           </span>
           <span>{demo.reset ? t("shell.demoReset", { reset: demo.reset }) : t("shell.demo")}</span>
+          <Link to="/login" className="font-medium whitespace-nowrap text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
+            体验门户 / 领 ¥5 体验码与下载桌面端 ↗
+          </Link>
         </span>
       )}
       {demo.next_reset && (

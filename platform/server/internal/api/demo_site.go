@@ -197,7 +197,7 @@ var demoSiteBlocked = map[string]bool{
 	"DELETE /api/admin/agent-releases/{id}":      true,
 }
 
-const demoSiteMsg = "演示站已开启只读保护，暂不支持修改系统配置、额度或签发密钥；如需完整管理权限，请参考 deploy/README.md 30 秒私有部署。"
+const demoSiteMsg = "演示站已开启只读保护，暂不支持修改系统配置、额度或签发密钥；如需完整管理权限，使用官方 Docker 镜像 3 分钟私有化部署即可。"
 
 func demoSiteRefuse(w http.ResponseWriter, r *http.Request) {
 	writeErr(w, http.StatusForbidden, demoSiteMsg)

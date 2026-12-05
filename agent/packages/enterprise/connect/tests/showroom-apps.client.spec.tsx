@@ -114,8 +114,8 @@ it('EmployeeWorkbench shows live yuan budget gauge and compact KPI footer in 4-u
   const readWidgetData = vi.fn(async () => ({ value: { n: 5 } }))
   const page = render(
     <EmployeeWorkbench
-      owner="trial-user"
-      username="星火体验官"
+      owner="trial_xha4rp7wg7"
+      username="trial_xha4rp7wg7"
       monthlyCostLimitFen={500}
       monthCostFen={125}
       apps={apps}
@@ -131,6 +131,8 @@ it('EmployeeWorkbench shows live yuan budget gauge and compact KPI footer in 4-u
 
   expect(await page.findByText('¥1.25')).toBeTruthy()
   expect(page.getByText('剩余 ¥3.75')).toBeTruthy()
+  expect(page.getByRole('heading', { name: /星河体验官/ })).toBeTruthy()
+  expect(page.queryByText(/trial_xha4rp7wg7/)).toBeNull()
   const kpi = page.getByRole('region', { name: '监控物料' })
   expect(kpi.getAttribute('data-size')).toBe('sm')
   expect(within(kpi).getByText('应用 1')).toBeTruthy()

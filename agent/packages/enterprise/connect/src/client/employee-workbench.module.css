@@ -1061,13 +1061,17 @@ button.statChip:hover {
 /* Widget Gallery Modal */
 .galleryModal[role='dialog'] {
   width: min(680px, 100%);
-  max-height: min(82vh, 720px);
+  max-height: min(84vh, 720px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .galleryControls {
   display: grid;
   gap: 10px;
   margin-bottom: 14px;
+  flex: none;
 }
 
 .galleryGroups {
@@ -1080,30 +1084,42 @@ button.statChip:hover {
   height: 28px;
   padding: 0 11px;
   border-radius: 999px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  background: #f4f4f4;
-  color: var(--dsw-alias-label-secondary);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: #f3f4f6;
+  color: #4b5563;
   font: inherit;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.galleryTab:hover {
+  background: #e5e7eb;
+  color: #111827;
 }
 
 :global(body[data-ds-dark-theme]) .galleryTab {
-  border-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.1);
   background: #232323;
+  color: #a3a3a3;
+}
+
+:global(body[data-ds-dark-theme]) .galleryTab:hover {
+  background: #2e2e2e;
+  color: #f5f5f5;
 }
 
 .galleryTab[aria-selected='true'] {
-  background: #0d0d0d;
-  border-color: #0d0d0d;
-  color: #ffffff;
+  background: #111827 !important;
+  border-color: #111827 !important;
+  color: #ffffff !important;
 }
 
 :global(body[data-ds-dark-theme]) .galleryTab[aria-selected='true'] {
-  background: #ffffff;
-  border-color: #ffffff;
-  color: #0d0d0d;
+  background: #f5f5f5 !important;
+  border-color: #f5f5f5 !important;
+  color: #111827 !important;
 }
 
 .galleryGrid {
@@ -1112,9 +1128,9 @@ button.statChip:hover {
   gap: 10px;
   list-style: none;
   margin: 0;
-  padding: 0;
-  max-height: 46vh;
-  overflow: auto;
+  padding: 2px 2px 10px;
+  max-height: min(42vh, 360px);
+  overflow-y: auto;
 }
 
 .galleryCard {
@@ -1199,6 +1215,16 @@ button.statChip:hover {
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  background: var(--dsw-alias-bg-layer-1, #ffffff);
+  position: relative;
+  z-index: 2;
+}
+
+:global(body[data-ds-dark-theme]) .galleryFooter {
+  border-top-color: rgba(255, 255, 255, 0.1);
+  background: var(--dsw-alias-bg-layer-1, #1e1e1e);
 }
 
 .galleryEmpty {

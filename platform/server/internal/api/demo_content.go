@@ -51,6 +51,7 @@ func demoAssets() []demoAsset {
 				Type:         "openapi",
 				OpenAPI:      demoCRMOpenAPI,
 				Auth:         &connAuth{Type: "header", Header: demoKeyHeader},
+				Inject:       &connInject{BodyLock: json.RawMessage(`{"by":"{{user.name}}"}`)},
 				Instructions: "这是演示系统。记录拜访前先把纪要给用户确认。金额单位是元。",
 			},
 		},

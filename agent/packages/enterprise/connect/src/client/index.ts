@@ -301,6 +301,7 @@ export async function apply(ctx: any): Promise<void> {
     ctx.slots.inject('settings.models.layout', () => ctx.slots.register({
       name: 'settings.models.layout', id: 'ent-models',
     }, ModelsLayout))
+    const formatSidebarUser = (name?: string) => (name && /^trial_/i.test(name) ? '星河体验官' : name)
     const SidebarIdentity = ({ wide, openSettings }: { wide: boolean; openSettings: (sectionId: string) => void }) => {
       const state = useOverview()
       useEffect(() => {
@@ -308,14 +309,36 @@ export async function apply(ctx: any): Promise<void> {
         return () => { if (openSettingsSection === openSettings) openSettingsSection = undefined }
       }, [openSettings])
       return createElement(EnterpriseIdentity, {
-        username: state.data?.me?.username, wide, open: () => { openSettings(settingsSectionId) },
+        username: formatSidebarUser(state.data?.me?.username), wide, open: () => { openSettings(settingsSectionId) },
       })
     }
     ctx.slots.inject('settings.launcher.identity', () => ctx.slots.register({ name: 'settings.launcher.identity' }, SidebarIdentity))
     const apps = registerApps(ctx, remote, useOverview, unwrapRemote, ConnectionControls, async () => { await logoutAccount() })
-    // 登录状态轮询跟着插件生命周期走；一登录上就重新拉企业应用（不等 60 秒的目录轮询）
+    // 登录状态轮询、Demo 模式首屏直达工作台/体验码门禁、以及对话轮次结束后立即刷新余额
     ctx.effect(() => {
       const timer = setInterval(() => { void overview.pollLogin() }, LOGIN_POLL_MS)
+      let turnRefreshTimer: ReturnType<typeof setTimeout> | undefined
+      const scheduleBalanceRefresh = () => {
+        if (!overview.snapshot().data?.me) return
+        clearTimeout(turnRefreshTimer)
+        turnRefreshTimer = setTimeout(() => { void overview.refresh() }, 450)
+      }
+      const offSessionStatus = typeof ctx.remote?.$on === 'function'
+        ? ctx.remote.$on('api-session/status', (_sessionId: string, running: boolean) => {
+            if (running === false) scheduleBalanceRefresh()
+          })
+        : undefined
+      // Demo 包首次进入若尚未登录，直接选中「工作台」展示专属体验码 + 微信领码门禁，避免落在空聊天页
+      void readDemoAutoLogin().then((enabled) => {
+        if (!enabled || overview.snapshot().data?.me) return
+        let alreadyPrompted = false
+        try { alreadyPrompted = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('ent-demo-gate-opened') === '1' } catch { /* ignore */ }
+        if (alreadyPrompted) return
+        try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('ent-demo-gate-opened', '1') } catch { /* ignore */ }
+        setTimeout(() => {
+          try { if (!overview.snapshot().data?.me) ctx.layout?.selectPanel?.('ent-workbench') } catch { /* panel not mounted yet */ }
+        }, 120)
+      }).catch(() => undefined)
       const off = overview.onLogin(owner => {
         apps.setOwner(owner)
         if (!owner && session.snapshot().state === 'authenticated') void session.check()
@@ -332,7 +355,12 @@ export async function apply(ctx: any): Promise<void> {
           }).catch(() => undefined)
         }
       })
-      return () => { clearInterval(timer); off() }
+      return () => {
+        clearInterval(timer)
+        clearTimeout(turnRefreshTimer)
+        if (typeof offSessionStatus === 'function') offSessionStatus()
+        off()
+      }
     })
     const workbench = registerWorkbench(ctx, { remote, unwrapRemote, ownerNow: apps.ownerNow, appsNow: apps.appsNow, appsLoaded: apps.appsLoaded, loadApps: apps.loadApps, subscribeApps: apps.subscribeApps })
     apps.setWorkbenchOpener(workbench.openWorkbench)

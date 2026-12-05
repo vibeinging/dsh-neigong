@@ -419,10 +419,6 @@ export function EmployeeWorkbench({
   }, [appWidgetMap, customSlots, defaultSlots])
 
   const pinnedIds = useMemo(() => new Set(activeSlots.map(slot => slot.id)), [activeSlots])
-  const unpinnedAppWidgetCount = useMemo(
-    () => appWidgets.filter(w => !pinnedIds.has(w.id)).length,
-    [appWidgets, pinnedIds],
-  )
 
   const commitSlots = (next: DashboardSlot[]) => {
     setCustomSlots(next)
@@ -742,7 +738,7 @@ export function EmployeeWorkbench({
               </button>
               <button type="button" className={css.statChip} onClick={() => { setGalleryOpen(true) }}>
                 <span>可用小组件</span>
-                <strong>{appWidgets.length}</strong>
+                <strong>{galleryItems.length}</strong>
               </button>
               <div className={css.statChip}>
                 <span>累计 Token</span>
@@ -873,15 +869,17 @@ export function EmployeeWorkbench({
     }
   }
 
+  const displayName = username && /^trial_/i.test(username) ? '星河体验官' : username
+
   return <section className={css.page} data-ent-workbench aria-label="我的工作台">
     <div className={css.content}>
       <header className={css.topbar}>
         <div className={css.greeting}>
-          <h1>{username ? `${greetingByHour()}，${username}` : '我的工作台'}</h1>
+          <h1>{displayName ? `${greetingByHour()}，${displayName}` : '我的工作台'}</h1>
           <p className={css.identity}>
-            {username && <><IconUserOutlineRegular size={14} aria-hidden="true" /><span>{username}</span></>}
+            {displayName && <><IconUserOutlineRegular size={14} aria-hidden="true" /><span>{displayName}</span></>}
             {department && <><span aria-hidden="true">·</span><span>{department}</span></>}
-            {!username && <span>企业智能后台小组件仪表盘</span>}
+            {!displayName && <span>企业智能后台小组件仪表盘</span>}
           </p>
         </div>
         <div className={css.topActions}>
@@ -891,7 +889,7 @@ export function EmployeeWorkbench({
             icon={<IconPlusOutlineRegular size={14} aria-hidden="true" />}
             onClick={() => { setGalleryOpen(true) }}
           >
-            添加小组件{unpinnedAppWidgetCount > 0 ? ` (${unpinnedAppWidgetCount})` : ''}
+            添加小组件
           </Button>
           <Button
             variant={editing ? 'primary' : 'outline'}

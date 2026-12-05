@@ -47,6 +47,7 @@
 
     a { color: inherit; text-decoration: none; }
     button { font-family: inherit; }
+    section[id] { scroll-margin-top: 76px; }
     :focus-visible { outline: 2px solid var(--emerald-bright); outline-offset: 3px; }
 
     .container,
@@ -4324,7 +4325,9 @@
               </div>
             </div>
             <div class="terminal-body">
-              <pre class="code-pre" id="server-code">curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-deploy-compose.tar.gz | tar xz
+              <pre class="code-pre" id="server-code">curl -fsSL \
+  https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-deploy-compose.tar.gz \
+  | tar xz
 cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
               <p class="terminal-note" id="server-note" data-i18n="termServerDockerNote">启动后访问 http://localhost:8080 即可配置模型、传统系统接口与组织架构。</p>
             </div>
@@ -4340,7 +4343,7 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
             </div>
             <div class="terminal-body">
               <pre class="code-pre" id="client-code">curl -sSL http://&lt;server&gt;/setup.sh | sh</pre>
-              <p class="terminal-note" data-i18n="termClientNote">将 &lt;server&gt; 替换为企业内网地址，自动完成设备码绑定与私服索引配置，零密钥落地。</p>
+              <p class="terminal-note" data-i18n="termClientNote">将 &lt;server&gt; 替换为企业内网地址（Windows PowerShell 执行 irm http://&lt;server&gt;/setup.ps1 | iex），自动完成设备码绑定与私服索引配置，零密钥落地。</p>
             </div>
           </div>
         </div>
@@ -4668,7 +4671,7 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           termServerDockerNote: '启动后访问 http://localhost:8080 即可配置模型、传统系统接口与组织架构。',
           termServerBinaryNote: '单文件 Go 二进制内嵌管理台、接入插件与 L3 官方扩展，零运行时依赖；需连接已有 PostgreSQL 数据库。',
           termClientTitle: '员工端（本地工作台一条命令接入）',
-          termClientNote: '将 <server> 替换为企业内网地址，自动完成设备码绑定与私服索引配置，零密钥落地。',
+          termClientNote: '将 <server> 替换为企业内网地址（Windows PowerShell 执行 irm http://<server>/setup.ps1 | iex），自动完成设备码绑定与私服索引配置，零密钥落地。',
           desktopDlTitle: '桌面客户端下载（macOS / Windows · 预置体验版 + 纯净企业标准版）',
           desktopDlAll: '全部 6 个安装包 ↗',
           desktopDlDemoLabel: '✨ 预置体验版（内置体验站地址 · 加群领专属体验码，一码一号独享 ¥5.00 真实大模型预算）',
@@ -4885,7 +4888,7 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           termServerDockerNote: 'Open http://localhost:8080 to configure models, traditional APIs, and directory sync.',
           termServerBinaryNote: 'Single Go binary embeds the web UI, connect plugin, and L3 official pack with zero runtime dependencies; connects to your existing PostgreSQL.',
           termClientTitle: 'Employee Client (One-Line Onboarding)',
-          termClientNote: 'Replace <server> with your intranet URL. Syncs workbenches with zero secrets on employee laptops.',
+          termClientNote: 'Replace <server> with your intranet URL (Windows PowerShell: irm http://<server>/setup.ps1 | iex). Syncs workbenches with zero secrets on employee laptops.',
           desktopDlTitle: 'Desktop App Downloads (macOS / Windows · Trial-Code Demo + Clean Enterprise)',
           desktopDlAll: 'All 6 Installers ↗',
           desktopDlDemoLabel: '✨ Trial-Code Demo Edition (Pre-pointed to Live Sandbox · Claim ¥5.00 Personal Budget via WeChat)',
@@ -5506,7 +5509,7 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
         var codeEl = document.getElementById('server-code');
         var noteEl = document.getElementById('server-note');
         if (mode === 'docker') {
-          codeEl.textContent = 'curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-deploy-compose.tar.gz | tar xz\ncd dsh-neigong-deploy && ./install.sh pg';
+          codeEl.textContent = 'curl -fsSL \\\n  https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-deploy-compose.tar.gz \\\n  | tar xz\ncd dsh-neigong-deploy && ./install.sh pg';
           noteEl.textContent = i18n[currentLang].termServerDockerNote;
         } else {
           codeEl.textContent = 'curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/latest/download/dsh-neigong-linux-amd64.tar.gz | tar xz\nDSH_NEIGONG_DSN="postgres://user:pass@127.0.0.1:5432/dsh_ent?sslmode=disable" \\\nDSH_NEIGONG_SECRET_KEY="$(openssl rand -base64 32)" \\\n./dsh-neigong';

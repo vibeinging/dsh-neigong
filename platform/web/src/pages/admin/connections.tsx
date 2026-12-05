@@ -1,22 +1,35 @@
+import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Plus } from "lucide-react";
+import { PackageOpen, Plus } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApi } from "../../lib/use-api";
+import { useStore } from "../../lib/store";
 import { assetPath, scopeSummary } from "../../lib/hub";
 import { LoadState } from "../../components/api-ui";
 import { useScopeOptions } from "../../components/scope-dialog";
-import { Badge, Button, Card, PageHeader, Empty } from "../../components/ui";
+import { Badge, Button, Card, Notice, PageHeader, Empty } from "../../components/ui";
 import { EeJwtKeysCard, PermissionLevelBadge } from "../../components/connection-identity";
 import { InstallExtensionButton } from "../../components/extension-install";
+
+const DEMO_CONN_READONLY_MSG = "演示站已开启只读保护，暂不支持新增企业连接或安装扩展；如需体验完整系统接入与凭据托管，使用官方 Docker 镜像 3 分钟私有化部署即可。";
 
 export default function AdminConnections() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { notify } = useStore();
   const hub = useApi(api.hub);
   const info = useApi(api.connectInfo);
+  const authMethods = useApi(api.authMethods);
   const opts = useScopeOptions();
   const conns = (hub.data?.assets ?? []).filter((a) => a.kind === "connection");
+  const isDemo = !!authMethods.data?.demo;
+  const [demoTip, setDemoTip] = useState(false);
+
+  const showDemoReadOnly = () => {
+    setDemoTip(true);
+    notify(DEMO_CONN_READONLY_MSG);
+  };
 
   return (
     <div>
@@ -25,13 +38,24 @@ export default function AdminConnections() {
         desc={t("connections.desc")}
         actions={
           <div className="flex flex-wrap gap-2">
-            <InstallExtensionButton />
-            <Button onClick={() => navigate("/assets/new?kind=connection")}>
+            {isDemo ? (
+              <Button variant="secondary" onClick={showDemoReadOnly}>
+                <PackageOpen size={15} /> {t("extensions.install")}
+              </Button>
+            ) : (
+              <InstallExtensionButton />
+            )}
+            <Button onClick={() => (isDemo ? showDemoReadOnly() : navigate("/assets/new?kind=connection"))}>
               <Plus size={15} /> {t("connections.add")}
             </Button>
           </div>
         }
       />
+      {demoTip && (
+        <Notice role="status" className="mb-4">
+          {DEMO_CONN_READONLY_MSG}
+        </Notice>
+      )}
       {info.data && (
         <p className="mb-4 text-sm text-neutral-600">
           {t("asset.howConnection", { server: info.data.server_name, slug: "<…>" })}

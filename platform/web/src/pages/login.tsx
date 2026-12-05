@@ -35,8 +35,20 @@ export default function Login() {
   const demo = methods.data?.demo ?? null;
   const ssoError = params.get("oidc_error");
   const reauth = params.get("reauth") === "1";
-  // 普通员工的短期授权会话（auth_only）只自动跳回 /device 或 /confirm/:id，留在管理后台登录页则允许切换管理员账号
-  if (!loading && user && !reauth && (!user.auth_only || employeeAuth)) return <Navigate to={next} replace />;
+  const hasExplicitNext = Boolean(params.get("next"));
+  const demoSignedIn = Boolean(!loading && user && !reauth && demo && !employeeAuth);
+  // 公开演示站根路径（无 ?next）始终展示体验门户（含微信领码二维码、三端下载与 NocoDB/Gitea 入口）；
+  // 需等 authMethods 加载完毕再判定是否为演示站，避免已登录用户在首帧 methods.data 尚未返回时被提前跳回 /admin。
+  if (!loading && !methods.loading && user && !reauth && (!user.auth_only || employeeAuth) && (!demo || employeeAuth || hasExplicitNext)) {
+    return <Navigate to={next} replace />;
+  }
+  if (methods.loading && !methods.data && !employeeAuth) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-background">
+        <Spinner size={20} className="text-neutral-400" />
+      </main>
+    );
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -58,6 +70,10 @@ export default function Login() {
 
   const enterDemoAdmin = async () => {
     if (!demo || busy) return;
+    if (demoSignedIn) {
+      navigate(next, { replace: true });
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -289,12 +305,20 @@ export default function Login() {
                       ? "正在进入管理后台…"
                       : "Entering…"
                     : trialMode
-                      ? isZh
-                        ? "一键只读进入管理后台"
-                        : "Enter Admin Console (Read-Only)"
-                      : isZh
-                        ? "一键免密进入管理后台"
-                        : "Enter Admin Console (1-Click)"}
+                      ? demoSignedIn
+                        ? isZh
+                          ? "继续参观只读管理后台"
+                          : "Continue to Read-Only Console"
+                        : isZh
+                          ? "一键只读进入管理后台"
+                          : "Enter Admin Console (Read-Only)"
+                      : demoSignedIn
+                        ? isZh
+                          ? "继续进入管理后台"
+                          : "Continue to Admin Console"
+                        : isZh
+                          ? "一键免密进入管理后台"
+                          : "Enter Admin Console (1-Click)"}
                 </span>
                 {!busy && <ArrowRight size={17} aria-hidden />}
               </button>
@@ -350,7 +374,13 @@ export default function Login() {
 
               <details className="group border-t border-white/10 pt-3 text-xs text-[#9aa6a0]">
                 <summary className="cursor-pointer select-none hover:text-[#f3f6f4]">
-                  {isZh ? `手动输入账号登录（默认体验账号：${demo.username} / ${demo.password}）` : `Manual sign-in (${demo.username} / ${demo.password})`}
+                  {trialMode
+                    ? isZh
+                      ? "使用其他账号登录"
+                      : "Sign in with another account"
+                    : isZh
+                      ? `手动输入账号登录（默认体验账号：${demo.username} / ${demo.password}）`
+                      : `Manual sign-in (${demo.username} / ${demo.password})`}
                 </summary>
                 <form onSubmit={submit} className="mt-4 space-y-3">
                   <div>
