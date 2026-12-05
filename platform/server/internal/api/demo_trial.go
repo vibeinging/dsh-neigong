@@ -22,7 +22,7 @@ import (
 const (
 	defaultTrialBudgetFen     = int64(500) // 每人默认 ¥5.00
 	defaultGroupDailyCap      = 50         // 群口令全站每 24h 默认最多自动开通 50 个新体验账号
-	defaultGroupIPDailyCap    = 3          // 群口令单 IP 每 24h 默认最多自动开通 3 个新体验账号
+	defaultGroupIPDailyCap    = 20         // 群口令单 IP 每 24h 默认最多自动开通 20 个新体验账号（兼容企业同网评测）
 	groupTrialCodePrefix      = "GP-"
 	trialCodeAlphabet         = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 )

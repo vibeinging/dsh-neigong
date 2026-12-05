@@ -195,7 +195,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	native := r.URL.Path == "/api/auth/login" && !browserRequest(r)
 	if s.opts.DemoSite != nil && s.opts.DemoSite.TrialCodeRequired && native && username == strings.ToLower(strings.TrimSpace(s.opts.DemoSite.Username)) {
-		writeErr(w, http.StatusForbidden, "体验站客户端请使用专属体验码登录（微信扫码加群获取，每人 ¥5 预算）；admin 仅限网页管理后台只读参观")
+		writeErr(w, http.StatusForbidden, "体验站桌面端请使用飞书交流群体验口令登录（扫码进群获取）")
 		return
 	}
 	via := "web"

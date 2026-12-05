@@ -1194,7 +1194,7 @@ func (s *Server) handleAdminAssistantToolCall(
 
 	// 演示站兜底：严禁通过管理助手排队任何写操作
 	if s.opts.DemoSite != nil {
-		return "演示站管理后台 AI 助手仅开放只读查询（无付费预算），暂不支持修改系统配置。", true, nil
+		return "当前体验环境暂不支持通过管理后台助手修改系统配置，如需完整读写能力请私有化部署。", true, nil
 	}
 
 	// 所有写操作与高危操作（effWrite & effDanger）：强制生成服务端确认卡片，绝不自动执行！
