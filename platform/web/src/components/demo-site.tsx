@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowRight, Lock, MessageSquareText } from "lucide-react";
+import { ArrowRight, MessageSquareText, Sparkles } from "lucide-react";
 import type { DemoPersona, DemoSite } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { CopyBox, Notice, Spinner, cx } from "./ui";
@@ -117,13 +117,13 @@ export function DemoBar({ demo, className }: { demo: DemoSite; className?: strin
         </>
       ) : (
         <span className="inline-flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-            <Lock size={12} aria-hidden />
+          <span className="inline-flex items-center gap-1 rounded-full bg-brand-500/12 px-2 py-0.5 text-xs font-semibold text-brand-700 dark:text-brand-300">
+            <Sparkles size={12} aria-hidden />
             {t("shell.demoProtectedBadge")}
           </span>
           <span>{demo.reset ? t("shell.demoReset", { reset: demo.reset }) : t("shell.demo")}</span>
           <Link to="/login" className="font-medium whitespace-nowrap text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
-            体验门户 / 领 ¥5 体验码与下载桌面端 ↗
+            返回体验门户与桌面端下载 ↗
           </Link>
         </span>
       )}

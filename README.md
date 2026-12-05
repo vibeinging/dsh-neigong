@@ -44,9 +44,9 @@
 <table>
   <tr>
     <td width="33%" valign="top">
-      <strong>👀 10 秒在线参观（免注册）</strong><br /><br />
+      <strong>👀 10 秒在线体验（免注册）</strong><br /><br />
       直接打开 <a href="https://neigong.mediaprogram.cn"><strong>线上体验站</strong></a>：<br />
-      · 只读参观完整企业管理后台与只读 <code>⌘J</code> AI 助手<br />
+      · 一键免密进入完整企业管理后台与 <code>⌘J</code> AI 助手<br />
       · 零改源码直连真实 <strong>NocoDB 采购多维库</strong> 与 <strong>Gitea 1.22 代码库</strong>
     </td>
     <td width="33%" valign="top">
@@ -333,7 +333,7 @@ flowchart LR
 
 ### 0. 先体验公开样板站（无需部署）
 
-- **在线门户与只读管理后台**：访问 **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)**，无需注册即可只读参观完整企业管理后台（含零费用预算只读 `⌘J` 助手）、真实 **NocoDB 企业业务台**（`/demo-nocodb/`）与 **Gitea 1.22 研发代码库**（`/demo-gitea/xinghe-dev/erp-procurement-service`）。
+- **在线门户与管理后台**：访问 **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)**，无需注册即可一键进入企业管理后台（含 `⌘J` 管理助手）、真实 **NocoDB 企业业务台**（`/demo-nocodb/`）与 **Gitea 1.22 研发代码库**（`/demo-gitea/xinghe-dev/erp-procurement-service`）。
 - **完整桌面端 AI 实景体验**：下载下方 **「预置体验版」** 桌面客户端，启动后扫码添加作者微信（备注 **`内功台`**）进群领取专属体验码（**一码一号，每人独享 ¥5.00 真实大模型预算，全生命周期保留**），即可畅享 6 大真实工作台与写前人工确认全流程。
 
 ### 1. 启动服务端（管理后台与 MCP 网关）

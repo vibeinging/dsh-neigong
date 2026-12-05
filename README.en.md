@@ -44,9 +44,9 @@
 <table>
   <tr>
     <td width="33%" valign="top">
-      <strong>👀 10-Second Live Tour (No Sign-Up)</strong><br /><br />
+      <strong>👀 10-Second Live Sandbox (No Sign-Up)</strong><br /><br />
       Open the <a href="https://neigong.mediaprogram.cn"><strong>Public Sandbox</strong></a>:<br />
-      · Read-only tour of the full Admin Console &amp; read-only <code>⌘J</code> AI assistant<br />
+      · One-click access to the full Admin Console &amp; <code>⌘J</code> AI assistant<br />
       · Live unmodified <strong>NocoDB Procurement DB</strong> &amp; <strong>Gitea 1.22</strong> repositories
     </td>
     <td width="33%" valign="top">
@@ -329,7 +329,7 @@ See [Verified Legacy Integrations](integrations/README.md) and [Official Extensi
 
 ### 0. Try the Live Sandbox First (Zero Setup)
 
-- **Web Portal & Read-Only Admin Console**: Visit **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)** to explore the read-only Admin Console (zero-budget read-only `⌘J` assistant), live unmodified **NocoDB** (`/demo-nocodb/`), and live **Gitea 1.22** (`/demo-gitea/xinghe-dev/erp-procurement-service`).
+- **Web Portal & Admin Console**: Visit **[https://neigong.mediaprogram.cn](https://neigong.mediaprogram.cn)** for one-click access to the full Admin Console (with `⌘J` assistant), live unmodified **NocoDB** (`/demo-nocodb/`), and live **Gitea 1.22** (`/demo-gitea/xinghe-dev/erp-procurement-service`).
 - **Full Desktop AI Showroom**: Download the **Demo Desktop Edition** below and scan WeChat (note `Neigong`) to receive your personal trial code (**1 code = 1 isolated account with ¥5.00 real LLM budget, preserved across sessions**).
 
 ### 1. Start the Control Plane (Admin Console & MCP Gateway)

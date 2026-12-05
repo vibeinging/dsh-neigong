@@ -123,11 +123,11 @@ export default function Login() {
                       : `Real Legacy Systems Connected · Resets ${demo.reset || "periodically"}`
                     : trialMode
                       ? isZh
-                        ? `真实双老系统在线对接 · 凭体验码享每人 ¥${trialYuan} 预算 · 后台只读开放`
-                        : `Real Legacy Systems Live · ¥${trialYuan} Trial Code · Read-Only Console`
+                        ? `双开源系统真实对接 · 凭体验码享每人 ¥${trialYuan} 额度`
+                        : `Real Systems Live · ¥${trialYuan} Desktop Trial Code`
                       : isZh
-                        ? "真实双老系统在线对接 · 管理后台只读保护"
-                        : "Real Legacy Systems Connected · Read-Only Console"}
+                        ? "双开源系统真实对接 · 在线实景体验"
+                        : "Real Systems Connected · Live Sandbox"}
                 </span>
                 {demo.next_reset && (
                   <span className="text-[#9aa6a0]">
@@ -143,8 +143,8 @@ export default function Login() {
                 <p className="max-w-xl text-[15px] leading-relaxed text-[#9aa6a0]">
                   {trialMode
                     ? isZh
-                      ? `当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），所有令牌锁在服务端、写前强制人工确认。管理后台面向全员只读开放（⌘J AI 助手只读零预算）；桌面端凭微信群专属体验码进入，每人独享 ¥${trialYuan} 真实大模型预算。`
-                      : `Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live with server-held tokens and write approvals. The admin console is open read-only to all visitors (with zero-budget read-only ⌘J AI); desktop apps use a WeChat group trial code with a ¥${trialYuan} real LLM budget per customer.`
+                      ? `当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），密钥统一托管在服务端，写操作默认开启人工确认。点击右侧可直接进入管理后台，桌面客户端凭微信群体验码享每人 ¥${trialYuan} 真实大模型额度。`
+                      : `Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live with server-held tokens and write approvals. Open the Admin Console directly on the right, or get a WeChat group trial code for the desktop app (¥${trialYuan} real LLM credit per customer).`
                     : isZh
                       ? "当前体验站已零改源码接入两套官方原版开源系统（NocoDB 企业业务台 + Gitea 1.22 研发库），所有令牌锁在服务端、写前强制人工确认，内置零成本流式演示模型与只增不改审计日志。"
                       : "Two unmodified open-source systems (NocoDB + Gitea 1.22) are wired live into this sandbox with server-held tokens, write confirmation locks, append-only audit logs, and a zero-cost streaming demo assistant."}
@@ -247,23 +247,11 @@ export default function Login() {
               <div className="flex flex-wrap gap-4 pt-1 text-xs text-[#9aa6a0]">
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck size={14} className="text-[#2fd4a8]" />
-                  {trialMode
-                    ? isZh
-                      ? "管理后台全员只读参观，防篡改配置与盗刷 Key"
-                      : "Read-only admin console protects sandbox config & keys"
-                    : isZh
-                      ? "已锁定破坏性删除，多人同时体验互不打架"
-                      : "Anti-clash protection enabled"}
+                  {isZh ? "服务端集中托管密钥 · 全链路审计留痕" : "Server-held tokens · Full audit trail"}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Sparkles size={14} className="text-[#2fd4a8]" />
-                  {trialMode
-                    ? isZh
-                      ? "后台 ⌘J AI 助手保持只读零预算免费体验"
-                      : "⌘J admin assistant stays read-only & free to try"
-                    : isZh
-                      ? "进后台按 ⌘J 可直接体验流式 AI 助手调真实工具"
-                      : "Press ⌘J inside to try the streaming AI assistant"}
+                  {isZh ? "进后台按 ⌘J 即可体验 AI 管理助手" : "Press ⌘J inside to try the AI admin assistant"}
                 </span>
               </div>
             </section>
@@ -271,22 +259,12 @@ export default function Login() {
             <section className="demo-action-card space-y-5">
               <div>
                 <h2 className="text-xl font-semibold text-[#f3f6f4]">
-                  {trialMode
-                    ? isZh
-                      ? "一键只读参观管理后台"
-                      : "Inspect Read-Only Control Plane"
-                    : isZh
-                      ? "一键进入内功台管理后台"
-                      : "Enter Control Plane"}
+                  {isZh ? "体验管理后台" : "Explore Admin Console"}
                 </h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-[#9aa6a0]">
-                  {trialMode
-                    ? isZh
-                      ? "免填密码直接以只读权限查看企业连接、接口回放、微应用、组织权限与审计日志，并可按 ⌘J 免费试用只读 AI 助手。"
-                      : "Explore live connections, API replay, micro-apps, RBAC & audit logs with read-only access and zero-budget read-only ⌘J AI."
-                    : isZh
-                      ? "免填密码直接登录，以管理员视角查看企业连接、接口回放、微应用、组织权限与审计日志。"
-                      : "Sign in with one click to explore real connections, live API replay, micro-apps, RBAC & audit logs."}
+                  {isZh
+                    ? "免填密码一键进入，查看企业连接、接口回放、微应用编排、组织权限与审计日志，并可按 ⌘J 试用管理助手。"
+                    : "One-click access to live connections, API replay, micro-apps, RBAC, audit logs, and the ⌘J admin assistant."}
                 </p>
               </div>
 
@@ -304,21 +282,13 @@ export default function Login() {
                     ? isZh
                       ? "正在进入管理后台…"
                       : "Entering…"
-                    : trialMode
-                      ? demoSignedIn
-                        ? isZh
-                          ? "继续参观只读管理后台"
-                          : "Continue to Read-Only Console"
-                        : isZh
-                          ? "一键只读进入管理后台"
-                          : "Enter Admin Console (Read-Only)"
-                      : demoSignedIn
-                        ? isZh
-                          ? "继续进入管理后台"
-                          : "Continue to Admin Console"
-                        : isZh
-                          ? "一键免密进入管理后台"
-                          : "Enter Admin Console (1-Click)"}
+                    : demoSignedIn
+                      ? isZh
+                        ? "继续体验管理后台"
+                        : "Continue to Admin Console"
+                      : isZh
+                        ? "一键进入管理后台"
+                        : "Enter Admin Console"}
                 </span>
                 {!busy && <ArrowRight size={17} aria-hidden />}
               </button>
@@ -360,7 +330,7 @@ export default function Login() {
                     <>
                       <li>{isZh ? `微信扫码加群领取专属体验码（每人独享 ¥${trialYuan} 真实大模型预算）` : `Scan the WeChat QR to receive your personal ¥${trialYuan} desktop trial code`}</li>
                       <li>{isZh ? "下载左侧 macOS / Windows Demo 客户端，输入体验码直达 6 大真实业务工作台" : "Download the macOS or Windows Demo app and enter your trial code to run all 6 workbenches"}</li>
-                      <li>{isZh ? "点击上方按钮只读参观管理后台，查看 NocoDB / Gitea 接口回放并按 ⌘J 免费试用只读 AI 助手" : "Open the read-only Admin Console to replay live NocoDB / Gitea APIs and try ⌘J AI free"}</li>
+                      <li>{isZh ? "点击上方按钮进入管理后台，查看 NocoDB / Gitea 连接配置与审计日志，并按 ⌘J 试用管理助手" : "Click above to open the Admin Console, inspect NocoDB / Gitea connections & audit logs, and try ⌘J"}</li>
                     </>
                   ) : (
                     <>

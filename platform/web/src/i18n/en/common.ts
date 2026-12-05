@@ -39,9 +39,9 @@ export default {
       admin: "You opened this page from the Agent terminal and were signed in automatically with employee access only. Sign in with your password to use admin features.",
       action: "Sign in with password",
     },
-    demoProtectedBadge: "Read-only demo",
-    demo: "Public demo: the admin console is read-only for all visitors (with zero-budget read-only ⌘J assistant); desktop apps require a WeChat group trial code with a ¥5 real LLM budget per customer.",
-    demoReset: "Public demo: admin mutations and key issuance are locked to protect the sandbox (resets {{reset}}); workbench apps & ⌘J assistant stay interactive.",
+    demoProtectedBadge: "Live Sandbox",
+    demo: "Public sandbox showcasing live connections, micro-apps, and audit logs. Self-host in 3 minutes for full configuration.",
+    demoReset: "Public sandbox (resets {{reset}}). Self-host in 3 minutes for permanent private deployment.",
     demoPersona: {
       you: "Demo: you are {{name}} ({{dept}} · {{title}}).",
       tryInAgent: "The web page shows the app's workbench. Connect the Agent terminal, type /{{app}} and ask \"{{q}}\".",

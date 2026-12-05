@@ -12,7 +12,7 @@ import { Badge, Button, Card, Notice, PageHeader, Empty } from "../../components
 import { EeJwtKeysCard, PermissionLevelBadge } from "../../components/connection-identity";
 import { InstallExtensionButton } from "../../components/extension-install";
 
-const DEMO_CONN_READONLY_MSG = "演示站已开启只读保护，暂不支持新增企业连接或安装扩展；如需体验完整系统接入与凭据托管，使用官方 Docker 镜像 3 分钟私有化部署即可。";
+const DEMO_CONN_READONLY_MSG = "当前为公开体验环境，暂不开放新增连接；3 分钟私有部署后即可接入任意企业内部系统。";
 
 export default function AdminConnections() {
   const { t } = useTranslation();
