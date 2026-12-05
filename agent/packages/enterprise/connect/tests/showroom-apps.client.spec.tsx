@@ -167,15 +167,16 @@ it('workbench table supports inline search filtering and row detail drawer with 
       refresh: vi.fn(),
       send,
       sending: new Set<string>(),
-      formValue: () => '',
+      formValues: () => ({}),
       setFormValue: vi.fn(),
       formError: () => '',
+      setFormError: vi.fn(),
       expandedRow: () => expandedRowIdx,
       toggleRow: vi.fn(),
       tableFilter: () => currentFilter,
       setTableFilter: (_k, v) => { currentFilter = v },
     }
-    return render(panelView(createElement, pane, { data: { 0: { status: 'ok', value: rows } } }, handlers))
+    return render(panelView(createElement, pane, { data: { 0: { status: 'ready', value: rows } } }, handlers))
   }
 
   // > 4 rows renders search box & shows all 5 rows
