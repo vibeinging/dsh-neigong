@@ -3369,8 +3369,8 @@
           </p>
 
           <div class="hero-ctas">
-            <a href="https://neigong.mediaprogram.cn" target="_blank" rel="noopener" class="btn-primary" data-i18n="heroDemo">在线体验 Demo ↗</a>
-            <a href="#deploy" class="btn-secondary" data-i18n="heroPrimary">30 秒内网部署</a>
+            <a href="https://neigong.mediaprogram.cn" target="_blank" rel="noopener" class="btn-primary" data-i18n="heroDemo">在线参观体验站 ↗</a>
+            <a href="#deploy" class="btn-secondary" data-i18n="heroPrimary">下载桌面端 · 领 ¥5 体验码</a>
             <a href="#scenarios" class="btn-secondary" data-i18n="heroSecondary">选场景看视频</a>
           </div>
         </div>
@@ -3464,7 +3464,7 @@
                 <div class="bezel-sweep" aria-hidden="true"></div>
                 <div class="window-chrome">
                   <div class="chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-                  <span class="chrome-title" id="hero-front-title">agent / ERP 采购与库存调度工作台</span>
+                  <span class="chrome-title" id="hero-front-title">agent / 首页 Bento 工作台 · 4 列实时 KPI + 6 大样板间</span>
                   <div class="chrome-right">
                     <span class="chrome-badge is-live" id="badge-agent">
                       <span class="live-dot" aria-hidden="true"></span>
@@ -3474,9 +3474,10 @@
                   </div>
                 </div>
                 <div class="front-img-stage">
-                  <img src="./assets/agent-erp-procurement-workbench.png" data-hero-img="erp" class="is-active" alt="ERP 采购与库存调度工作台实景">
-                  <img src="./assets/agent-expense-workbench.png" data-hero-img="expense" alt="财务与差旅报销稽核工作台实景">
-                  <img src="./assets/agent-crm-workbench.png" data-hero-img="crm" alt="销售 CRM 客户拜访与续约风控工作台实景">
+                  <img src="./assets/showroom-workbench-home.png" data-hero-img="home" class="is-active" alt="内功台桌面端首页 Bento 工作台：4 列实时 KPI、6 大样板间启动器与 NocoDB 实时库存表">
+                  <img src="./assets/showroom-apps-hub.png" data-hero-img="hub" alt="侧边栏企业应用独立样板间陈列页：3x2 平衡矩阵与一键指令">
+                  <img src="./assets/showroom-nocodb-workbench.png" data-hero-img="nocodb" alt="NocoDB 采购风控与补货决策台：实时预算余额、表内筛选与行详情抽屉">
+                  <img src="./assets/showroom-gitea-workbench.png" data-hero-img="gitea" alt="Gitea 1.22 研发值班与变更排障台：全宽 PR 与故障工单表及跨系统排障">
                 </div>
               </div>
             </div>
@@ -3484,17 +3485,21 @@
 
           <!-- Single Minimal Switcher Capsule -->
           <div class="stage-switcher" role="group" aria-label="切换首屏实景">
-            <button type="button" class="stage-tab" data-hero-scene="erp" aria-pressed="true">
+            <button type="button" class="stage-tab" data-hero-scene="home" aria-pressed="true">
               <span class="tab-dot" aria-hidden="true"></span>
-              <span data-i18n="sceneErp">ERP 采购比价</span>
+              <span data-i18n="sceneHome">首页工作台</span>
             </button>
-            <button type="button" class="stage-tab" data-hero-scene="expense" aria-pressed="false">
+            <button type="button" class="stage-tab" data-hero-scene="hub" aria-pressed="false">
               <span class="tab-dot" aria-hidden="true"></span>
-              <span data-i18n="sceneExpense">财务差旅报销</span>
+              <span data-i18n="sceneHub">企业应用 3×2</span>
             </button>
-            <button type="button" class="stage-tab" data-hero-scene="crm" aria-pressed="false">
+            <button type="button" class="stage-tab" data-hero-scene="nocodb" aria-pressed="false">
               <span class="tab-dot" aria-hidden="true"></span>
-              <span data-i18n="sceneCrm">销售 CRM 续约</span>
+              <span data-i18n="sceneNocodb">NocoDB 采购台</span>
+            </button>
+            <button type="button" class="stage-tab" data-hero-scene="gitea" aria-pressed="false">
+              <span class="tab-dot" aria-hidden="true"></span>
+              <span data-i18n="sceneGitea">Gitea 研发台</span>
             </button>
             <span class="stage-divider" aria-hidden="true"></span>
             <button type="button" class="stage-swap-btn" id="hero-focus-swap" aria-pressed="false">
@@ -4172,7 +4177,7 @@
                   <span class="sec-item-title"><span class="sec-item-dot" aria-hidden="true"></span><span data-i18n="secF4Title">数据库级只增不改审计 + 算力控费</span></span>
                   <button type="button" class="sec-proof-btn" data-sec-prod="audit" data-i18n="secF4Btn">查看审计日志 →</button>
                 </div>
-                <p class="sec-item-desc" data-i18n="secF4Desc">PostgreSQL 引擎级触发器强制只增不改：管理操作、后台 AI 助手对话、传统系统调用与写单确认全程留痕（员工端本地对话不出电脑），配合部门级 Token 用量月报做到出事可查、成本可控。</p>
+                <p class="sec-item-desc" data-i18n="secF4Desc">PostgreSQL 引擎级触发器强制只增不改：管理操作、后台 AI 助手对话、传统系统调用与写单确认全程留痕（员工端本地对话不出电脑），配合账号级 Token 与人民币费用双限额管控，做到出事可查、成本可控。</p>
               </div>
             </div>
           </div>
@@ -4185,10 +4190,10 @@
       <div class="container">
         <div class="promo-head">
           <div class="promo-head-copy">
-            <div class="section-eyebrow" data-i18n="prodEyebrow">CONTROL PLANE · ENTERPRISE GOVERNANCE</div>
-            <h2 class="section-heading" data-i18n="prodHeading">上线后管得住：应用、严选、算力与审计一体治理</h2>
+            <div class="section-eyebrow" data-i18n="prodEyebrow">SHOWROOM &amp; CONTROL PLANE · 桌面端样板间与企业管控台</div>
+            <h2 class="section-heading" data-i18n="prodHeading">桌面端开箱惊艳，管理台上线后管得住</h2>
             <p class="promo-sub" data-i18n="prodSub">
-              左侧切换企业管控模块，右侧直接查看内功台管理后台与员工能力中心高清实景（点击画面支持 1:1 放大核验）。
+              左侧切换桌面客户端样板间与企业管控模块，右侧直接核验 1440×900 实机高清画面（点击画面支持 1:1 放大核验）。
             </p>
           </div>
         </div>
@@ -4197,12 +4202,25 @@
           <!-- LEFT RAIL: 3 GOVERNANCE MODULES (SAME COMPONENT AS #scenarios) -->
           <aside class="company-rail" role="group" aria-label="选择管控模块">
             <div class="company-rail-head">
-              <span class="company-rail-title" data-i18n="prodRailTitle">选择管控模块</span>
-              <span class="company-rail-count">03</span>
+              <span class="company-rail-title" data-i18n="prodRailTitle">选择实景模块</span>
+              <span class="company-rail-count">04</span>
             </div>
 
             <div class="company-rail-list">
-              <button type="button" class="company-item" data-prod-mod="apps" aria-pressed="true">
+              <button type="button" class="company-item" data-prod-mod="showroom" aria-pressed="true">
+                <div class="ci-top">
+                  <div class="ci-name-wrap">
+                    <span class="ci-icon" aria-hidden="true">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="12" x="3" y="4" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/></svg>
+                    </span>
+                    <span class="ci-name" data-i18n="prodModShowroomName">桌面客户端样板间</span>
+                  </div>
+                  <span class="ci-dur" data-i18n="prodModShowroomDur">6 实景</span>
+                </div>
+                <div class="ci-pain" data-i18n="prodModShowroomDesc">Bento 工作台、企业应用 3×2 矩阵、NocoDB / Gitea 双台与体验码登录</div>
+              </button>
+
+              <button type="button" class="company-item" data-prod-mod="apps" aria-pressed="false">
                 <div class="ci-top">
                   <div class="ci-name-wrap">
                     <span class="ci-icon" aria-hidden="true">
@@ -4248,7 +4266,7 @@
             <div class="promo-stage-chrome">
               <div class="promo-stage-left">
                 <div class="mac-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-                <span class="promo-stage-title" id="prod-stage-title">应用商城管理 · 模拟任职</span>
+                <span class="promo-stage-title" id="prod-stage-title">首页 Bento 工作台</span>
               </div>
               <div class="promo-stage-actions">
                 <div class="company-sub-bar" id="prod-sub-bar"></div>
@@ -4260,7 +4278,13 @@
             </div>
 
             <div class="prod-img-stage" id="prod-img-stage">
-              <img src="./assets/console-apps-market.png" data-prod-img="apps" class="is-active" alt="管理后台应用商城管理与模拟目标任职预演">
+              <img src="./assets/showroom-workbench-home.png" data-prod-img="wbHome" class="is-active" alt="内功台桌面端首页 Bento 工作台：4 列实时 KPI、6 大样板间与 NocoDB 实时库存表">
+              <img src="./assets/showroom-workbench-budget.png" data-prod-img="wbBudget" alt="内功台首页工作台下半区：CRM 续约表、近 6 月差旅柱状图、实时费用预算与快捷任务">
+              <img src="./assets/showroom-apps-hub.png" data-prod-img="wbHub" alt="侧边栏企业应用样板间陈列页：3x2 平衡矩阵、分类筛选与一键发起指令">
+              <img src="./assets/showroom-nocodb-workbench.png" data-prod-img="wbNocodb" alt="NocoDB 采购风控与补货决策台：顶部实时余额、表内检索与行详情抽屉">
+              <img src="./assets/showroom-gitea-workbench.png" data-prod-img="wbGitea" alt="Gitea 1.22 研发值班与变更排障台：全宽 PR/工单台账与跨系统排障">
+              <img src="./assets/showroom-trial-login.png" data-prod-img="wbLogin" alt="桌面端专属体验码与微信扫码加群领码登录页">
+              <img src="./assets/console-apps-market.png" data-prod-img="apps" alt="管理后台应用商城管理与模拟目标任职预演">
               <img src="./assets/console-review.png" data-prod-img="review" alt="管理后台部门应用审核队列与共享范围设置">
               <img src="./assets/agent-capability-center.png" data-prod-img="cap" alt="员工端企业能力中心：已获批部门应用、技能与个人助手">
               <img src="./assets/console-dsh-market-import.png" data-prod-img="market" alt="管理后台内功台严选市场（neigong-market）：按行业一键勾选装机包与 L2/L3 静态安检">
@@ -4325,16 +4349,22 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           <div class="terminal-head">
             <span class="terminal-title">
               <div class="mac-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-              <span data-i18n="desktopDlTitle">桌面客户端下载（macOS / Windows · 开箱免登录 Demo 版 + 纯净企业标准版）</span>
+              <span data-i18n="desktopDlTitle">桌面客户端下载（macOS / Windows · 预置体验版 + 纯净企业标准版）</span>
             </span>
             <a href="https://github.com/vibeinging/dsh-neigong/releases/latest" target="_blank" rel="noopener" class="copy-btn" data-i18n="desktopDlAll">全部 6 个安装包 ↗</a>
           </div>
           <div class="terminal-body">
-            <div style="font-size:12px;font-weight:600;color:#2fd4a8;margin-bottom:8px;" data-i18n="desktopDlDemoLabel">🚀 开箱体验 Demo 版（零点击自动登录 · 直达 6 大实景工作台与 NocoDB/Gitea 原库内嵌）</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <div style="font-size:12.5px;font-weight:600;color:#2fd4a8;" data-i18n="desktopDlDemoLabel">✨ 预置体验版（内置体验站地址 · 加群领专属体验码，一码一号独享 ¥5.00 真实大模型预算）</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a href="#community" class="copy-btn" style="color:#2fd4a8;border-color:rgba(47,212,168,0.35);" data-i18n="desktopClaimCode">扫码领 ¥5 体验码 ↓</a>
+                <a href="https://neigong.mediaprogram.cn" target="_blank" rel="noopener" class="copy-btn" data-i18n="desktopTourAdmin">只读参观管理后台 ↗</a>
+              </div>
+            </div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
-              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-mac-arm64.dmg" target="_blank" rel="noopener" class="btn-primary" style="padding:10px 16px;font-size:13px;" data-i18n="desktopDlDemoMacArm">⬇ Demo · macOS Apple Silicon (.dmg)</a>
-              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-mac-x64.dmg" target="_blank" rel="noopener" class="btn-secondary" style="padding:10px 16px;font-size:13px;" data-i18n="desktopDlDemoMacX64">⬇ Demo · macOS Intel (.dmg)</a>
-              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-win-x64-setup.exe" target="_blank" rel="noopener" class="btn-secondary" style="padding:10px 16px;font-size:13px;" data-i18n="desktopDlDemoWin">⬇ Demo · Windows x64 (.exe)</a>
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-mac-arm64.dmg" target="_blank" rel="noopener" class="btn-primary" style="padding:10px 16px;font-size:13px;" data-i18n="desktopDlDemoMacArm">⬇ 体验版 · macOS Apple Silicon (.dmg)</a>
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-mac-x64.dmg" target="_blank" rel="noopener" class="btn-secondary" style="padding:10px 16px;font-size:13px;" data-i18n="desktopDlDemoMacX64">⬇ 体验版 · macOS Intel (.dmg)</a>
+              <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-Demo-win-x64-setup.exe" target="_blank" rel="noopener" class="btn-secondary" style="padding:10px 16px;font-size:13px;" data-i18n="desktopDlDemoWin">⬇ 体验版 · Windows x64 (.exe)</a>
             </div>
             <div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:8px;" data-i18n="desktopDlStdLabel">🏢 标准企业版（纯净开源默认 · 供企业私有化自部署填写内网地址）</div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
@@ -4342,7 +4372,7 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
               <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-mac-x64.dmg" target="_blank" rel="noopener" class="btn-secondary" style="padding:8px 14px;font-size:12.5px;" data-i18n="desktopDlMacX64">⬇ 企业版 · macOS Intel (.dmg)</a>
               <a href="https://github.com/vibeinging/dsh-neigong/releases/latest/download/DSH-Neigong-win-x64-setup.exe" target="_blank" rel="noopener" class="btn-secondary" style="padding:8px 14px;font-size:12.5px;" data-i18n="desktopDlWin">⬇ 企业版 · Windows x64 (.exe)</a>
             </div>
-            <p class="terminal-note" data-i18n="desktopDlNote">Demo 版内置采购风控（NocoDB + 原库内嵌）、研发排障（Gitea 1.22 + 跨系统 SOP 清单）、高管 5 系统驾驶舱、差旅报销、IT 服务台与客户拜访 6 大精品应用，含写前人工确认与 AI 看板联动；可随时退出并切回企业自部署服务端。</p>
+            <p class="terminal-note" data-i18n="desktopDlNote">预置体验版直连线上样板站，验证体验码即解锁 NocoDB 采购风控（含跟进备忘隔离表）、Gitea 1.22 研发排障（含跨系统 SOP 与值班交接）、高管 5 系统驾驶舱、差旅报销、IT 服务台与客户拜访 6 大实景工作台，支持表内检索、行详情抽屉、写前确认与实时余额显示，随时可切换至企业自部署服务端。（社区未公证构建：macOS 首次打开请右键选「打开」或执行 xattr -cr /Applications/DSH-Neigong.app；Windows SmartScreen 点「更多信息 → 仍要运行」。）</p>
           </div>
         </div>
       </div>
@@ -4352,12 +4382,27 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
     <section class="community-section" id="community">
       <div class="container">
         <div class="community-head">
-          <div class="section-eyebrow" data-i18n="commEyebrow">COMMUNITY &amp; CONTACT · 交流群与联系作者</div>
-          <h2 class="section-heading" data-i18n="commHeading">加入开源交流群，或直接联系作者</h2>
-          <p class="community-sub" data-i18n="commSub">部署排障、老系统接入实践、插件共建，或企业私有化交付与商业授权，欢迎直接扫码交流。</p>
+          <div class="section-eyebrow" data-i18n="commEyebrow">COMMUNITY &amp; TRIAL CODES · 加群领体验码与交流</div>
+          <h2 class="section-heading" data-i18n="commHeading">扫码领 ¥5 专属体验码，或加入开源交流群</h2>
+          <p class="community-sub" data-i18n="commSub">微信扫码进群免费领桌面端专属体验码（每人独享 ¥5.00 真实大模型预算），也欢迎探讨内网部署、老系统接入与商业合作。</p>
         </div>
 
         <div class="community-grid">
+          <article class="qr-card" data-qr-card role="button" tabindex="0" aria-label="点击放大微信领码与交流二维码">
+            <div class="qr-frame">
+              <img src="./assets/wechat-contact-qr.png" alt="作者个人微信二维码（扫码备注内功台进群领体验码）" loading="lazy" />
+              <div class="qr-pop" aria-hidden="true">
+                <img src="./assets/wechat-contact-qr.png" alt="" loading="lazy" />
+              </div>
+            </div>
+            <div class="qr-info">
+              <span class="qr-badge" data-i18n="commWechatTag">领 ¥5 体验码 · 进微信群</span>
+              <h3 class="qr-title" data-i18n="commWechatTitle">微信扫码加群领体验码</h3>
+              <p class="qr-desc" data-i18n="commWechatDesc">微信扫码添加备注「内功台」，进群领桌面端专属体验码（一码一号 · 独享 ¥5 真实预算），或沟通企业 POC 与商业授权。</p>
+              <span class="qr-hint" data-i18n="commZoomHint">悬停或点击放大扫码 ↗</span>
+            </div>
+          </article>
+
           <article class="qr-card" data-qr-card role="button" tabindex="0" aria-label="点击放大飞书开源交流群二维码">
             <div class="qr-frame">
               <img src="./assets/feishu-group-qr.png" alt="内功台飞书开源交流群永久二维码" loading="lazy" />
@@ -4368,22 +4413,7 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
             <div class="qr-info">
               <span class="qr-badge" data-i18n="commFeishuTag">永久有效 · 话题群</span>
               <h3 class="qr-title" data-i18n="commFeishuTitle">飞书开源交流群</h3>
-              <p class="qr-desc" data-i18n="commFeishuDesc">飞书扫码直接入群，技术问答按话题沉淀，查看历史讨论与插件实战。</p>
-              <span class="qr-hint" data-i18n="commZoomHint">悬停或点击放大扫码 ↗</span>
-            </div>
-          </article>
-
-          <article class="qr-card" data-qr-card role="button" tabindex="0" aria-label="点击放大作者微信二维码">
-            <div class="qr-frame">
-              <img src="./assets/wechat-contact-qr.png" alt="作者个人微信二维码" loading="lazy" />
-              <div class="qr-pop" aria-hidden="true">
-                <img src="./assets/wechat-contact-qr.png" alt="" loading="lazy" />
-              </div>
-            </div>
-            <div class="qr-info">
-              <span class="qr-badge" data-i18n="commWechatTag">作者直连 · 拉微信群</span>
-              <h3 class="qr-title" data-i18n="commWechatTitle">添加作者微信</h3>
-              <p class="qr-desc" data-i18n="commWechatDesc">微信扫码备注「内功台」，拉进微信交流群，或直接沟通企业定制接入与商业授权。</p>
+              <p class="qr-desc" data-i18n="commFeishuDesc">飞书扫码直接入群，技术问答按话题沉淀，查看历史部署与老系统插件实战。</p>
               <span class="qr-hint" data-i18n="commZoomHint">悬停或点击放大扫码 ↗</span>
             </div>
           </article>
@@ -4442,10 +4472,10 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
   <script>
     (function () {
       var currentLang = 'zh';
-      var currentHeroScene = 'erp';
+      var currentHeroScene = 'home';
       var heroFocusAdmin = false;
       var currentMapEp = 'lowStock';
-      var currentProdView = 'apps';
+      var currentProdView = 'wbHome';
       var currentServerMode = 'docker';
 
       var i18n = {
@@ -4460,8 +4490,8 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           navStart: '开始部署',
           heroTitle: '企业私有化 AI 智能体系统，<br>接得进所有传统系统，搭得出各部门新应用',
           heroSub: '开源内网部署，省去几十万外包开发：一边快速接入企业现有 ERP、费控、CRM，让传统系统原地拥有 AI 能力；一边通过对话与严选行业包，几分钟上线核票、比价、内容审片、代码排障等新场景；数据与密钥不出内网，权限与算力全可控。',
-          heroDemo: '在线体验 Demo ↗',
-          heroPrimary: '30 秒内网部署',
+          heroDemo: '在线参观体验站 ↗',
+          heroPrimary: '下载桌面端 · 领 ¥5 体验码',
           heroSecondary: '选场景看视频',
           whyEyebrow: 'WHY NEIGONG · 为什么叫内功台',
           whyHeading: '不做浮在表面的聊天框，把边角老系统从底层打通',
@@ -4493,9 +4523,10 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           backChromeTitle: 'platform / 企业连接与 MCP 网关',
           backChromeBadge: '网关托管',
           frontChromeBadge: '端侧实时工作台',
-          sceneErp: 'ERP 采购比价',
-          sceneExpense: '财务差旅报销',
-          sceneCrm: '销售 CRM 续约',
+          sceneHome: '首页工作台',
+          sceneHub: '企业应用 3×2',
+          sceneNocodb: 'NocoDB 采购台',
+          sceneGitea: 'Gitea 研发台',
           swapToAdmin: '切至管理后台',
           swapToAgent: '切回员工工作台',
           valEyebrow: 'HOW IT WORKS · 传统系统如何长出 AI 能力',
@@ -4607,11 +4638,14 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           secF3Desc: '官方 L3 严选包随服务端内嵌支持纯离线装入，社区 L2 行业包与自研技能入库前自动执行恶意命令、密钥与权限静态扫描，并支持 DMZ .tar 离线摆渡审核。',
           secF4Title: '数据库级只增不改审计 + 算力控费',
           secF4Btn: '查看审计日志 →',
-          secF4Desc: 'PostgreSQL 引擎级触发器强制只增不改：管理操作、后台 AI 助手对话、传统系统调用与写单确认全程留痕（员工端本地对话不出电脑），配合部门级 Token 用量月报做到出事可查、成本可控。',
-          prodEyebrow: 'CONTROL PLANE · ENTERPRISE GOVERNANCE',
-          prodHeading: '上线后管得住：应用、严选、算力与审计一体治理',
-          prodSub: '左侧切换企业管控模块，右侧直接查看内功台管理后台与员工能力中心高清实景（点击画面支持 1:1 放大核验）。',
-          prodRailTitle: '选择管控模块',
+          secF4Desc: 'PostgreSQL 引擎级触发器强制只增不改：管理操作、后台 AI 助手对话、传统系统调用与写单确认全程留痕（员工端本地对话不出电脑），配合账号级 Token 与人民币费用双限额管控，做到出事可查、成本可控。',
+          prodEyebrow: 'SHOWROOM & CONTROL PLANE · 桌面端样板间与企业管控台',
+          prodHeading: '桌面端开箱惊艳，管理台上线后管得住',
+          prodSub: '左侧切换桌面客户端样板间与企业管控模块，右侧直接核验 1440×900 实机高清画面（点击画面支持 1:1 放大核验）。',
+          prodRailTitle: '选择实景模块',
+          prodModShowroomName: '桌面客户端样板间',
+          prodModShowroomDur: '6 实景',
+          prodModShowroomDesc: 'Bento 工作台、企业应用 3×2 矩阵、NocoDB / Gitea 双台与体验码登录',
           prodModAppsName: '应用管理与按岗分发',
           prodModAppsDur: '3 视图',
           prodModAppsDesc: '审核上架、模拟目标任职预演，员工端只出现获批能力',
@@ -4635,26 +4669,28 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           termServerBinaryNote: '单文件 Go 二进制内嵌管理台、接入插件与 L3 官方扩展，零运行时依赖；需连接已有 PostgreSQL 数据库。',
           termClientTitle: '员工端（本地工作台一条命令接入）',
           termClientNote: '将 <server> 替换为企业内网地址，自动完成设备码绑定与私服索引配置，零密钥落地。',
-          desktopDlTitle: '桌面客户端下载（macOS / Windows · 开箱免登录 Demo 版 + 纯净企业标准版）',
+          desktopDlTitle: '桌面客户端下载（macOS / Windows · 预置体验版 + 纯净企业标准版）',
           desktopDlAll: '全部 6 个安装包 ↗',
-          desktopDlDemoLabel: '🚀 开箱体验 Demo 版（零点击自动登录 · 直达 6 大实景工作台与 NocoDB/Gitea 原库内嵌）',
-          desktopDlDemoMacArm: '⬇ Demo · macOS Apple Silicon (.dmg)',
-          desktopDlDemoMacX64: '⬇ Demo · macOS Intel (.dmg)',
-          desktopDlDemoWin: '⬇ Demo · Windows x64 (.exe)',
+          desktopDlDemoLabel: '✨ 预置体验版（内置体验站地址 · 加群领专属体验码，一码一号独享 ¥5.00 真实大模型预算）',
+          desktopClaimCode: '扫码领 ¥5 体验码 ↓',
+          desktopTourAdmin: '只读参观管理后台 ↗',
+          desktopDlDemoMacArm: '⬇ 体验版 · macOS Apple Silicon (.dmg)',
+          desktopDlDemoMacX64: '⬇ 体验版 · macOS Intel (.dmg)',
+          desktopDlDemoWin: '⬇ 体验版 · Windows x64 (.exe)',
           desktopDlStdLabel: '🏢 标准企业版（纯净开源默认 · 供企业私有化自部署填写内网地址）',
           desktopDlMacArm: '⬇ 企业版 · macOS Apple Silicon (.dmg)',
           desktopDlMacX64: '⬇ 企业版 · macOS Intel (.dmg)',
           desktopDlWin: '⬇ 企业版 · Windows x64 (.exe)',
-          desktopDlNote: 'Demo 版内置采购风控（NocoDB + 原库内嵌）、研发排障（Gitea 1.22 + 跨系统 SOP 清单）、高管 5 系统驾驶舱、差旅报销、IT 服务台与客户拜访 6 大精品应用，含写前人工确认与 AI 看板联动；可随时退出并切回企业自部署服务端。',
-          commEyebrow: 'COMMUNITY & CONTACT · 交流群与联系作者',
-          commHeading: '加入开源交流群，或直接联系作者',
-          commSub: '部署排障、老系统接入实践、插件共建，或企业私有化交付与商业授权，欢迎直接扫码交流。',
+          desktopDlNote: '预置体验版直连线上样板站，验证体验码即解锁 NocoDB 采购风控（含跟进备忘隔离表）、Gitea 1.22 研发排障（含跨系统 SOP 与值班交接）、高管 5 系统驾驶舱、差旅报销、IT 服务台与客户拜访 6 大实景工作台，支持表内检索、行详情抽屉、写前确认与实时余额显示，随时可切换至企业自部署服务端。（社区未公证构建：macOS 首次打开请右键选「打开」或执行 xattr -cr /Applications/DSH-Neigong.app；Windows SmartScreen 点「更多信息 → 仍要运行」。）',
+          commEyebrow: 'COMMUNITY & TRIAL CODES · 加群领体验码与交流',
+          commHeading: '扫码领 ¥5 专属体验码，或加入开源交流群',
+          commSub: '微信扫码进群免费领桌面端专属体验码（每人独享 ¥5.00 真实大模型预算），也欢迎探讨内网部署、老系统接入与商业合作。',
           commFeishuTag: '永久有效 · 话题群',
           commFeishuTitle: '飞书开源交流群',
-          commFeishuDesc: '飞书扫码直接入群，技术问答按话题沉淀，查看历史讨论与插件实战。',
-          commWechatTag: '作者直连 · 拉微信群',
-          commWechatTitle: '添加作者微信',
-          commWechatDesc: '微信扫码备注「内功台」，拉进微信交流群，或直接沟通企业定制接入与商业授权。',
+          commFeishuDesc: '飞书扫码直接入群，技术问答按话题沉淀，查看历史部署与老系统插件实战。',
+          commWechatTag: '领 ¥5 体验码 · 进微信群',
+          commWechatTitle: '微信扫码加群领体验码',
+          commWechatDesc: '微信扫码添加备注「内功台」，进群领桌面端专属体验码（一码一号 · 独享 ¥5 真实预算），或沟通企业 POC 与商业授权。',
           commZoomHint: '悬停或点击放大扫码 ↗',
           commDisc: 'GitHub Discussions 讨论区 →',
           commIssues: 'GitHub Issues 反馈 →',
@@ -4671,8 +4707,8 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           navStart: 'Deploy',
           heroTitle: 'Enterprise Private AI Agent System.<br>Connect existing systems. Build any new AI app.',
           heroSub: 'Open-source &amp; self-hosted, without costly custom dev: connect existing ERP, Finance &amp; CRM to add AI capabilities in place, and launch new workflows for audit, procurement, video &amp; R&amp;D in minutes—keeping data, secrets, permissions &amp; spend inside your intranet.',
-          heroDemo: 'Try Live Demo ↗',
-          heroPrimary: 'Deploy in 30s',
+          heroDemo: 'Tour Live Sandbox ↗',
+          heroPrimary: 'Desktop App · Claim ¥5 Code',
           heroSecondary: 'Watch Scenario Demos',
           whyEyebrow: 'WHY NEIGONG · INTERNAL STRENGTH',
           whyHeading: 'Not another chat box on top—wire every legacy corner from the inside out',
@@ -4704,9 +4740,10 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           backChromeTitle: 'platform / Connections & MCP Gateway',
           backChromeBadge: 'Gateway Host',
           frontChromeBadge: 'Live Workbench',
-          sceneErp: 'ERP Procurement',
-          sceneExpense: 'Finance Audit',
-          sceneCrm: 'CRM Renewal',
+          sceneHome: 'Home Workbench',
+          sceneHub: 'Apps 3×2 Hub',
+          sceneNocodb: 'NocoDB Sourcing',
+          sceneGitea: 'Gitea R&D Ops',
           swapToAdmin: 'Focus Admin',
           swapToAgent: 'Focus Workbench',
           valEyebrow: 'HOW IT WORKS · HOW TRADITIONAL SYSTEMS GAIN AI',
@@ -4818,11 +4855,14 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           secF3Desc: 'Official L3 curated packages ship embedded for offline install; community L2 packs and custom skills pass automated secret, lifecycle-script & permission scans with DMZ .tar ferry.',
           secF4Title: 'DB-Enforced Append-Only Audit & Token Control',
           secF4Btn: 'Audit Logs →',
-          secF4Desc: 'PostgreSQL triggers block UPDATE/DELETE/TRUNCATE on audit logs: admin actions, console AI chats, legacy API calls & write sign-offs stay immutable (employee desktop chats stay local), paired with department token reports.',
-          prodEyebrow: 'CONTROL PLANE · ENTERPRISE GOVERNANCE',
-          prodHeading: 'Built to stay governed after rollout: apps, curated packs, spend & audit.',
-          prodSub: 'Switch governance modules on the left to inspect the live Admin Console and Employee Capability Center (click any screen to zoom 1:1).',
-          prodRailTitle: 'Select Control Module',
+          secF4Desc: 'PostgreSQL triggers block UPDATE/DELETE/TRUNCATE on audit logs: admin actions, console AI chats, legacy API calls & write sign-offs stay immutable (employee desktop chats stay local), paired with hard per-user token and yuan spend ceilings.',
+          prodEyebrow: 'SHOWROOM & CONTROL PLANE · DESKTOP + GOVERNANCE',
+          prodHeading: 'Polished desktop showroom for staff. Governed control plane for IT.',
+          prodSub: 'Switch between the live Desktop Showroom and Admin Control Plane on the left (click any screen to zoom 1:1).',
+          prodRailTitle: 'Select Live Module',
+          prodModShowroomName: 'Desktop Client Showroom',
+          prodModShowroomDur: '6 Views',
+          prodModShowroomDesc: 'Bento Home Workbench, 3×2 Enterprise Apps, NocoDB / Gitea & Trial-Code Login',
           prodModAppsName: 'App Management & Rollout',
           prodModAppsDur: '3 Views',
           prodModAppsDesc: 'Review queues, simulated role preview & scoped staff Capability Center',
@@ -4846,9 +4886,11 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           termServerBinaryNote: 'Single Go binary embeds the web UI, connect plugin, and L3 official pack with zero runtime dependencies; connects to your existing PostgreSQL.',
           termClientTitle: 'Employee Client (One-Line Onboarding)',
           termClientNote: 'Replace <server> with your intranet URL. Syncs workbenches with zero secrets on employee laptops.',
-          desktopDlTitle: 'Desktop App Downloads (macOS / Windows · Auto-Login Demo + Clean Enterprise)',
+          desktopDlTitle: 'Desktop App Downloads (macOS / Windows · Trial-Code Demo + Clean Enterprise)',
           desktopDlAll: 'All 6 Installers ↗',
-          desktopDlDemoLabel: '🚀 Instant Demo Edition (Auto Sign-In · 6 Live Workbenches + Embedded NocoDB & Gitea)',
+          desktopDlDemoLabel: '✨ Trial-Code Demo Edition (Pre-pointed to Live Sandbox · Claim ¥5.00 Personal Budget via WeChat)',
+          desktopClaimCode: 'Claim ¥5 Code ↓',
+          desktopTourAdmin: 'Read-Only Admin Tour ↗',
           desktopDlDemoMacArm: '⬇ Demo · macOS Apple Silicon (.dmg)',
           desktopDlDemoMacX64: '⬇ Demo · macOS Intel (.dmg)',
           desktopDlDemoWin: '⬇ Demo · Windows x64 (.exe)',
@@ -4856,16 +4898,16 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           desktopDlMacArm: '⬇ Enterprise · macOS Apple Silicon (.dmg)',
           desktopDlMacX64: '⬇ Enterprise · macOS Intel (.dmg)',
           desktopDlWin: '⬇ Enterprise · Windows x64 (.exe)',
-          desktopDlNote: 'The Demo Edition signs in automatically to the live workbench with Procurement Risk (NocoDB + live embedded base), R&D On-Call (Gitea 1.22 + cross-system SOP checklist), Executive 5-System Cockpit, Expense, ITSM & CRM — complete with human-in-the-loop write approvals and live AI boards.',
-          commEyebrow: 'COMMUNITY & CONTACT',
-          commHeading: 'Join the open-source community or reach the author',
-          commSub: 'Self-hosting troubleshooting, legacy API connectors, plugin co-building, or enterprise commercial licensing.',
+          desktopDlNote: 'Pre-pointed to the public sandbox: enter a WeChat-group trial code (1 code = 1 dedicated account with ¥5.00 real LLM budget, preserved across sessions) to unlock all 6 live workbenches—NocoDB Procurement Risk (with private memo table), Gitea 1.22 R&D Ops (with SOP & handoff log), Executive 5-System Cockpit, Expense, ITSM & CRM—or switch to your self-hosted intranet server anytime. (Unsigned community builds: macOS right-click → Open or run xattr -cr /Applications/DSH-Neigong.app; Windows SmartScreen → More info → Run anyway.)',
+          commEyebrow: 'COMMUNITY & TRIAL CODES',
+          commHeading: 'Claim your ¥5 desktop trial code or join the community',
+          commSub: 'Scan WeChat for a personal ¥5.00 desktop trial code, or join for self-hosting help, legacy connectors, and commercial licensing.',
           commFeishuTag: 'Permanent · Topic Group',
           commFeishuTitle: 'Feishu Community Group',
-          commFeishuDesc: 'Scan with Feishu to join our threaded Q&A group directly and browse past discussions.',
-          commWechatTag: 'Direct Author · WeChat Group',
-          commWechatTitle: 'WeChat Contact & Group',
-          commWechatDesc: 'Scan on WeChat with note "Neigong" to join the WeChat group or discuss enterprise delivery & licensing.',
+          commFeishuDesc: 'Scan with Feishu to join our threaded Q&A group directly and browse deployment & plugin guides.',
+          commWechatTag: 'Claim ¥5 Trial Code · WeChat',
+          commWechatTitle: 'WeChat (Trial Codes & Group)',
+          commWechatDesc: 'Scan on WeChat with note "Neigong" to join the group, claim a personal ¥5.00 trial code, or discuss enterprise POC & licensing.',
           commZoomHint: 'Hover or click to enlarge ↗',
           commDisc: 'GitHub Discussions →',
           commIssues: 'GitHub Issues →',
@@ -5022,27 +5064,44 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
       var mapperOrder = ['lowStock', 'inTransit', 'priceHistory', 'suppliers', 'prStatus', 'prDraft'];
 
       var heroScenes = {
-        erp: {
-          titleZh: 'agent / ERP 采购与库存调度工作台',
-          titleEn: 'agent / ERP Procurement Workbench',
-          pillZh: 'MCP · SM3 / body_lock',
-          pillEn: 'MCP · SM3 / body_lock'
+        home: {
+          titleZh: 'agent / 首页 Bento 工作台 · 4 列实时 KPI + 6 大样板间',
+          titleEn: 'agent / Bento Home Workbench · Live KPIs & 6 Showroom Apps',
+          pillZh: 'MCP · NocoDB / Gitea 实时流',
+          pillEn: 'MCP · NocoDB & Gitea Live'
         },
-        expense: {
-          titleZh: 'agent / 财务差旅报销与制度稽核',
-          titleEn: 'agent / Finance Expense Audit Workbench',
-          pillZh: 'MCP · 写前二次确认卡',
-          pillEn: 'MCP · Write Confirm'
+        hub: {
+          titleZh: 'agent / 侧边栏企业应用 · 3×2 样板间矩阵',
+          titleEn: 'agent / Sidebar Enterprise Apps · 3×2 Showroom Hub',
+          pillZh: 'Hub · 6 大样板间按岗分发',
+          pillEn: 'Hub · 6 Scoped Showroom Apps'
         },
-        crm: {
-          titleZh: 'agent / 销售 CRM 拜访与续约风控',
-          titleEn: 'agent / Sales CRM Renewal Workbench',
-          pillZh: 'MCP · ee_jwt 身份透传',
-          pillEn: 'MCP · ee_jwt Identity'
+        nocodb: {
+          titleZh: 'agent / NocoDB 采购风控与补货决策台',
+          titleEn: 'agent / NocoDB Procurement Risk Workbench',
+          pillZh: 'MCP · 写前确认 + 余额 ¥4.97',
+          pillEn: 'MCP · Write Lock + Live Balance'
+        },
+        gitea: {
+          titleZh: 'agent / Gitea 1.22 研发值班与变更排障台',
+          titleEn: 'agent / Gitea 1.22 R&D On-Call Workbench',
+          pillZh: 'MCP · 零 PAT 落地 + SOP 联动',
+          pillEn: 'MCP · Zero Client PAT + SOP'
         }
       };
 
       var prodModules = {
+        showroom: {
+          defaultView: 'wbHome',
+          views: [
+            { key: 'wbHome', zh: '工作台', en: 'Home' },
+            { key: 'wbBudget', zh: '预算', en: 'Budget' },
+            { key: 'wbHub', zh: '应用 3×2', en: 'Apps' },
+            { key: 'wbNocodb', zh: 'NocoDB', en: 'NocoDB' },
+            { key: 'wbGitea', zh: 'Gitea', en: 'Gitea' },
+            { key: 'wbLogin', zh: '体验码', en: 'Login' }
+          ]
+        },
         apps: {
           defaultView: 'apps',
           views: [
@@ -5065,6 +5124,12 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
       };
 
       var prodViews = {
+        wbHome: { mod: 'showroom', zh: '首页 Bento 工作台 · 4 列 KPI + 6 样板间', en: 'Bento Home · 4 KPIs & 6 Apps' },
+        wbBudget: { mod: 'showroom', zh: '工作台下半区 · CRM / 柱状图 / 实时预算', en: 'Lower Fold · CRM, Chart & Budget' },
+        wbHub: { mod: 'showroom', zh: '侧边栏企业应用 · 3×2 样板间矩阵', en: 'Enterprise Apps · 3×2 Matrix' },
+        wbNocodb: { mod: 'showroom', zh: 'NocoDB 采购风控 · 检索 / 抽屉 / 余额', en: 'NocoDB Sourcing · Search & Drawer' },
+        wbGitea: { mod: 'showroom', zh: 'Gitea 1.22 研发台 · 全宽 PR 与 SOP', en: 'Gitea 1.22 Ops · PRs & SOP' },
+        wbLogin: { mod: 'showroom', zh: '桌面端专属体验码 + 微信领码页', en: 'Trial-Code & WeChat QR Login' },
         apps: { mod: 'apps', zh: '应用商城管理 · 模拟任职', en: 'App Marketplace · Role Preview' },
         review: { mod: 'apps', zh: '部门应用审核 · 共享范围', en: 'Review Queue · Audience Scope' },
         cap: { mod: 'apps', zh: '员工能力中心 · 获批目录', en: 'Employee Capability Center' },
@@ -5894,10 +5959,10 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
       document.getElementById('lang-en').addEventListener('click', function () { applyLanguage('en'); });
 
       /* ======================== INIT ======================== */
-      setHeroScene('erp', false);
+      setHeroScene('home', false);
       setPromoScene('expense', false);
       setMapperEndpoint('lowStock');
-      setProdView('apps');
+      setProdView('wbHome');
       setServerMode('docker');
       updateScrollSpy();
       syncConduitPaths();
