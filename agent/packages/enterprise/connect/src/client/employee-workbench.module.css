@@ -203,6 +203,49 @@
   white-space: nowrap;
 }
 
+.widgetCompact {
+  padding: 14px 16px 13px;
+}
+
+.widgetCompact .widgetHead {
+  margin-bottom: 10px;
+}
+
+.widgetCompact .widgetTitles h2 {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--wb-muted);
+}
+
+.compactOpenBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--wb-faint);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.compactOpenBtn:hover {
+  background: var(--wb-subtle);
+  color: var(--wb-ink);
+}
+
+.widgetFoot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--wb-edge);
+  font-size: 11.5px;
+  color: var(--wb-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .widgetAction {
   flex: none;
 }
@@ -286,45 +329,74 @@
 /* System widget: App Launcher Grid */
 .appGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 10px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
+.appGridWide {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .appTile {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: 13px;
   border: 1px solid var(--wb-edge);
   background: var(--wb-subtle);
   min-width: 0;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
 }
 
 .appTile:hover {
-  border-color: var(--wb-edge-hover);
+  border-color: color-mix(in srgb, var(--wb-accent) 42%, transparent);
   background: var(--wb-card-hover);
+  transform: translateY(-1px);
+}
+
+.appTileFeatured {
+  background:
+    radial-gradient(65% 80% at 100% 0%, color-mix(in srgb, var(--wb-accent) 10%, transparent), transparent 65%),
+    var(--wb-subtle);
 }
 
 .appTileIcon {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   border: 1px solid var(--wb-edge);
   background: var(--wb-card);
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .appTileCopy {
   flex: 1;
   min-width: 0;
+}
+
+.appTileTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.appTileTag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--wb-accent);
+  background: color-mix(in srgb, var(--wb-accent) 12%, transparent);
 }
 
 .appTileCopy strong {
@@ -372,6 +444,12 @@
   font-weight: 650;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+}
+
+.quotaDenom {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--wb-faint);
 }
 
 .quotaMeta {
@@ -555,18 +633,42 @@ button.statChip:hover {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   flex: 1;
-  padding: 4px 0;
+  padding: 2px 0;
+}
+
+.metricClickable {
+  cursor: pointer;
+}
+
+.metricValueRow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .metricValue {
   font-size: clamp(26px, 3cqw, 34px);
   line-height: 1.1;
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+.metricValue[data-alert='true'] {
+  color: var(--wb-warn);
+}
+
+.metricStatusBadge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--wb-warn);
+  background: color-mix(in srgb, var(--wb-warn) 14%, transparent);
 }
 
 .deltaPill {
@@ -618,6 +720,7 @@ button.statChip:hover {
 
 .barChart {
   display: grid;
+  gap: 8px;
   flex: 1;
 }
 
@@ -627,20 +730,37 @@ button.statChip:hover {
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
   align-items: end;
-  min-height: 104px;
+  min-height: 122px;
 }
 
 .barCol {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   justify-items: center;
   height: 100%;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: auto 1fr auto;
+}
+
+.barVal {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--wb-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.barGroup {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
 }
 
 .barTrack {
-  width: 100%;
-  max-width: 28px;
+  flex: 1;
+  max-width: 24px;
   height: 100%;
   display: flex;
   align-items: flex-end;
@@ -651,8 +771,9 @@ button.statChip:hover {
 
 .barFill {
   width: 100%;
-  border-radius: 6px 6px 2px 2px;
+  border-radius: 5px 5px 2px 2px;
   background: var(--wb-accent);
+  transition: height 280ms ease;
 }
 
 .barLabel {
@@ -662,6 +783,20 @@ button.statChip:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.barLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--wb-muted);
+}
+
+.barLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .pieWrap {
@@ -1037,10 +1172,12 @@ button.statChip:hover {
   .widget[data-size='sm'] { grid-column: span 6; }
   .widget[data-size='md'] { grid-column: span 12; }
   .widget[data-size='lg'] { grid-column: span 12; }
+  .appGridWide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @container workbench (max-width: 520px) {
   .widget[data-size='sm'] { grid-column: span 12; }
+  .appGridWide { grid-template-columns: minmax(0, 1fr); }
   .statChips { grid-template-columns: minmax(0, 1fr); }
   .actionGrid { grid-template-columns: minmax(0, 1fr); }
 }

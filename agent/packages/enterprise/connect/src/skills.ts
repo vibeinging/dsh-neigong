@@ -23,6 +23,12 @@ export interface CatalogApp {
   detail_url?: string
   /** 开放了网页版：在网页查看时打开 /a/<名字>，而不是能力详情 */
   web?: boolean
+  /** 分类标签（如 真实开源系统 / 经营治理 / 企业办公） */
+  category?: string
+  /** 「它能帮你做什么」亮点列表 */
+  highlights?: string[]
+  /** 绑定的企业系统连接 slug 列表 */
+  connections?: string[]
   /** 右侧栏业务工作台；旧服务端没有这个字段 */
   workbench?: AppWorkbench
 }

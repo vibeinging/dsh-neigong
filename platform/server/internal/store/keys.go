@@ -417,6 +417,14 @@ func (s *Store) MonthCostByUser(ctx context.Context, userID int64) (float64, err
 	return cost, err
 }
 
+func (s *Store) LifetimeCostByUser(ctx context.Context, userID int64) (float64, error) {
+	var cost float64
+	err := s.db.QueryRowContext(ctx,
+		"SELECT COALESCE(SUM(cost_fen), 0) FROM usage_logs WHERE user_id = $1",
+		userID).Scan(&cost)
+	return cost, err
+}
+
 // MonthStart 返回 t 所在月份的第一天零点（UTC）。配额按 UTC 自然月重置。
 func MonthStart(t time.Time) time.Time {
 	t = t.UTC()

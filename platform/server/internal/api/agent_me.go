@@ -31,7 +31,12 @@ func (s *Server) handleMyUsage(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, err)
 		return
 	}
-	usedCost, err := s.store.MonthCostByUser(ctx, u.ID)
+	var usedCost float64
+	if s.opts.DemoSite != nil && s.opts.DemoSite.TrialCodeRequired {
+		usedCost, err = s.store.LifetimeCostByUser(ctx, u.ID)
+	} else {
+		usedCost, err = s.store.MonthCostByUser(ctx, u.ID)
+	}
 	if err != nil {
 		s.internalErr(w, r, err)
 		return

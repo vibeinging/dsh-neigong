@@ -180,6 +180,10 @@ type entApp struct {
 	Workbench *appWorkbench `json:"workbench,omitempty"`
 	// 开放了网页版（/a/<标识>）
 	Web bool `json:"web,omitempty"`
+	// 分类标签（如 真实开源系统 / 经营治理 / 企业办公）
+	Category string `json:"category,omitempty"`
+	// 绑定的企业连接 slug 列表
+	Connections []string `json:"connections,omitempty"`
 	// 「它能帮你做什么」的三个要点
 	Highlights []string `json:"highlights,omitempty"`
 	// 最近 14 天上线（启动台显示「新」）
@@ -607,7 +611,7 @@ func appEntry(a *store.Asset, sp *assetSpec, version int, u *store.User) entApp 
 			}
 		}
 	}
-	return entApp{Name: a.Slug, Title: sp.Title, Description: sp.Description, Icon: sp.Icon, Starters: starters, Launch: launch, Delivery: a.Delivery, Version: version, AssetID: a.ID, Workbench: wb, Web: webEnabled(sp), Highlights: sp.Highlights, New: a.CreatedAt.After(time.Now().AddDate(0, 0, -homeNewDays)), Todo: todo}
+	return entApp{Name: a.Slug, Title: sp.Title, Description: sp.Description, Icon: sp.Icon, Starters: starters, Launch: launch, Delivery: a.Delivery, Version: version, AssetID: a.ID, Workbench: wb, Web: webEnabled(sp), Category: a.Category, Connections: sp.Connections, Highlights: sp.Highlights, New: a.CreatedAt.After(time.Now().AddDate(0, 0, -homeNewDays)), Todo: todo}
 }
 
 // POST / DELETE /api/agent/apps/{name}/subscription：员工在 Agent 里启用或停用「自选」微应用。

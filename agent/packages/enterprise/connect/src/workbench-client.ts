@@ -92,6 +92,7 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
     const [writing, setWriting] = useState<Set<string>>(new Set())
     const [armed, setArmed] = useState('')
     const [expanded, setExpanded] = useState<Record<number, number | undefined>>({})
+    const [tableFilters, setTableFilters] = useState<Record<number, string>>({})
     const { sending, notice, setNotice, send: sendText } = useSending(sessionId)
 
     const load = async (index: number) => {
@@ -224,6 +225,8 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
       toggleCheck,
       expandedRow: index => expanded[index],
       toggleRow: (index, row) => setExpanded(current => ({ ...current, [index]: current[index] === row ? undefined : row })),
+      tableFilter: index => tableFilters[index] ?? '',
+      setTableFilter: (index, query) => setTableFilters(current => ({ ...current, [index]: query })),
       // 无权限时「去申请」：dsh-neigong 网页上这个连接的页面（有申请入口）
       requestHref: connection => (docBase ? `${docBase}/connections/${encodeURIComponent(connection)}?app=${encodeURIComponent(app.name)}` : undefined),
     }

@@ -180,6 +180,9 @@ export interface PanelHandlers {
     /** 表格：展开了哪一行的详情卡 */
     expandedRow?: (index: number) => number | undefined;
     toggleRow?: (index: number, row: number) => void;
+    /** 表格：行内实时搜索过滤词 */
+    tableFilter?: (index: number) => string;
+    setTableFilter?: (index: number, query: string) => void;
     /** 无权限时「去申请」的链接（dsh-neigong 网页上这个连接的页面） */
     requestHref?: (connection: string) => string | undefined;
     /** 网页版：没有 AI，发给 AI 的按钮标成「↗」，点了到 Agent 终端里继续 */

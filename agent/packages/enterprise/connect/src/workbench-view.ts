@@ -22,32 +22,45 @@ function actionButton(h: H, handlers: PanelHandlers, key: string, action: Workbe
 
 const muted = { color: 'var(--ee-muted)', fontSize: 12 }
 const card = {
-  border: '0.5px solid var(--ee-border)', borderRadius: 'var(--dsw-radius-lg)', padding: '14px 16px',
+  border: '1px solid var(--ee-border)', borderRadius: 14, padding: '14px 16px',
   background: 'var(--dsw-alias-settings-card-fill)',
   boxSizing: 'border-box' as const, minWidth: 0, height: '100%',
 }
 const warn = 'var(--dsw-alias-state-warn-primary)'
 /** 图表序列的颜色：亮色、暗色背景上都看得清 */
-export const seriesColors = ['var(--dsw-alias-brand-primary)', '#00a3bf', '#f59e0b', '#db2777']
+export const seriesColors = ['#10a37f', '#3b82f6', '#f59e0b', '#8b5cf6']
 const widgetNames: Record<WorkbenchWidget['type'], string> = { metric: '指标', table: '表格', chart: '图表', checklist: '清单', form: '表单', actions: '快捷按钮', markdown: '说明', heading: '', board: 'AI 看板' }
 const statusTones = { good: 'success', warn: 'warning', bad: 'danger', neutral: 'neutral' } as const
 
 /**
- * 面板的样式表：变量、动画、12 栏网格与容器查询（窄于 600 像素时每个组件占满一行，指标两个一行）、
+ * 面板的样式表：变量、动画、12 栏网格与容器查询（窄面板三指标 3 列对称不截断、四指标 2×2 对称）、
  * 悬停与焦点效果。内联样式写不了这些，所以放在面板里的一个 <style> 里，类名都带 ent- 前缀。
  */
 export const panelCss = [
   '@keyframes ent-in{from{opacity:.2;transform:translateY(3px)}to{opacity:1;transform:none}}',
   '@keyframes ent-pulse{0%,100%{opacity:.45}50%{opacity:.9}}',
-  '.ent-root{container-type:inline-size;--ee-accent:var(--dsw-alias-state-business-primary);--ee-border:var(--dsw-alias-settings-card-stroke);--ee-border-strong:var(--dsw-alias-border-l3);--ee-soft:var(--dsw-alias-bg-layer-2);--ee-muted:var(--dsw-alias-label-secondary)}',
-  '.ent-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:stretch}',
+  '.ent-root{container-type:inline-size;--ee-accent:#10a37f;--ee-border:var(--dsw-alias-settings-card-stroke);--ee-border-strong:var(--dsw-alias-border-l3);--ee-soft:var(--dsw-alias-bg-layer-2);--ee-muted:var(--dsw-alias-label-secondary)}',
+  '.ent-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:11px;align-items:stretch}',
   '.ent-grid>.ent-w{grid-column:span 12;min-width:0}',
   '.ent-grid>.ent-w-metric{grid-column:span 6}',
-  '@container (min-width:600px){.ent-grid>.ent-w-quarter{grid-column:span 3}.ent-grid>.ent-w-third{grid-column:span 4}.ent-grid>.ent-w-half{grid-column:span 6}.ent-grid>.ent-w-wide{grid-column:span 8}.ent-grid>.ent-w-full{grid-column:span 12}.ent-grid{gap:16px}}',
+  '.ent-grid>.ent-w-metric.ent-w-third{grid-column:span 4}',
+  '@container (max-width:260px){.ent-grid>.ent-w-metric.ent-w-third{grid-column:span 12}}',
+  '@container (min-width:580px){.ent-grid>.ent-w-quarter{grid-column:span 3}.ent-grid>.ent-w-third{grid-column:span 4}.ent-grid>.ent-w-half{grid-column:span 6}.ent-grid>.ent-w-wide{grid-column:span 8}.ent-grid>.ent-w-full{grid-column:span 12}.ent-grid{gap:14px}}',
+  '.ent-card{transition:border-color .16s ease,box-shadow .16s ease}',
+  '.ent-card:hover{border-color:color-mix(in srgb,var(--ee-accent) 32%,var(--ee-border))}',
+  '.ent-card .ent-metric-refresh{opacity:.3;transition:opacity .15s ease;padding-inline:4px!important;min-width:22px!important;height:22px!important}',
+  '.ent-card:hover .ent-metric-refresh,.ent-card .ent-metric-refresh:focus-visible{opacity:1}',
+  '.ent-card-board{border-left:3px solid var(--ee-accent)!important}',
   '.ent-root .ent-danger{color:var(--dsw-alias-state-error-primary)}.ent-root .ent-armed{--dsw-alias-button-primary-fill:var(--dsw-alias-state-error-primary);--dsw-alias-button-primary-hover:var(--dsw-alias-state-error-primary)}',
-  '.ent-root .ent-tile{justify-content:space-between;text-align:start;min-width:0;height:auto;min-height:36px;padding:6px 10px}.ent-root .ent-tile svg{flex:none}',
+  '.ent-root .ent-tile{justify-content:space-between;text-align:start;min-width:0;height:auto;min-height:38px;padding:7px 11px;border-radius:10px;transition:border-color .15s ease,background-color .15s ease}',
+  '.ent-root .ent-tile:hover:not(:disabled){border-color:color-mix(in srgb,var(--ee-accent) 55%,var(--ee-border));background:color-mix(in srgb,var(--ee-accent) 8%,transparent)}',
+  '.ent-root .ent-tile svg{flex:none;opacity:.65}',
   '.ent-root .ent-icon{padding-inline:6px}.ent-root .ent-checked span{color:var(--ee-muted);text-decoration:line-through}',
   '.ent-row{transition:background .12s}.ent-row:hover{background:var(--ee-soft)}',
+  '.ent-bar{transition:filter .15s ease}.ent-bar:hover{filter:brightness(1.12)}',
+  '.ent-table-search{width:100%;box-sizing:border-box;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--ee-border);background:var(--ee-soft);color:inherit;font:inherit;font-size:12px;margin-bottom:8px;outline:none;transition:border-color .15s ease}',
+  '.ent-table-search:focus{border-color:var(--ee-accent)}',
+  '.ent-table-search::placeholder{color:var(--ee-muted);opacity:.75}',
   '.ent-input:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--ee-accent));outline-offset:2px}',
   '@media(prefers-reduced-motion:reduce){.ent-root *{animation:none!important;transition:none!important}}',
 ].join('')
@@ -58,16 +71,16 @@ function button(h: H, label: string, onClick: () => void, disabled = false, key?
   return h(Button, { key, size: 'sm', variant: filled ? 'primary' : 'outline', onClick, disabled, className }, label)
 }
 
-function refreshButton(h: H, onClick: () => void) {
+function refreshButton(h: H, onClick: () => void, className = 'ent-icon') {
   return h(Button, {
-    size: 'sm', onClick, 'aria-label': '刷新', title: '刷新', className: 'ent-icon',
-    icon: h(IconRefreshOutlineRegular, { size: 14, 'aria-hidden': true }),
+    size: 'sm', onClick, 'aria-label': '刷新', title: '刷新', className,
+    icon: h(IconRefreshOutlineRegular, { size: 13, 'aria-hidden': true }),
   })
 }
 
 function header(h: H, widget: WorkbenchWidget, refresh?: () => void, aside?: any) {
-  return h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10, minHeight: 20 } },
-    h('strong', { style: { fontSize: 13, fontWeight: 500, letterSpacing: '0.01em', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, widget.title || widgetNames[widget.type]),
+  return h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10, minHeight: 22 } },
+    h('strong', { style: { fontSize: 13.5, fontWeight: 600, letterSpacing: '-0.005em', minWidth: 0, lineHeight: 1.35, overflowWrap: 'anywhere' } }, widget.title || widgetNames[widget.type]),
     h('span', { style: { display: 'flex', alignItems: 'center', gap: 6, flex: '0 0 auto' } },
       aside ?? null,
       refresh ? refreshButton(h, refresh) : null))
@@ -129,29 +142,31 @@ export function stateView(h: H, index: number, widget: WorkbenchWidget, state: W
 export function emptyView(h: H, index: number, widget: WorkbenchWidget, handlers: PanelHandlers, fallback = '暂无数据') {
   const action = widget.empty?.action
   const key = `${index}:empty`
-  return h('div', { 'data-state': 'empty', style: { display: 'grid', gap: 10, justifyItems: 'center', textAlign: 'center', fontSize: 12, padding: '18px 12px', borderRadius: 10, border: '1px dashed var(--ee-border-strong)', background: 'var(--ee-soft)' } },
-    h('span', { 'aria-hidden': true, style: { fontSize: 18, opacity: 0.55 } }, '∅'),
+  return h('div', { 'data-state': 'empty', style: { display: 'grid', gap: 8, justifyItems: 'center', textAlign: 'center', fontSize: 12, padding: '18px 14px', borderRadius: 11, border: '1px dashed var(--ee-border-strong)', background: 'var(--ee-soft)' } },
     h('span', { style: { color: 'var(--ee-muted)', lineHeight: 1.6, maxWidth: 360 } }, widget.empty?.text || fallback),
     action ? button(h, actionLabel(handlers, action), () => handlers.send(key, action, {}), handlers.sending.has(key), key) : null)
 }
 
 export function metricView(h: H, widget: WorkbenchWidget, state: WidgetState | undefined, refresh: () => void, handlers?: PanelHandlers, index = 0) {
   const note = handlers ? stateView(h, index, widget, state, handlers, 'metric') : stateNote(h, state)
+  const title = widget.title || widgetNames.metric
   let body = note
   if (!note) {
     const value = getPath((state as any).value, widget.field)
+    const numVal = typeof value === 'number' ? value : Number(value)
+    const alertActive = /异常|高危|缺货|告警|预警|待办/.test(title) && Number.isFinite(numVal) && numVal > 0
     const text = formatValue(value, widget.format)
     const delta = widget.delta_field ? formatDelta(getPath((state as any).value, widget.delta_field)) : undefined
     const deltaColor = delta?.direction === 'up' ? 'var(--dsw-alias-state-success-primary)' : delta?.direction === 'down' ? 'var(--dsw-alias-state-error-primary)' : 'currentColor'
-    body = h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' } },
+    body = h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' } },
       // key 跟着值走：值变了重新挂载，播一次淡入
-      h('span', { key: text, 'data-value': text, style: { fontSize: 26, lineHeight: 1.15, fontWeight: 500, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums', animation: 'ent-in .35s ease-out' } }, text),
-      delta ? h('span', { style: { fontSize: 11.5, fontWeight: 500, padding: '1px 7px', borderRadius: 999, color: deltaColor, background: `color-mix(in srgb, ${deltaColor} 12%, transparent)`, opacity: delta.direction === 'flat' ? 0.7 : 1 } }, delta.text) : null)
+      h('span', { key: text, 'data-value': text, style: { fontSize: 24, lineHeight: 1.15, fontWeight: 650, letterSpacing: '-0.025em', fontVariantNumeric: 'tabular-nums', color: alertActive ? 'var(--dsw-alias-state-warn-primary)' : undefined, animation: 'ent-in .35s ease-out' } }, text),
+      delta ? h('span', { style: { fontSize: 11, fontWeight: 500, padding: '1px 6px', borderRadius: 999, color: deltaColor, background: `color-mix(in srgb, ${deltaColor} 12%, transparent)`, opacity: delta.direction === 'flat' ? 0.7 : 1 } }, delta.text) : null)
   }
-  return h('section', { className: 'ent-card', style: { ...card, padding: '13px 16px 15px' } },
-    h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 8 } },
-      h('span', { style: { fontSize: 12, fontWeight: 500, color: 'var(--ee-muted)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, widget.title || widgetNames.metric),
-      refreshButton(h, refresh)),
+  return h('section', { className: 'ent-card', style: { ...card, padding: '11px 12px 13px', position: 'relative' } },
+    h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginBottom: 6 } },
+      h('span', { title, style: { fontSize: 11.5, fontWeight: 500, color: 'var(--ee-muted)', minWidth: 0, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, title),
+      refreshButton(h, refresh, 'ent-icon ent-metric-refresh')),
     body)
 }
 
@@ -164,48 +179,82 @@ export function tableView(h: H, index: number, widget: WorkbenchWidget, state: W
   const actions = widget.row_actions ?? []
   const detail = widget.detail ?? []
   const open = handlers.expandedRow?.(index)
+  const filterQuery = handlers.tableFilter?.(index) ?? ''
   let body: any = note
   let count: any = null
   if (!note) {
-    const { rows, total } = tableRows((state as any).value, widget.rows)
-    const span = columns.length + (actions.length ? 1 : 0) + (detail.length ? 1 : 0)
-    if (rows.length) count = h('span', { style: { ...muted, fontSize: 11.5, fontVariantNumeric: 'tabular-nums' } }, `${total} 条`)
-    body = rows.length === 0 ? emptyView(h, index, widget, handlers) : h('div', { style: { overflowX: 'auto', margin: '0 -16px', borderTop: '1px solid var(--ee-border)' } },
-      h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12.5 } },
-        h('thead', null, h('tr', null,
-          detail.length ? h('th', { key: 'toggle', style: { ...th, width: 18, paddingLeft: 16, paddingRight: 0 } }) : null,
-          ...columns.map((column, c) => h('th', { key: c, style: { ...th, paddingLeft: c === 0 && !detail.length ? 16 : 10, textAlign: column.format === 'money' || column.format === 'number' || column.format === 'compact' ? 'right' : 'left' } }, column.title)),
-          actions.length ? h('th', { key: 'actions', style: { ...th, paddingRight: 16 } }) : null)),
-        h('tbody', null, ...rows.flatMap((row, r) => {
-          const expanded = open === r
-          const line = h('tr', { key: r, className: 'ent-row', style: { cursor: detail.length ? 'pointer' : 'default', background: expanded ? 'var(--ee-soft)' : undefined }, onClick: detail.length ? () => handlers.toggleRow?.(index, r) : undefined },
-            detail.length ? h('td', { key: 'toggle', style: { ...td, padding: '9px 0 9px 16px', color: 'var(--ee-muted)' } }, h(Button, {
-              size: 'sm', className: 'ent-icon', 'aria-expanded': expanded, 'aria-label': expanded ? '收起详情' : '展开详情',
-              onClick: (event: any) => { event.stopPropagation(); handlers.toggleRow?.(index, r) },
-              icon: h(expanded ? IconChevronDownOutlineRegular : IconChevronRightOutlineRegular, { size: 14, 'aria-hidden': true }),
-            })) : null,
-            ...columns.map((column, c) => {
-              const value = getPath(row, column.field)
-              const numeric = column.format === 'money' || column.format === 'number' || column.format === 'compact'
-              return h('td', { key: c, style: { ...td, paddingLeft: c === 0 && !detail.length ? 16 : 10, fontWeight: c === 0 ? 500 : 400, textAlign: numeric ? 'right' : 'left' }, title: String(formatValue(value, column.format === 'status' ? undefined : column.format) ?? '') }, cell(h, value, column.format))
-            }),
-            actions.length ? h('td', { key: 'actions', style: { ...td, paddingRight: 16, textAlign: 'right', maxWidth: 'none' }, onClick: (event: any) => event?.stopPropagation?.() },
-              h('span', { style: { display: 'inline-flex', gap: 6 } },
-                ...actions.map((action, a) => {
-                  const key = `${index}:row:${r}:${a}`
-                  return actionButton(h, handlers, key, action, () => handlers.send(key, action, { row }))
-                }))) : null)
-          if (!expanded) return [line]
-          return [line, h('tr', { key: `${r}:detail` }, h('td', { colSpan: span, style: { padding: '10px 16px 14px 40px', borderBottom: '1px solid var(--ee-border)', background: 'var(--ee-soft)' } },
-            h('dl', { 'data-detail': r, style: { margin: 0, display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)', gap: '6px 16px', fontSize: 12.5, animation: 'ent-in .2s ease-out' } },
-              ...detail.flatMap((field, f) => [
-                h('dt', { key: `t${f}`, style: { color: 'var(--ee-muted)' } }, field.title),
-                h('dd', { key: `d${f}`, style: { margin: 0, overflowWrap: 'anywhere' } }, cell(h, getPath(row, field.field), field.format)),
-              ]))))]
-        }))),
-      total > rows.length ? h('div', { style: { ...muted, padding: '8px 16px 0' } }, `共 ${total} 行，只显示前 ${rows.length} 行`) : null)
+    const { rows: rawRows, total } = tableRows((state as any).value, widget.rows)
+    const kw = filterQuery.trim().toLowerCase()
+    const rows = kw
+      ? rawRows.filter((row) => {
+          const fields = [...columns, ...detail]
+          return fields.some(f => String(getPath(row, f.field) ?? '').toLowerCase().includes(kw))
+        })
+      : rawRows
+    const expandable = detail.length > 0 || actions.length > 0
+    const span = columns.length + (actions.length ? 1 : 0) + (expandable ? 1 : 0)
+    if (rawRows.length) {
+      const label = kw ? `${rows.length}/${total} 条` : `${total} 条`
+      count = h('span', { style: { fontSize: 11, fontWeight: 550, fontVariantNumeric: 'tabular-nums', padding: '1px 7px', borderRadius: 999, background: 'var(--ee-soft)', color: 'var(--ee-muted)' } }, label)
+    }
+    const searchBox = rawRows.length > 4 && handlers.setTableFilter
+      ? h('input', {
+          type: 'search',
+          className: 'ent-table-search',
+          'aria-label': `筛选 ${widget.title || '表格'}`,
+          placeholder: `快速筛选 ${total} 条记录（名称、编码、状态…）`,
+          value: filterQuery,
+          onChange: (event: { currentTarget: { value: string } }) => handlers.setTableFilter?.(index, event.currentTarget.value),
+        })
+      : null
+    const tableContent = rawRows.length === 0
+      ? emptyView(h, index, widget, handlers)
+      : rows.length === 0
+        ? h('div', { style: { ...muted, padding: '16px 12px', textAlign: 'center' } }, `没有匹配「${filterQuery.trim()}」的记录`)
+        : h('div', { style: { overflowX: 'auto', margin: '0 -16px', borderTop: '1px solid var(--ee-border)' } },
+            h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12.5 } },
+              h('thead', null, h('tr', null,
+                expandable ? h('th', { key: 'toggle', style: { ...th, width: 18, paddingLeft: 14, paddingRight: 0 } }) : null,
+                ...columns.map((column, c) => h('th', { key: c, style: { ...th, paddingLeft: c === 0 && !expandable ? 16 : 10, textAlign: column.format === 'money' || column.format === 'number' || column.format === 'compact' ? 'right' : 'left' } }, column.title)),
+                actions.length ? h('th', { key: 'actions', style: { ...th, paddingRight: 16, textAlign: 'right' } }, '操作') : null)),
+              h('tbody', null, ...rows.flatMap((row, r) => {
+                const expanded = open === r
+                const line = h('tr', { key: r, className: 'ent-row', style: { cursor: expandable ? 'pointer' : 'default', background: expanded ? 'var(--ee-soft)' : undefined }, onClick: expandable ? () => handlers.toggleRow?.(index, r) : undefined },
+                  expandable ? h('td', { key: 'toggle', style: { ...td, padding: '9px 0 9px 14px', color: 'var(--ee-muted)' } }, h(Button, {
+                    size: 'sm', className: 'ent-icon', 'aria-expanded': expanded, 'aria-label': expanded ? '收起详情' : '展开详情',
+                    onClick: (event: any) => { event.stopPropagation(); handlers.toggleRow?.(index, r) },
+                    icon: h(expanded ? IconChevronDownOutlineRegular : IconChevronRightOutlineRegular, { size: 13, 'aria-hidden': true }),
+                  })) : null,
+                  ...columns.map((column, c) => {
+                    const value = getPath(row, column.field)
+                    const numeric = column.format === 'money' || column.format === 'number' || column.format === 'compact'
+                    return h('td', { key: c, style: { ...td, paddingLeft: c === 0 && !expandable ? 16 : 10, fontWeight: c === 0 ? 550 : 400, textAlign: numeric ? 'right' : 'left' }, title: String(formatValue(value, column.format === 'status' ? undefined : column.format) ?? '') }, cell(h, value, column.format))
+                  }),
+                  actions.length ? h('td', { key: 'actions', style: { ...td, paddingRight: 16, textAlign: 'right', maxWidth: 'none' }, onClick: (event: any) => event?.stopPropagation?.() },
+                    h('span', { style: { display: 'inline-flex', gap: 6 } },
+                      ...actions.map((action, a) => {
+                        const key = `${index}:row:${r}:${a}`
+                        return actionButton(h, handlers, key, action, () => handlers.send(key, action, { row }))
+                      }))) : null)
+                if (!expanded) return [line]
+                const allDetail = detail.length > 0 ? detail : columns
+                return [line, h('tr', { key: `${r}:detail` }, h('td', { colSpan: span, style: { padding: '12px 16px 14px 36px', borderBottom: '1px solid var(--ee-border)', background: 'var(--ee-soft)' } },
+                  h('div', { style: { display: 'grid', gap: 10, animation: 'ent-in .2s ease-out' } },
+                    h('dl', { 'data-detail': r, style: { margin: 0, display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)', gap: '6px 16px', fontSize: 12.5 } },
+                      ...allDetail.flatMap((field, f) => [
+                        h('dt', { key: `t${f}`, style: { color: 'var(--ee-muted)' } }, field.title),
+                        h('dd', { key: `d${f}`, style: { margin: 0, overflowWrap: 'anywhere' } }, cell(h, getPath(row, field.field), field.format)),
+                      ])),
+                    actions.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 4, borderTop: '1px solid var(--ee-border)' } },
+                      ...actions.map((action, a) => {
+                        const key = `${index}:row:${r}:${a}`
+                        return actionButton(h, handlers, key, action, () => handlers.send(key, action, { row }))
+                      })) : null)))]
+              }))),
+            !kw && total > rows.length ? h('div', { style: { ...muted, padding: '8px 16px 0' } }, `共 ${total} 行，只显示前 ${rows.length} 行`) : null)
+    body = searchBox ? h('div', null, searchBox, tableContent) : tableContent
   }
-  return h('section', { className: 'ent-card', style: { ...card, paddingBottom: note || !count ? 14 : 6 } }, header(h, widget, () => handlers.refresh(index), count), body)
+  return h('section', { className: 'ent-card', style: { ...card, paddingBottom: note || !count ? 14 : 8 } }, header(h, widget, () => handlers.refresh(index), count), body)
 }
 
 /** 图表：SVG 自己画（折线、柱状、饼图），不引入图表库。 */
@@ -236,7 +285,7 @@ function niceMax(max: number) {
 }
 
 function xyChart(h: H, kind: 'line' | 'bar', data: ChartData) {
-  const W = 480, H = 170, left = 38, bottom = 18, top = 8, right = 6
+  const W = 480, H = 192, left = 40, bottom = 24, top = 18, right = 8
   const max = niceMax(Math.max(0, ...data.series.flatMap(s => s.values)))
   const n = data.labels.length
   const plotW = W - left - right, plotH = H - top - bottom
@@ -245,27 +294,42 @@ function xyChart(h: H, kind: 'line' | 'bar', data: ChartData) {
   const xMid = (i: number) => left + slot * i + slot / 2
   const fmt = (v: number) => formatValue(v, data.series[0]?.format === 'money' || data.series[0]?.format === 'compact' ? 'compact' : 'number')
   const grid = [0, 0.5, 1].map(f => h('g', { key: `g${f}` },
-    h('line', { x1: left, x2: W - right, y1: y(max * f), y2: y(max * f), stroke: 'currentColor', strokeOpacity: f === 0 ? 0.3 : 0.1, strokeDasharray: f === 0 ? undefined : '3 3' }),
-    h('text', { x: left - 4, y: y(max * f) + 3, textAnchor: 'end', fontSize: 9, fill: 'currentColor', fillOpacity: 0.55 }, fmt(max * f))))
+    h('line', { x1: left, x2: W - right, y1: y(max * f), y2: y(max * f), stroke: 'currentColor', strokeOpacity: f === 0 ? 0.28 : 0.09, strokeDasharray: f === 0 ? undefined : '3 3' }),
+    h('text', { x: left - 6, y: y(max * f) + 3.5, textAnchor: 'end', fontSize: 10, fill: 'currentColor', fillOpacity: 0.58 }, fmt(max * f))))
+  const showBarVals = kind === 'bar' && n <= 8 && data.series.length <= 2
   const marks = data.series.flatMap((s, si) => {
     const color = seriesColors[si % seriesColors.length]
     if (kind === 'bar') {
-      const groupW = slot * 0.7
-      const barW = groupW / data.series.length
-      return s.values.map((v, i) => h('rect', { key: `b${si}-${i}`, x: left + slot * i + (slot - groupW) / 2 + barW * si, y: y(v), width: Math.max(barW - 1, 1), height: Math.max(top + plotH - y(v), 0), rx: 3, fill: color, fillOpacity: 0.9 },
-        h('title', null, `${data.labels[i]} · ${s.title}：${formatValue(v, s.format)}`)))
+      const groupW = slot * 0.68
+      const gap = data.series.length > 1 ? 3 : 0
+      const barW = Math.max((groupW - gap * (data.series.length - 1)) / data.series.length, 4)
+      return s.values.flatMap((v, i) => {
+        const bx = left + slot * i + (slot - groupW) / 2 + (barW + gap) * si
+        const by = y(v)
+        const bh = Math.max(top + plotH - by, 2)
+        const rect = h('rect', { key: `b${si}-${i}`, className: 'ent-bar', x: bx, y: by, width: barW, height: bh, rx: 4, fill: color, fillOpacity: 0.92 },
+          h('title', null, `${data.labels[i]} · ${s.title}：${formatValue(v, s.format)}`))
+        if (!showBarVals) return [rect]
+        return [
+          rect,
+          h('text', { key: `bv${si}-${i}`, x: bx + barW / 2, y: Math.max(by - 4, 10), textAnchor: 'middle', fontSize: 9.5, fontWeight: 600, fill: 'currentColor', fillOpacity: 0.72 }, fmt(v)),
+        ]
+      })
     }
     const points = s.values.map((v, i) => `${xMid(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
-    const area = si === 0 && n > 1 ? h('polygon', { key: `a${si}`, points: `${xMid(0).toFixed(1)},${(top + plotH).toFixed(1)} ${points} ${xMid(n - 1).toFixed(1)},${(top + plotH).toFixed(1)}`, fill: color, fillOpacity: 0.08 }) : null
+    const area = si === 0 && n > 1 ? h('polygon', { key: `a${si}`, points: `${xMid(0).toFixed(1)},${(top + plotH).toFixed(1)} ${points} ${xMid(n - 1).toFixed(1)},${(top + plotH).toFixed(1)}`, fill: color, fillOpacity: 0.1 }) : null
     return [
       area,
-      h('polyline', { key: `l${si}`, points, fill: 'none', stroke: color, strokeWidth: 2, strokeLinejoin: 'round', strokeLinecap: 'round' }),
-      ...s.values.map((v, i) => h('circle', { key: `c${si}-${i}`, cx: xMid(i), cy: y(v), r: n > 24 ? 1.5 : 2.5, fill: color },
+      h('polyline', { key: `l${si}`, points, fill: 'none', stroke: color, strokeWidth: 2.2, strokeLinejoin: 'round', strokeLinecap: 'round' }),
+      ...s.values.map((v, i) => h('circle', { key: `c${si}-${i}`, cx: xMid(i), cy: y(v), r: n > 24 ? 1.8 : 3, fill: color },
         h('title', null, `${data.labels[i]} · ${s.title}：${formatValue(v, s.format)}`))),
     ]
   })
   const ticks = n <= 1 ? [0] : n <= 6 ? data.labels.map((_, i) => i) : [0, Math.floor((n - 1) / 2), n - 1]
-  const xLabels = ticks.map(i => h('text', { key: `x${i}`, x: xMid(i), y: H - 4, textAnchor: 'middle', fontSize: 9, fill: 'currentColor', fillOpacity: 0.6 }, data.labels[i]))
+  const shortLabel = (lbl: string) => (n >= 5 && lbl.length > 8 ? `${lbl.slice(0, 7)}…` : lbl)
+  const xLabels = ticks.map(i => h('text', { key: `x${i}`, x: xMid(i), y: H - 5, textAnchor: 'middle', fontSize: 10, fill: 'currentColor', fillOpacity: 0.65 },
+    shortLabel(data.labels[i]),
+    h('title', null, data.labels[i])))
   return h('div', null,
     h('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': data.series.map(s => s.title).join('、'), style: { display: 'block', overflow: 'visible', maxHeight: 240 } }, ...grid, ...marks, ...xLabels),
     data.series.length > 1 ? legend(h, data.series.map((s, i) => ({ label: s.title, color: seriesColors[i % seriesColors.length] }))) : null)
@@ -316,7 +380,8 @@ export function checklistView(h: H, index: number, widget: WorkbenchWidget, stat
             }))
         })))
   }
-  const progress = items.length ? h(Tag, { tone: done === items.length ? 'success' : 'neutral' }, `${done}/${items.length}`) : null
+  const pct = items.length ? Math.round((done / items.length) * 100) : 0
+  const progress = items.length ? h(Tag, { tone: done === items.length ? 'success' : 'neutral' }, `${done}/${items.length} · ${pct}%`) : null
   return h('section', { className: 'ent-card', style: card }, header(h, widget, fromSource ? () => handlers.refresh(index) : undefined, progress), body)
 }
 
@@ -360,14 +425,18 @@ export function formView(h: H, index: number, widget: WorkbenchWidget, handlers:
 export function actionsView(h: H, index: number, widget: WorkbenchWidget, handlers: PanelHandlers) {
   return h('section', { className: 'ent-card', style: card },
     header(h, widget),
-    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 130px), 1fr))', gap: 8 } },
+    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 144px), 1fr))', gap: 8 } },
       ...(widget.actions ?? []).map((action, a) => {
         const key = `${index}:action:${a}`
         const disabled = handlers.sending.has(key)
         return h(Button, {
           key, variant: 'outline', size: 'sm', disabled, className: 'ent-tile',
           onClick: () => handlers.send(key, action, {}),
-        }, actionLabel(handlers, action), h(IconChevronRightOutlineRegular, { size: 14, 'aria-hidden': true }))
+        },
+        h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0, overflow: 'hidden' } },
+          h('span', { 'aria-hidden': true, style: { width: 6, height: 6, borderRadius: 999, background: 'var(--ee-accent)', flex: 'none' } }),
+          h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, actionLabel(handlers, action))),
+        h(IconChevronRightOutlineRegular, { size: 13, 'aria-hidden': true }))
       })))
 }
 
@@ -399,24 +468,25 @@ export function markdownView(h: H, widget: WorkbenchWidget) {
   return h('section', { className: 'ent-card', style: card }, widget.title ? header(h, widget) : null, h('div', { style: { display: 'grid', gap: 6, fontSize: 12.5, lineHeight: 1.7, color: 'color-mix(in srgb, currentColor 85%, transparent)' } }, ...blocks))
 }
 
-/** AI 看板：内容只当文字显示。 */
+/** AI 看板：内容只当文字显示，支持 **加粗**。 */
 export function boardView(h: H, widget: WorkbenchWidget, board: Board | null | undefined) {
   let body: any
-  if (!board?.blocks?.length) {
-    body = h('div', { style: { ...muted, padding: '16px 12px', borderRadius: 10, border: '1px dashed var(--ee-border-strong)', textAlign: 'center', lineHeight: 1.6 } }, 'AI 处理完以后会把结果写在这里。')
+  const hasData = Boolean(board?.blocks?.length)
+  if (!hasData) {
+    body = h('div', { style: { ...muted, padding: '16px 14px', borderRadius: 10, border: '1px dashed var(--ee-border-strong)', background: 'var(--ee-soft)', textAlign: 'center', lineHeight: 1.65 } }, '点击上方「一键巡检」或向左侧 AI 提问，实时分析结论与核查清单将自动同步至此看板。')
   } else {
     body = h('div', { style: { display: 'grid', gap: 10 } },
-      ...board.blocks.map((block, b) => {
-        if (block.type === 'text') return h('div', { key: b, style: { whiteSpace: 'pre-wrap', fontSize: 12.5, lineHeight: 1.7 } }, block.text)
-        if (block.type === 'list') return h('ul', { key: b, style: { margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.7 } }, ...block.items.map((item, i) => h('li', { key: i }, item)))
-        return h('div', { key: b, style: { overflowX: 'auto', border: '1px solid var(--ee-border)', borderRadius: 8 } },
+      ...board!.blocks.map((block, b) => {
+        if (block.type === 'text') return h('div', { key: b, style: { whiteSpace: 'pre-wrap', fontSize: 12.5, lineHeight: 1.7 } }, ...inline(h, block.text))
+        if (block.type === 'list') return h('ul', { key: b, style: { margin: 0, paddingLeft: 18, display: 'grid', gap: 3, fontSize: 12.5, lineHeight: 1.7 } }, ...block.items.map((item, i) => h('li', { key: i }, ...inline(h, item))))
+        return h('div', { key: b, style: { overflowX: 'auto', border: '1px solid var(--ee-border)', borderRadius: 10 } },
           h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12.5 } },
             h('thead', null, h('tr', null, ...block.columns.map((column, c) => h('th', { key: c, style: th }, column)))),
-            h('tbody', null, ...block.rows.map((row, r) => h('tr', { key: r, className: 'ent-row' }, ...row.map((value, c) => h('td', { key: c, style: { ...td, whiteSpace: 'normal', maxWidth: 'none', borderBottom: r === block.rows.length - 1 ? 0 : td.borderBottom } }, value)))))))
+            h('tbody', null, ...block.rows.map((row, r) => h('tr', { key: r, className: 'ent-row' }, ...row.map((value, c) => h('td', { key: c, style: { ...td, whiteSpace: 'normal', maxWidth: 'none', borderBottom: r === block.rows.length - 1 ? 0 : td.borderBottom } }, ...inline(h, value))))))))
       }),
-      h('div', { style: { ...muted, fontSize: 11 } }, `更新于 ${new Date(board.updatedAt).toLocaleString('zh-CN')}`))
+      h('div', { style: { ...muted, fontSize: 11 } }, `实时同步于 ${new Date(board!.updatedAt).toLocaleString('zh-CN')}`))
   }
-  return h('section', { className: 'ent-card', style: card }, header(h, widget, undefined, h(Tag, { tone: 'info' }, 'AI')), body)
+  return h('section', { className: `ent-card${hasData ? ' ent-card-board' : ''}`, style: card }, header(h, widget, undefined, h(Tag, { tone: hasData ? 'success' : 'info' }, hasData ? 'AI 已更新' : 'AI 看板')), body)
 }
 
 export interface PanelState {

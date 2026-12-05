@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, IconChecklistOutlineMedium, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconAppsAddOutlineRegular, IconChecklistOutlineMedium, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { openSession, resolveWorkspaceId, sendToSession } from './host-session.js'
 import { sendUnknownNotice, singleFlight } from './app-launcher.js'
 import { startText } from './apps-view.js'
@@ -12,6 +12,7 @@ import { CapabilityEntry, CapabilityTab, StatusPill } from './client/capability-
 import { personalSources } from './document-source.js'
 import { capabilityActions, useExpertLabel } from './capability-actions.js'
 import { EmployeeWorkbench, type RecentSessionItem, type WorkbenchData } from './client/employee-workbench.js'
+import { EnterpriseAppsPage } from './client/enterprise-apps-page.js'
 import { fillPrompt, type WorkbenchAction } from './workbench.js'
 import type { WidgetData, WidgetRequest } from './workbench-host.js'
 import centerCSS from './client/capability-center.module.css'
@@ -19,6 +20,7 @@ import { SignInLayout } from './client/sign-in-layout.js'
 
 const WORKBENCH = 'workbench'
 const WORKBENCH_PANEL = 'ent-workbench'
+const APPS_PANEL = 'ent-apps'
 
 interface AppsSnapshot {
   owner: string
@@ -32,7 +34,14 @@ interface AppsSnapshot {
 interface Overview {
   data?: {
     me?: { username: string; department?: string; token_prefix: string; owner?: string }
-    usage?: { quota: { month_tokens: number; monthly_token_limit: number | null } }
+    usage?: {
+      quota: {
+        month_tokens: number
+        monthly_token_limit: number | null
+        monthly_cost_limit_fen?: number | null
+        month_cost_fen?: number
+      }
+    }
   }
   failed: boolean
 }
@@ -345,6 +354,8 @@ export function registerApps(
       department={data?.me?.department}
       monthlyLimit={data?.usage?.quota?.monthly_token_limit}
       monthTokens={data?.usage?.quota?.month_tokens}
+      monthlyCostLimitFen={data?.usage?.quota?.monthly_cost_limit_fen}
+      monthCostFen={data?.usage?.quota?.month_cost_fen}
       apps={entries.filter(entry => entry.enabled)}
       appsLoading={owner !== state.owner || (!loaded && !state.failed)}
       appsFailed={state.failed}
@@ -358,11 +369,45 @@ export function registerApps(
       runStarter={runAppPrompt}
       onLogout={onLogout}
       browse={() => {
-        const nav = pluginNavigation()
-        if (nav?.openTab) nav.openTab('discover')
-        else ctx.layout.selectPanel('plugins')
+        try {
+          ctx.layout.selectPanel(APPS_PANEL)
+        } catch {
+          const nav = pluginNavigation()
+          if (nav?.openTab) nav.openTab('discover')
+          else ctx.layout.selectPanel('plugins')
+        }
       }}
     >{dialog}</EmployeeWorkbench>
+  }
+
+  function AppsHubPage() {
+    const { entries, launch, dialog, state, data, failed } = useAppEntries()
+    const owner = data?.me?.owner
+    if (!owner) {
+      if (!data && !failed) {
+        return <SignInLayout>
+          <p className={centerCSS.feedback} role="status"><StateDot state="ongoing" />正在检查企业连接…</p>
+        </SignInLayout>
+      }
+      return <SignInLayout><ConnectionControls /></SignInLayout>
+    }
+    return <>
+      <EnterpriseAppsPage
+        apps={entries}
+        loading={owner !== state.owner || (!loaded && !state.failed)}
+        failed={state.failed}
+        refresh={() => { void refresh() }}
+        open={launch}
+        runStarter={runAppPrompt}
+        setEnabled={setEnabled}
+        openMarket={() => {
+          const nav = pluginNavigation()
+          if (nav?.openTab) nav.openTab('discover')
+          else ctx.layout.selectPanel('plugins')
+        }}
+      />
+      {dialog}
+    </>
   }
 
   function SessionContent({ sessionId, children }: { sessionId?: string; children: ReactNode }) {
@@ -415,6 +460,10 @@ export function registerApps(
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: WORKBENCH_PANEL, order: -10, label: '工作台',
   }, ({ size }: { size: number }) => <IconChecklistOutlineMedium size={size} aria-hidden="true" />))
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: APPS_PANEL }, AppsHubPage))
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name: 'sidebar.panellist', id: APPS_PANEL, order: 20, label: '企业应用',
+  }, ({ size }: { size: number }) => <IconAppsAddOutlineRegular size={size} aria-hidden="true" />))
 
   return {
     setOwner,

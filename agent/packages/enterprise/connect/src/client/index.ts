@@ -223,8 +223,17 @@ export async function apply(ctx: any): Promise<void> {
       readAuthMethods: async () => {
         if (typeof remote.authMethods !== 'function') return { ldap: false, oidc: null, demo: null }
         const data = unwrapRemote(await remote.authMethods()) as Partial<AuthMethodsInfo> | null
-        const demo = data?.demo?.username && data?.demo?.password
-          ? { username: data.demo.username, password: data.demo.password, ...(data.demo.reset ? { reset: data.demo.reset } : {}) }
+        const rawDemo = data?.demo
+        const demo = rawDemo && (rawDemo.trial_code_required || (rawDemo.username && rawDemo.password))
+          ? {
+              username: rawDemo.username ?? '',
+              password: rawDemo.password ?? '',
+              ...(rawDemo.reset ? { reset: rawDemo.reset } : {}),
+              ...(rawDemo.trial_code_required ? { trial_code_required: true } : {}),
+              ...(typeof rawDemo.trial_budget_yuan === 'number' ? { trial_budget_yuan: rawDemo.trial_budget_yuan } : {}),
+              ...(rawDemo.wechat_qr_url ? { wechat_qr_url: rawDemo.wechat_qr_url } : {}),
+              ...(rawDemo.wechat_tip ? { wechat_tip: rawDemo.wechat_tip } : {}),
+            }
           : null
         return { ldap: data?.ldap === true, oidc: data?.oidc?.name ? { name: data.oidc.name } : null, demo }
       },

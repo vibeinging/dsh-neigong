@@ -101,7 +101,7 @@ export function discoverAppWidgets(apps: readonly StoreApp[]): AppWidgetDescript
 }
 
 function storageKey(owner: string): string {
-  return `ent-dashboard-v1:${owner}`
+  return `ent-dashboard-v2:${owner}`
 }
 
 export function loadDashboardLayout(owner: string): DashboardSlot[] | undefined {
@@ -216,33 +216,62 @@ function CompactChart({ widget, value }: { widget: WorkbenchWidget; value: unkno
     </div>
   }
 
-  // Default bar chart (up to 8 bars cleanly)
-  const sliceCount = Math.min(values.length, 8)
-  const bars = values.slice(0, sliceCount)
+  // Default bar chart (up to 8 groups cleanly, supporting grouped multi-series + top value labels)
+  const sliceCount = Math.min(data.labels.length, 8)
   const barLabels = data.labels.slice(0, sliceCount)
+  const seriesList = data.series.slice(0, 2)
+  const allVals = seriesList.flatMap(s => s.values.slice(0, sliceCount))
+  const groupMax = Math.max(...allVals, 1)
   return <div className={css.barChart}>
     <div className={css.barCols}>
-      {bars.map((v, index) => {
-        const pct = Math.max(Math.round((Math.max(v, 0) / max) * 100), 6)
-        return <div key={index} className={css.barCol} title={`${barLabels[index]}: ${formatValue(v, firstSeries.format)}`}>
-          <div className={css.barTrack}>
-            <div className={css.barFill} style={{ height: `${pct}%` }} />
+      {barLabels.map((label, index) => {
+        const tooltip = seriesList
+          .map(s => `${s.title ? `${s.title} ` : ''}${formatValue(s.values[index], s.format)}`)
+          .join(' / ')
+        const primaryVal = seriesList[0]?.values[index] ?? 0
+        return <div key={index} className={css.barCol} title={`${label}: ${tooltip}`}>
+          <span className={css.barVal}>
+            {formatValue(primaryVal, seriesList[0]?.format === 'money' ? 'compact' : seriesList[0]?.format)}
+          </span>
+          <div className={css.barGroup}>
+            {seriesList.map((s, si) => {
+              const v = s.values[index] ?? 0
+              const pct = Math.max(Math.round((Math.max(v, 0) / groupMax) * 100), 6)
+              return <div key={si} className={css.barTrack}>
+                <div
+                  className={css.barFill}
+                  style={{ height: `${pct}%`, background: CHART_STROKES[si % CHART_STROKES.length] }}
+                />
+              </div>
+            })}
           </div>
-          <span className={css.barLabel}>{barLabels[index]}</span>
+          <span className={css.barLabel}>{label}</span>
         </div>
       })}
     </div>
+    {seriesList.length > 1 && (
+      <div className={css.barLegend}>
+        {seriesList.map((s, si) => (
+          <span key={si} className={css.barLegendItem}>
+            <span className={css.legendDot} style={{ background: CHART_STROKES[si % CHART_STROKES.length] }} />
+            <span>{s.title}</span>
+          </span>
+        ))}
+      </div>
+    )}
   </div>
 }
 
 export function AppLiveWidgetBody({
   descriptor,
+  size = 'md',
   revision,
   readWidgetData,
   onOpenApp,
   onRunAction,
 }: {
   descriptor: AppWidgetDescriptor
+  size?: WidgetSize
   revision: number
   readWidgetData?: (request: WidgetRequest) => Promise<WidgetData>
   onOpenApp: (entry: StoreApp) => void
@@ -295,22 +324,41 @@ export function AppLiveWidgetBody({
   switch (widget.type) {
     case 'metric': {
       const raw = getPath(value, widget.field)
+      const numVal = typeof raw === 'number' ? raw : Number(raw)
+      const isAlertTitle = /异常|高危|缺货|告警|预警|风险|待办|待审/.test(descriptor.title)
+      const alertActive = isAlertTitle && Number.isFinite(numVal) && numVal > 0
       const delta = widget.delta_field ? formatDelta(getPath(value, widget.delta_field)) : undefined
-      return <div className={css.metricBody}>
-        <div className={css.metricValue}>{formatValue(raw, widget.format)}</div>
-        {delta && <span className={css.deltaPill} data-dir={delta.direction}>{delta.text}</span>}
+      return <div
+        className={`${css.metricBody} ${css.metricClickable}`}
+        onClick={() => onOpenApp(appEntry)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenApp(appEntry) } }}
+      >
+        <div className={css.metricValueRow}>
+          <div className={css.metricValue} data-alert={alertActive ? 'true' : undefined}>{formatValue(raw, widget.format)}</div>
+          {delta && <span className={css.deltaPill} data-dir={delta.direction}>{delta.text}</span>}
+          {!delta && alertActive && <span className={css.metricStatusBadge}>需关注</span>}
+        </div>
       </div>
     }
     case 'chart':
       return <CompactChart widget={widget} value={value} />
     case 'table': {
-      const rows = tableRows(value, widget.rows).rows.slice(0, 5)
-      const cols = (widget.columns ?? []).slice(0, 3)
+      const maxRows = size === 'lg' ? 6 : 5
+      const maxCols = size === 'lg' ? 6 : size === 'md' ? 4 : 2
+      const rows = tableRows(value, widget.rows).rows.slice(0, maxRows)
+      const cols = (widget.columns ?? []).slice(0, maxCols)
       if (!rows.length) return <p className={css.widgetEmpty}>{widget.empty?.text || '暂无数据'}</p>
       return <div className={css.miniTableWrap}>
         <table className={css.miniTable}>
           <thead>
-            <tr>{cols.map((col) => <th key={col.field}>{col.title}</th>)}</tr>
+            <tr>
+              {cols.map((col) => {
+                const numeric = col.format === 'money' || col.format === 'number' || col.format === 'compact'
+                return <th key={col.field} style={numeric ? { textAlign: 'right' } : undefined}>{col.title}</th>
+              })}
+            </tr>
           </thead>
           <tbody>
             {rows.map((row: unknown, rowIndex: number) => (
@@ -318,7 +366,8 @@ export function AppLiveWidgetBody({
                 {cols.map((col) => {
                   const cellVal = getPath(row, col.field)
                   const text = formatValue(cellVal, col.format === 'status' ? undefined : col.format)
-                  return <td key={col.field}>
+                  const numeric = col.format === 'money' || col.format === 'number' || col.format === 'compact'
+                  return <td key={col.field} style={numeric ? { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } : undefined} title={text}>
                     {col.format === 'status' && text !== '—'
                       ? <Tag tone={STATUS_TONES[statusTone(cellVal)]}>{text}</Tag>
                       : text}
@@ -393,9 +442,11 @@ export function WidgetGalleryModal({
   const [query, setQuery] = useState('')
 
   const groups = useMemo(() => {
-    const map = new Map<string, string>()
+    const map = new Map<string, { label: string; count: number }>()
     for (const item of items) {
-      if (!map.has(item.groupKey)) map.set(item.groupKey, item.groupLabel)
+      const existing = map.get(item.groupKey)
+      if (existing) existing.count++
+      else map.set(item.groupKey, { label: item.groupLabel, count: 1 })
     }
     return [...map.entries()]
   }, [items])
@@ -436,9 +487,9 @@ export function WidgetGalleryModal({
           className={css.galleryTab}
           onClick={() => { setGroup('all') }}
         >
-          全部
+          全部 ({items.length})
         </button>
-        {groups.map(([key, label]) => (
+        {groups.map(([key, info]) => (
           <button
             key={key}
             type="button"
@@ -447,7 +498,7 @@ export function WidgetGalleryModal({
             className={css.galleryTab}
             onClick={() => { setGroup(key) }}
           >
-            {label}
+            {info.label} ({info.count})
           </button>
         ))}
       </div>

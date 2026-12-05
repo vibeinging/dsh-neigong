@@ -18,6 +18,8 @@ export interface UsageViewData {
   quota: {
     monthly_token_limit: number | null
     month_tokens: number
+    monthly_cost_limit_fen?: number | null
+    month_cost_fen?: number
   }
   current_token?: {
     monthly_token_limit: number | null

@@ -282,9 +282,9 @@ export function rowWriteOf(action: WorkbenchAction): 'set' | 'delete' | undefine
 export function statusTone(value: unknown): 'good' | 'warn' | 'bad' | 'neutral' {
   const text = String(value ?? '')
   if (!text) return 'neutral'
-  if (/驳回|拒绝|失败|逾期|超时|超标|异常|取消|过期|^高$|高风险|紧急|错误/.test(text)) return 'bad'
-  if (/已完成|已解决|已通过|通过|已归还|已报销|已拜访|完成|正常|^低$|合作中|成功|已关闭|已签/.test(text)) return 'good'
-  if (/待|中$|处理中|进行中|审批|计划|借用|续约|^中$|新客户|草稿|已出发/.test(text)) return 'warn'
+  if (/驳回|拒绝|失败|逾期|超时|超标|异常|取消|过期|^高$|高风险|紧急|错误|溢价|红标|缺货/.test(text)) return 'bad'
+  if (/已完成|已解决|已通过|通过|已归还|已报销|已拜访|完成|正常|^低$|合作中|成功|已关闭|已签|推荐|优选|低于均价|已审批|^closed$/i.test(text)) return 'good'
+  if (/待|中$|处理中|进行中|审批|计划|借用|续约|^中$|新客户|草稿|已出发|低于安全线|临近|^open$/i.test(text)) return 'warn'
   return 'neutral'
 }
 
@@ -310,6 +310,9 @@ export interface PanelHandlers {
   /** 表格：展开了哪一行的详情卡 */
   expandedRow?: (index: number) => number | undefined
   toggleRow?: (index: number, row: number) => void
+  /** 表格：行内实时搜索过滤词 */
+  tableFilter?: (index: number) => string
+  setTableFilter?: (index: number, query: string) => void
   /** 无权限时「去申请」的链接（dsh-neigong 网页上这个连接的页面） */
   requestHref?: (connection: string) => string | undefined
   /** 网页版：没有 AI，发给 AI 的按钮标成「↗」，点了到 Agent 终端里继续 */

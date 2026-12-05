@@ -45,6 +45,8 @@ interface Props {
   department?: string
   monthlyLimit?: number | null
   monthTokens?: number
+  monthlyCostLimitFen?: number | null
+  monthCostFen?: number
   apps: StoreApp[]
   appsLoading: boolean
   appsFailed: boolean
@@ -63,6 +65,28 @@ interface Props {
 
 const SIZES: readonly WidgetSize[] = ['sm', 'md', 'lg']
 const SIZE_LABELS: Record<WidgetSize, string> = { sm: 'S', md: 'M', lg: 'L' }
+
+const APP_SHOWROOM_ORDER = [
+  'nocodb-erp-workbench',
+  'gitea-ops',
+  'exec-governance-hub',
+  'travel-expense',
+  'it-service-desk',
+  'customer-brief',
+]
+
+const CONN_TAG_LABELS: Record<string, string> = {
+  'nocodb-erp': 'NocoDB',
+  'gitea-rd': 'Gitea 1.22',
+  'demo-travel': '差旅财务',
+  'demo-itsm': 'ITSM',
+  'demo-crm': 'CRM',
+}
+
+function formatYuan(fen?: number): string {
+  const n = typeof fen === 'number' && Number.isFinite(fen) ? fen / 100 : 0
+  return `¥${n.toFixed(2)}`
+}
 
 function greetingByHour(): string {
   const hour = new Date().getHours()
@@ -120,6 +144,7 @@ function WidgetShell({
   sourceLabel,
   icon,
   headerAction,
+  compactAction,
   editing,
   canMoveLeft,
   canMoveRight,
@@ -134,6 +159,7 @@ function WidgetShell({
   sourceLabel?: string
   icon: ReactNode
   headerAction?: ReactNode
+  compactAction?: ReactNode
   editing: boolean
   canMoveLeft: boolean
   canMoveRight: boolean
@@ -142,8 +168,9 @@ function WidgetShell({
   onRemove: () => void
   children: ReactNode
 }) {
+  const compact = size === 'sm' && !editing
   return <section
-    className={`${css.widget}${editing ? ` ${css.widgetEditing}` : ''}`}
+    className={`${css.widget}${editing ? ` ${css.widgetEditing}` : ''}${compact ? ` ${css.widgetCompact}` : ''}`}
     data-widget-id={id}
     data-size={size}
     aria-label={title}
@@ -152,8 +179,8 @@ function WidgetShell({
       <div className={css.widgetTitleWrap}>
         <span className={css.widgetIcon} aria-hidden="true">{icon}</span>
         <div className={css.widgetTitles}>
-          <h2>{title}</h2>
-          {sourceLabel && <span className={css.widgetSource}>{sourceLabel}</span>}
+          <h2 title={title}>{title}</h2>
+          {!compact && sourceLabel && <span className={css.widgetSource}>{sourceLabel}</span>}
         </div>
       </div>
       {editing
@@ -201,9 +228,12 @@ function WidgetShell({
               <IconCloseOutlineRegular size={13} aria-hidden="true" />
             </button>
           </div>
-        : headerAction && <div className={css.widgetAction}>{headerAction}</div>}
+        : compact
+          ? (compactAction && <div className={css.widgetAction}>{compactAction}</div>)
+          : (headerAction && <div className={css.widgetAction}>{headerAction}</div>)}
     </header>
     <div className={css.widgetBody}>{children}</div>
+    {compact && sourceLabel && <footer className={css.widgetFoot}><span>{sourceLabel}</span></footer>}
   </section>
 }
 
@@ -213,6 +243,8 @@ export function EmployeeWorkbench({
   department,
   monthTokens,
   monthlyLimit,
+  monthlyCostLimitFen,
+  monthCostFen,
   apps,
   appsLoading,
   appsFailed,
@@ -312,40 +344,69 @@ export function EmployeeWorkbench({
     detail: [p.description, `${p.users} 位同事在用`].filter(Boolean).join(' · '),
   })) ?? []
 
-  const appWidgets = useMemo(() => discoverAppWidgets(apps), [apps])
+  const orderedApps = useMemo(() => {
+    return [...apps].sort((a, b) => {
+      const ia = APP_SHOWROOM_ORDER.indexOf(a.app.name)
+      const ib = APP_SHOWROOM_ORDER.indexOf(b.app.name)
+      const rankA = ia >= 0 ? ia : 100
+      const rankB = ib >= 0 ? ib : 100
+      if (rankA !== rankB) return rankA - rankB
+      return a.app.title.localeCompare(b.app.title, 'zh-CN')
+    })
+  }, [apps])
+
+  const appWidgets = useMemo(() => discoverAppWidgets(orderedApps), [orderedApps])
   const appWidgetMap = useMemo(() => new Map<string, AppWidgetDescriptor>(appWidgets.map(w => [w.id, w])), [appWidgets])
 
   const starters = useMemo(() => {
     const out: { key: string; entry: StoreApp; text: string }[] = []
-    for (const entry of apps) {
-      for (const text of entry.app.starters ?? []) {
-        if (text.trim()) out.push({ key: `${entry.app.name}:${text}`, entry, text })
-        if (out.length >= 6) return out
-      }
+    for (const entry of orderedApps) {
+      const first = (entry.app.starters ?? []).find(t => t.trim())
+      if (first) out.push({ key: `${entry.app.name}:${first}`, entry, text: first })
+      if (out.length >= 6) return out
     }
     return out
-  }, [apps])
+  }, [orderedApps])
 
   const defaultSlots = useMemo<DashboardSlot[]>(() => {
     const slots: DashboardSlot[] = []
-    // 1. Server home-pinned live app widgets come first like iPhone top widgets!
-    for (const w of appWidgets) {
-      if (w.pinnedByDefault) slots.push({ id: w.id, size: w.defaultSize })
+    const pinned = appWidgets.filter(w => w.pinnedByDefault)
+    const pinnedMetrics = pinned.filter(w => w.widget.type === 'metric')
+    const pinnedLarge = pinned.filter(w => w.widget.type !== 'metric' && w.defaultSize === 'lg')
+    const pinnedMedium = pinned.filter(w => w.widget.type !== 'metric' && w.defaultSize !== 'lg')
+
+    // 1. 顶部 KPI 指标带（2 个用 md 双拼，4 个用 sm 四连排，单个保持 sm 紧凑卡片）
+    if (pinnedMetrics.length === 2) {
+      for (const w of pinnedMetrics) slots.push({ id: w.id, size: 'md' })
+    } else {
+      for (const w of pinnedMetrics.slice(0, 4)) slots.push({ id: w.id, size: 'sm' })
     }
-    // 2. Core launcher & quota overview
-    slots.push({ id: 'sys:apps', size: 'md' })
+
+    // 2. 紧贴 KPI 的全宽「我的企业应用」样板间启动矩阵（首屏直达全部核心应用）
+    slots.push({ id: 'sys:apps', size: 'lg' })
+
+    // 3. 实时业务数据明细与可视化卡片（宽表全宽，双卡并排填满 12 列）
+    for (const w of pinnedLarge) slots.push({ id: w.id, size: 'lg' })
+    for (const w of pinnedMedium) slots.push({ id: w.id, size: 'md' })
+
+    // 4. 预算用量与快捷任务（双卡成对 6+6）
     slots.push({ id: 'sys:quota', size: 'md' })
-    // 3. Recent sessions & quick starters when populated
-    if (recentSessions.length > 0) slots.push({ id: 'sys:sessions', size: 'md' })
     if (starters.length > 0) slots.push({ id: 'sys:starters', size: 'md' })
-    // 4. Department / company discovery & optional personal contributions (zero dead empty cards except department fallback)
-    slots.push({ id: 'sys:team', size: 'md' })
-    if (activity?.picks_scope === 'company' && picks.length > 0) slots.push({ id: 'sys:company', size: 'md' })
+    else if (recentSessions.length > 0) slots.push({ id: 'sys:sessions', size: 'md' })
+
+    // 5. 其余动态有数据或读取异常时展示，避免空卡片破坏视觉节奏
+    if (recentSessions.length > 0 && starters.length > 0) slots.push({ id: 'sys:sessions', size: 'md' })
+    if (error) {
+      slots.push({ id: 'sys:team', size: 'md' })
+    } else if (picks.length > 0) {
+      slots.push({ id: 'sys:team', size: 'md' })
+      if (activity?.picks_scope === 'company') slots.push({ id: 'sys:company', size: 'md' })
+    }
     if ((authored?.assets.length ?? 0) > 0) slots.push({ id: 'sys:built', size: 'md' })
     if ((activity?.installed.length ?? 0) > 0) slots.push({ id: 'sys:plugins', size: 'md' })
     if ((activity?.contributions.length ?? 0) > 0) slots.push({ id: 'sys:shares', size: 'md' })
     return slots
-  }, [activity?.contributions.length, activity?.installed.length, activity?.picks_scope, appWidgets, authored?.assets.length, picks.length, recentSessions.length, starters.length])
+  }, [activity?.contributions.length, activity?.installed.length, activity?.picks_scope, appWidgets, authored?.assets.length, error, picks.length, recentSessions.length, starters.length])
 
   const activeSlots = useMemo(() => {
     const source = customSlots ?? defaultSlots
@@ -502,6 +563,10 @@ export function EmployeeWorkbench({
     return [...fromApps, ...sys]
   }, [appWidgets])
 
+  const costQuotaActive = monthlyCostLimitFen !== null && monthlyCostLimitFen !== undefined
+  const costPct = costQuotaActive && monthlyCostLimitFen > 0
+    ? Math.min(100, Math.round(((monthCostFen ?? 0) / monthlyCostLimitFen) * 100))
+    : undefined
   const quotaPct = monthlyLimit && monthlyLimit > 0 && monthTokens !== undefined
     ? Math.min(100, Math.round((monthTokens / monthlyLimit) * 100))
     : undefined
@@ -526,6 +591,15 @@ export function EmployeeWorkbench({
         title={liveWidget.title}
         sourceLabel={liveWidget.appTitle}
         icon={appIconFallback(liveWidget.appEntry.app)}
+        compactAction={<button
+          type="button"
+          className={css.compactOpenBtn}
+          aria-label={`打开 ${liveWidget.appTitle}`}
+          title={`打开 ${liveWidget.appTitle}`}
+          onClick={() => { void openApp(liveWidget.appEntry) }}
+        >
+          <IconChevronRightOutlineRegular size={14} aria-hidden="true" />
+        </button>}
         headerAction={<Button
           variant="ghost"
           size="sm"
@@ -537,6 +611,7 @@ export function EmployeeWorkbench({
       >
         <AppLiveWidgetBody
           descriptor={liveWidget}
+          size={slot.size}
           revision={attempt}
           readWidgetData={readWidgetData}
           onOpenApp={(entry) => { void openApp(entry) }}
@@ -550,28 +625,40 @@ export function EmployeeWorkbench({
         return <WidgetShell
           key={slot.id}
           {...commonShell}
-          title="我的应用"
-          sourceLabel={appsFailed || appsLoading ? undefined : `${apps.length} 个已启用`}
+          title="企业应用样板间"
+          sourceLabel={appsFailed || appsLoading ? undefined : `${orderedApps.length} 个已就绪`}
           icon={<IconAppsAddOutlineRegular size={16} />}
           headerAction={<Button variant="ghost" size="sm" className={css.widgetLink} onClick={browse}>
-            应用商店<IconChevronRightOutlineRegular size={13} aria-hidden="true" />
+            全部应用<IconChevronRightOutlineRegular size={13} aria-hidden="true" />
           </Button>}
         >
-          {apps.length > 0
-            ? <ul className={css.appGrid}>
-                {apps.map((entry) => {
+          {orderedApps.length > 0
+            ? <ul className={`${css.appGrid}${slot.size === 'lg' ? ` ${css.appGridWide}` : ''}`}>
+                {orderedApps.map((entry) => {
                   const busy = openingKey === entry.app.name
-                  return <li key={entry.app.name} className={css.appTile}>
+                  const conns = (entry.app.connections ?? []).slice(0, 2).map(c => CONN_TAG_LABELS[c] ?? c)
+                  const liveWeb = Boolean(entry.app.workbench?.panes?.some(p => p.type === 'web'))
+                  return <li
+                    key={entry.app.name}
+                    className={`${css.appTile}${liveWeb ? ` ${css.appTileFeatured}` : ''}`}
+                    onClick={() => { if (!busy) void openApp(entry) }}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !busy) { e.preventDefault(); void openApp(entry) } }}
+                  >
                     <span className={css.appTileIcon} aria-hidden="true">{appIconFallback(entry.app)}</span>
                     <div className={css.appTileCopy}>
-                      <strong>{entry.app.title}</strong>
+                      <div className={css.appTileTitleRow}>
+                        <strong>{entry.app.title}</strong>
+                        {conns.length > 0 && <span className={css.appTileTag}>{conns[0]}</span>}
+                      </div>
                       {entry.app.description && <small>{entry.app.description}</small>}
                     </div>
                     <Button
                       size="sm"
-                      variant="outline"
+                      variant={liveWeb ? 'primary' : 'outline'}
                       disabled={busy}
-                      onClick={() => { void openApp(entry) }}
+                      onClick={(e) => { e.stopPropagation(); void openApp(entry) }}
                     >
                       {busy ? '打开中…' : entryAction(entry)}
                     </Button>
@@ -579,7 +666,7 @@ export function EmployeeWorkbench({
                 })}
               </ul>
             : <p className={css.empty}>
-                {appsFailed ? '应用目录读取失败，请刷新重试。' : appsLoading ? '正在读取…' : '还没有启用应用，去应用商店挑几个吧。'}
+                {appsFailed ? '应用目录读取失败，请刷新重试。' : appsLoading ? '正在读取…' : '还没有启用应用，去应用中心挑几个吧。'}
               </p>}
         </WidgetShell>
 
@@ -587,40 +674,64 @@ export function EmployeeWorkbench({
         return <WidgetShell
           key={slot.id}
           {...commonShell}
-          title="用量与能力概况"
+          title={costQuotaActive ? '专属预算与能力概况' : '用量与能力概况'}
           icon={<IconDataOutlineRegular size={16} />}
         >
           <div className={css.quotaWrap}>
-            <div className={css.quotaTop}>
-              <div>
-                <span className={css.quotaLabel}>本月 Token 用量</span>
-                <div className={css.quotaNum}>{formatCompactTokens(monthTokens)}</div>
-              </div>
-              <span className={css.quotaMeta}>
-                {monthlyLimit === null
-                  ? '额度不限'
-                  : monthlyLimit === undefined
-                    ? '—'
-                    : quotaPct !== undefined
-                      ? `已用 ${quotaPct}% · 上限 ${formatCompactTokens(monthlyLimit)}`
-                      : `上限 ${formatCompactTokens(monthlyLimit)}`}
-              </span>
-            </div>
-            {quotaPct !== undefined && <div className={css.progressTrack} role="progressbar" aria-valuenow={quotaPct} aria-valuemin={0} aria-valuemax={100}>
-              <div className={css.progressFill} data-warn={quotaPct >= 85 ? 'true' : undefined} style={{ width: `${Math.max(quotaPct, 3)}%` }} />
-            </div>}
+            {costQuotaActive ? (
+              <>
+                <div className={css.quotaTop}>
+                  <div>
+                    <span className={css.quotaLabel}>模型费用预算（已用 / 总额）</span>
+                    <div className={css.quotaNum}>
+                      {formatYuan(monthCostFen)}
+                      <span className={css.quotaDenom}> / {formatYuan(monthlyCostLimitFen)}</span>
+                    </div>
+                  </div>
+                  <span className={css.quotaMeta}>
+                    {monthlyCostLimitFen <= 0
+                      ? '只读参观账号'
+                      : `剩余 ${formatYuan(Math.max(0, monthlyCostLimitFen - (monthCostFen ?? 0)))}`}
+                  </span>
+                </div>
+                {costPct !== undefined && <div className={css.progressTrack} role="progressbar" aria-valuenow={costPct} aria-valuemin={0} aria-valuemax={100}>
+                  <div className={css.progressFill} data-warn={costPct >= 80 ? 'true' : undefined} style={{ width: `${Math.max(costPct, 3)}%` }} />
+                </div>}
+              </>
+            ) : (
+              <>
+                <div className={css.quotaTop}>
+                  <div>
+                    <span className={css.quotaLabel}>本月 Token 用量</span>
+                    <div className={css.quotaNum}>{formatCompactTokens(monthTokens)}</div>
+                  </div>
+                  <span className={css.quotaMeta}>
+                    {monthlyLimit === null
+                      ? '额度不限'
+                      : monthlyLimit === undefined
+                        ? '—'
+                        : quotaPct !== undefined
+                          ? `已用 ${quotaPct}% · 上限 ${formatCompactTokens(monthlyLimit)}`
+                          : `上限 ${formatCompactTokens(monthlyLimit)}`}
+                  </span>
+                </div>
+                {quotaPct !== undefined && <div className={css.progressTrack} role="progressbar" aria-valuenow={quotaPct} aria-valuemin={0} aria-valuemax={100}>
+                  <div className={css.progressFill} data-warn={quotaPct >= 85 ? 'true' : undefined} style={{ width: `${Math.max(quotaPct, 3)}%` }} />
+                </div>}
+              </>
+            )}
             <div className={css.statChips}>
               <button type="button" className={css.statChip} onClick={browse}>
                 <span>已启用应用</span>
-                <strong>{appsFailed || appsLoading ? '—' : apps.length}</strong>
+                <strong>{appsFailed || appsLoading ? '—' : orderedApps.length}</strong>
               </button>
               <button type="button" className={css.statChip} onClick={() => { setGalleryOpen(true) }}>
                 <span>可用小组件</span>
                 <strong>{appWidgets.length}</strong>
               </button>
               <div className={css.statChip}>
-                <span>已安装插件</span>
-                <strong>{activity?.installed.length ?? '—'}</strong>
+                <span>累计 Token</span>
+                <strong>{formatCompactTokens(monthTokens)}</strong>
               </div>
             </div>
           </div>

@@ -206,11 +206,11 @@ export function statusTone(value) {
     const text = String(value ?? '');
     if (!text)
         return 'neutral';
-    if (/驳回|拒绝|失败|逾期|超时|超标|异常|取消|过期|^高$|高风险|紧急|错误/.test(text))
+    if (/驳回|拒绝|失败|逾期|超时|超标|异常|取消|过期|^高$|高风险|紧急|错误|溢价|红标|缺货/.test(text))
         return 'bad';
-    if (/已完成|已解决|已通过|通过|已归还|已报销|已拜访|完成|正常|^低$|合作中|成功|已关闭|已签/.test(text))
+    if (/已完成|已解决|已通过|通过|已归还|已报销|已拜访|完成|正常|^低$|合作中|成功|已关闭|已签|推荐|优选|低于均价|已审批|^closed$/i.test(text))
         return 'good';
-    if (/待|中$|处理中|进行中|审批|计划|借用|续约|^中$|新客户|草稿|已出发/.test(text))
+    if (/待|中$|处理中|进行中|审批|计划|借用|续约|^中$|新客户|草稿|已出发|低于安全线|临近|^open$/i.test(text))
         return 'warn';
     return 'neutral';
 }
