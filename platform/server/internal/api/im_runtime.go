@@ -144,7 +144,11 @@ func (s *Server) handleIMIncomingMessage(ctx context.Context, channelID int64, d
 
 	groupReadOnly := msg.ChatType == "group" && cfg.GroupReadOnlyEnforced()
 	resolvedTools, toolDefs := buildIMConnectionTools(cat, activeSpec, groupReadOnly)
-	sysPrompt := buildIMSystemPrompt(user, ch.Platform, msg.ChatType, groupReadOnly, activeApp, activeSpec, cat, resolvedTools)
+	if sbxDef := s.sandboxLLMToolDef(ctx); sbxDef != nil {
+		toolDefs = append(toolDefs, sbxDef)
+	}
+	memories, _ := s.store.ListPersonalMemories(ctx, user.ID, 15)
+	sysPrompt := buildIMSystemPrompt(user, ch.Platform, msg.ChatType, groupReadOnly, activeApp, activeSpec, cat, resolvedTools, memories)
 
 	// 写入用户消息
 	_ = s.store.AppendIMMessage(ctx, &store.IMMessage{
@@ -205,6 +209,23 @@ func (s *Server) handleIMIncomingMessage(ctx context.Context, channelID int64, d
 
 		queuedWrite := false
 		for _, tc := range resp.ToolCalls {
+			rawArgs := json.RawMessage(strings.TrimSpace(tc.Arguments))
+			if len(rawArgs) == 0 {
+				rawArgs = json.RawMessage(`{}`)
+			}
+			if tc.Name == sandboxLLMToolName {
+				toolText, isErr := s.executeSandboxLLMTool(ctx, user, "im", rawArgs)
+				_ = s.store.AppendIMMessage(ctx, &store.IMMessage{
+					SessionID:  sess.ID,
+					Role:       "tool",
+					Content:    clipRunes(toolText, 12000),
+					ToolCallID: tc.ID,
+					ToolName:   tc.Name,
+					IsError:    isErr,
+				})
+				continue
+			}
+
 			rt, ok := resolvedTools[tc.Name]
 			if !ok {
 				_ = s.store.AppendIMMessage(ctx, &store.IMMessage{
@@ -216,11 +237,6 @@ func (s *Server) handleIMIncomingMessage(ctx context.Context, channelID int64, d
 					IsError:    true,
 				})
 				continue
-			}
-
-			rawArgs := json.RawMessage(strings.TrimSpace(tc.Arguments))
-			if len(rawArgs) == 0 {
-				rawArgs = json.RawMessage(`{}`)
 			}
 
 			// 只读工具：直接复用企业连接网关执行（完整走 body_lock / SM3 / ee_jwt / 审计）
@@ -462,13 +478,79 @@ func (s *Server) handleIMSlashCommand(
 	switch lower {
 	case "/help", "帮助":
 		var b strings.Builder
-		b.WriteString("**内功台 IM 助手快捷指令**\n\n")
+		b.WriteString("**内功台个人分身 IM 快捷指令**\n\n")
 		b.WriteString("- `/apps`：查看你可用的企业微应用\n")
 		b.WriteString("- `/<应用标识>`：切换到指定微应用工作台模式\n")
+		b.WriteString("- `/inbox`（或 `待办`）：查看待确认写操作与近期巡检发现\n")
+		b.WriteString("- `/routines`（或 `我的任务`）：查看我的个人定时主动任务\n")
+		b.WriteString("- `/remember <内容>`（或 `记住 <内容>`）：写入一条个人长期记忆\n")
+		b.WriteString("- `/memories`（或 `我的记忆`）：查看已记住的个人偏好与事实\n")
 		b.WriteString("- `/clear`：清空当前对话上下文\n")
 		b.WriteString("- `确认 <短码>` / `取消 <短码>`：确认或取消待执行的写操作\n")
 		if sess.ActiveAppSlug != "" {
 			fmt.Fprintf(&b, "\n当前激活微应用：`/%s`", sess.ActiveAppSlug)
+		}
+		_, _ = drv.SendText(ctx, msg, b.String())
+		return true
+
+	case "/inbox", "待办":
+		actions, _ := s.store.ListProactivePendingActions(ctx, v.user.ID, store.ProactiveActionPending, 10)
+		findings, _ := s.store.ListRecentProactiveFindings(ctx, v.user.ID, 5)
+		var b strings.Builder
+		if len(actions) == 0 {
+			b.WriteString("当前没有待确认的写操作。\n")
+		} else {
+			fmt.Fprintf(&b, "**待你确认的写操作（%d 项）**\n", len(actions))
+			for i, a := range actions {
+				fmt.Fprintf(&b, "\n%d. **%s · %s**\n   %s\n", i+1, a.AssetTitle, a.ToolName, clipRunes(a.Preview, 120))
+			}
+			b.WriteString("\n可直接点击对应确认卡按钮，或前往网页 `/inbox` 核对批准。\n")
+		}
+		if len(findings) > 0 {
+			b.WriteString("\n**近期巡检发现**\n")
+			for _, f := range findings {
+				fmt.Fprintf(&b, "- [%s] %s\n", f.StartedAt.Format("01-02 15:04"), clipRunes(f.Summary, 100))
+			}
+		}
+		_, _ = drv.SendText(ctx, msg, b.String())
+		return true
+
+	case "/routines", "我的任务":
+		tasks, _ := s.store.ListProactiveTasksByOwner(ctx, v.user.ID, store.ProactiveScopePersonal)
+		if len(tasks) == 0 {
+			_, _ = drv.SendText(ctx, msg, "你还没有个人主动任务，可打开网页 `/inbox` 一键创建工作日晨报或巡检分身。")
+			return true
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "**我的个人分身任务（%d/%d）**\n", len(tasks), maxPersonalRoutinesPerUser)
+		for _, tk := range tasks {
+			sched := tk.CronExpr
+			if tk.TriggerKind == store.ProactiveTriggerHeartbeat {
+				sched = fmt.Sprintf("每 %d 秒", tk.IntervalSec)
+			}
+			mode := "即时通知"
+			if tk.DeliveryMode == store.ProactiveDeliveryBriefing {
+				mode = fmt.Sprintf("汇总晨报 %02d:00", tk.BriefingHour)
+			}
+			fmt.Fprintf(&b, "\n- **%s**（`%s` · %s · %s）\n", tk.Title, tk.Status, sched, mode)
+		}
+		_, _ = drv.SendText(ctx, msg, b.String())
+		return true
+
+	case "/memories", "我的记忆":
+		mems, _ := s.store.ListPersonalMemories(ctx, v.user.ID, 15)
+		if len(mems) == 0 {
+			_, _ = drv.SendText(ctx, msg, "你还没有保存个人记忆。发送 `记住 每周五下午5点发我周报` 即可记录偏好。")
+			return true
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "**已记住的个人偏好与事实（仅你本人可见，最近 %d 条）**\n", len(mems))
+		for _, m := range mems {
+			pin := ""
+			if m.Pinned {
+				pin = "📌 "
+			}
+			fmt.Fprintf(&b, "\n- %s**%s**：%s\n", pin, m.Title, clipRunes(m.Content, 120))
 		}
 		_, _ = drv.SendText(ctx, msg, b.String())
 		return true
@@ -510,6 +592,20 @@ func (s *Server) handleIMSlashCommand(
 		}
 		_, _ = drv.SendText(ctx, msg, b.String())
 		return true
+	}
+
+	trimmed := strings.TrimSpace(text)
+	for _, prefix := range []string{"/remember ", "记住 ", "记住："} {
+		if len(trimmed) > len(prefix) && strings.EqualFold(trimmed[:len(prefix)], prefix) {
+			content := strings.TrimSpace(trimmed[len(prefix):])
+			mem, _, errMsg := s.savePersonalMemoryForUser(ctx, v.user, store.MemoryKindPreference, "", content, "im", false)
+			if errMsg != "" {
+				_, _ = drv.SendText(ctx, msg, errMsg)
+				return true
+			}
+			_, _ = drv.SendText(ctx, msg, fmt.Sprintf("✅ 已记住：**%s**\n（仅你本人可见，敏感凭据已自动脱敏，可在 `/inbox` 随时修改或删除）", mem.Title))
+			return true
+		}
 	}
 
 	if strings.HasPrefix(text, "/") && !strings.ContainsAny(text, " \t\n") {
@@ -595,6 +691,7 @@ func (s *Server) handleIMTextConfirmDecision(
 		s.auditIM(ctx, v.user, auditIMWriteConfirm, "connection:"+act.AssetSlug, map[string]any{
 			"channel_id": ch.ID, "platform": ch.Platform, "action_id": act.ID, "tool": act.ToolName, "approve": false, "via": "text_code",
 		})
+		s.syncProactiveActionFromIM(ctx, act.ID, store.ProactiveActionRejected, "员工在对话中取消")
 		_, _ = drv.SendText(ctx, msg, fmt.Sprintf("已取消「%s · %s」（短码 `%s`），未对上游系统做任何修改。", act.AssetTitle, act.ToolName, act.ShortCode))
 		return
 	}
@@ -642,6 +739,7 @@ func (s *Server) handleIMCardAction(ctx context.Context, channelID int64, drv im
 			s.auditIM(ctx, user, auditIMWriteConfirm, "connection:"+act.AssetSlug, map[string]any{
 				"channel_id": ch.ID, "platform": ch.Platform, "action_id": act.ID, "tool": act.ToolName, "approve": false, "via": "card",
 			})
+			s.syncProactiveActionFromIM(ctx, act.ID, store.ProactiveActionRejected, "员工点击卡片取消")
 			return im.CardActionResponse{
 				OK:            true,
 				Kind:          "info",
@@ -777,6 +875,11 @@ func (s *Server) executeIMPendingAction(ctx context.Context, ch *store.IMChannel
 		status = store.IMActionFailed
 	}
 	_ = s.store.FinishIMPendingAction(ctx, act.ID, status, clipRunes(toolText, 4000))
+	proactiveStatus := store.ProactiveActionExecuted
+	if isErr {
+		proactiveStatus = store.ProactiveActionFailed
+	}
+	s.syncProactiveActionFromIM(ctx, act.ID, proactiveStatus, clipRunes(toolText, 4000))
 	_ = s.store.AppendIMMessage(ctx, &store.IMMessage{
 		SessionID: act.SessionID,
 		Role:      "assistant",
@@ -915,6 +1018,7 @@ func buildIMSystemPrompt(
 	activeSpec *assetSpec,
 	cat *entCatalog,
 	tools map[string]imResolvedTool,
+	memories []*store.PersonalMemory,
 ) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "你是企业「内功台」部署在 %s 里的员工端 AI 工作助手，回复应简洁、结构化、适合手机阅读。\n", im.PlatformLabel(platform))
@@ -943,6 +1047,9 @@ func buildIMSystemPrompt(
 				fmt.Fprintf(&b, "\n### 业务技能：%s\n%s\n", sp.Title, clipRunes(sp.Body, 4000))
 			}
 		}
+	}
+	if memBlock := formatPersonalMemoriesPrompt(memories, "### 这位员工的个人记忆与工作偏好"); memBlock != "" {
+		b.WriteString(memBlock)
 	}
 	if len(tools) == 0 && len(cat.Apps) > 0 && activeApp == nil {
 		b.WriteString("\n提示：如果员工想使用特定业务场景，可提示发送 `/apps` 查看并切换微应用。\n")

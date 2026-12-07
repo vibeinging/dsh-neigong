@@ -14,6 +14,7 @@ import (
 
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/api"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/config"
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/sandbox"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/secret"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/store"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/webui"
@@ -78,6 +79,22 @@ func run(log *slog.Logger) error {
 	} else if n > 0 {
 		log.Info("已回收失联同步任务", "count", n)
 	}
+	var sbx sandbox.Provider = sandbox.DisabledProvider{}
+	if cfg.SandboxMode == "docker" || cfg.SandboxMode == "auto" {
+		dp := sandbox.NewDockerProvider(sandbox.DockerConfig{
+			Image:          cfg.SandboxImage,
+			MaxConcurrency: cfg.SandboxMaxConcurrency,
+			MemoryMB:       cfg.SandboxMemoryMB,
+			CPUs:           cfg.SandboxCPUs,
+			DefaultTimeout: cfg.SandboxTimeout,
+			AllowNetwork:   cfg.SandboxAllowNetwork,
+		})
+		if cfg.SandboxMode == "docker" || dp.Available(ctx) {
+			sbx = dp
+			log.Info("L3 瞬时沙盒已配置", "provider", sbx.Name(), "image", cfg.SandboxImage, "available", dp.Available(ctx))
+		}
+	}
+
 	srv := api.New(st, box, api.Options{
 		CookieSecure:  cfg.CookieSecure,
 		SessionTTL:    cfg.SessionTTL,
@@ -88,6 +105,7 @@ func run(log *slog.Logger) error {
 		Addr:          cfg.Addr,
 		AdminModeUnit: cfg.AdminModeUnit,
 		DemoSite:      demoSite(cfg),
+		Sandbox:       sbx,
 	}, log)
 
 	go sweepSessions(ctx, st, log)

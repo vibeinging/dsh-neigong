@@ -506,9 +506,10 @@ it('shows merged pie slice hint and table row_actions/truncation hint on Home Be
   await page.findByText('已显示前 5/7 条 · 含 1 项行操作，点开应用执行')
 })
 
-it('shows zero-blank onboarding cards when apps are empty and routes actions cleanly', async () => {
+it('shows zero-blank onboarding cards when apps are empty and invokes openInbox', async () => {
   localStorage.clear()
   const browse = vi.fn()
+  const openInbox = vi.fn()
   const page = render(<EmployeeWorkbench
     owner="emp-empty"
     username="王新人"
@@ -519,13 +520,16 @@ it('shows zero-blank onboarding cards when apps are empty and routes actions cle
     refreshApps={vi.fn()}
     launch={vi.fn(async () => '')}
     browse={browse}
+    openInbox={openInbox}
   />)
 
   expect(await page.findByText('本机文件就地分析')).toBeTruthy()
   expect(page.getByText('授权云文档与能力中心')).toBeTruthy()
-  expect(page.getByText('发现与申请岗位应用')).toBeTruthy()
+  expect(page.getByText('开启个人分身与云端沙盒')).toBeTruthy()
+
+  fireEvent.click(page.getByRole('button', { name: /个人分身与待办/ }))
+  expect(openInbox).toHaveBeenCalledTimes(1)
 
   fireEvent.click(page.getByText('授权云文档与能力中心'))
-  fireEvent.click(page.getByText('发现与申请岗位应用'))
-  expect(browse).toHaveBeenCalledTimes(2)
+  expect(browse).toHaveBeenCalledTimes(1)
 })

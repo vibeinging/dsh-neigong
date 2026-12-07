@@ -30,5 +30,6 @@ export const SEARCH_ITEMS: SearchItem[] = [
   { id: "auth-ldap", page: "admin-auth", keywords: ["ldap", "ad", "域账号", "目录", "同步", "登录", "active directory"] },
   { id: "auth-oidc", page: "admin-auth", keywords: ["oidc", "sso", "单点登录", "统一登录", "keycloak", "authing", "azure", "飞书", "钉钉"] },
   { id: "im-channels", page: "admin-im", keywords: ["im", "飞书", "钉钉", "企业微信", "企微", "机器人", "长连接", "stream", "feishu", "dingtalk", "wecom", "bot"] },
+  { id: "proactive-tasks", page: "admin-proactive", keywords: ["主动巡检", "定时", "晨报", "个人分身", "proactive", "cron", "webhook", "sentinel", "personal agent"] },
   { id: "account", page: "account", keywords: ["密码", "账号", "个人", "password", "profile"] },
 ];

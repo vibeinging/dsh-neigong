@@ -254,6 +254,7 @@ var adminAssistantAllowedTools = map[string]bool{
 	"ent_connections_admin": true,
 	"ent_registry":          true,
 	"ent_settings":          true,
+	"ent_proactive":         true,
 	"ent_audit":             true,
 	"ent_stats":             true,
 }
@@ -1393,8 +1394,11 @@ func (s *Server) handleAdminAssistantDecideConfirmation(w http.ResponseWriter, r
 // ---- LLM 调用与辅助函数 ----
 
 type assistantLLMResponse struct {
-	Content   string
-	ToolCalls []store.AdminChatToolCall
+	Content          string
+	ToolCalls        []store.AdminChatToolCall
+	PromptTokens     int
+	CompletionTokens int
+	CostFen          float64
 }
 
 func (s *Server) callAdminAssistantLLM(
@@ -1505,6 +1509,9 @@ func (s *Server) callAdminAssistantLLM(
 			}
 			costFen := computeCostFen(int64(usage.PromptTokens), int64(usage.CompletionTokens), c.InputPriceFenPerM, c.OutputPriceFenPerM)
 			s.recordUsageWithReservation(ctx, p, prov, model, usage, costFen, resp.StatusCode, start, 0)
+			outResp.PromptTokens = int(usage.PromptTokens)
+			outResp.CompletionTokens = int(usage.CompletionTokens)
+			outResp.CostFen = costFen
 			return outResp, nil
 		}
 
@@ -1542,7 +1549,12 @@ func (s *Server) callAdminAssistantLLM(
 			return nil, errors.New("模型未返回任何内容")
 		}
 		msg := parsed.Choices[0].Message
-		outResp := &assistantLLMResponse{Content: flattenLLMContent(msg.Content)}
+		outResp := &assistantLLMResponse{
+			Content:          flattenLLMContent(msg.Content),
+			PromptTokens:     int(parsed.Usage.PromptTokens),
+			CompletionTokens: int(parsed.Usage.CompletionTokens),
+			CostFen:          costFen,
+		}
 		for idx, tc := range msg.ToolCalls {
 			id := tc.ID
 			if id == "" {
@@ -1707,6 +1719,7 @@ func buildAdminAssistantSystemPrompt(u *store.User, pagePath string, tools []*ag
 	b.WriteString("7. 应用管理与导入原则：管理后台不从零新建应用，只能通过导入引入应用：\n" +
 		"   - 部门应用（.ent-app.json）：附加文件后可先调用 import_check 预检（无需传 file 原文，服务端自动注入），向管理员说明是否存在同名应用（可 mode=upgrade 升级为新版本或新建）、缺失依赖或工作台裁剪；管理员可直接指定企业任意有效部门作为 owner_department_id（无需先给自己挂任职），并支持 submit=true 导入后直接提交审核。\n" +
 		"   - DSH 官方包与生态插件市场：可通过 upstream_feed 查看内置 DSH 官方可选包清单（@deepseek-ai/*）以及 dsh-market（source=dsh-market）、dshfind（source=dshfind）、dsh.so（source=dsh-so）或自定义 Format-1 索引地址（index_url）的插件目录，并通过 sync（可指定 source、精确 version 与 publish）连同完整依赖闭包镜像进企业私服，经企业审核后通过企业自己的 /index/dsh-index.json 下发给员工；同时支持查询应用商城、查看上架记录、预览受众、审核、下架/恢复与调整插件下发策略。\n")
+	b.WriteString("8. 主动巡检与个人分身创建原则：当管理员用自然语言要求新建定时巡检或晨报汇总任务时，先查清责任人 ID 与可用微应用，生成清晰合理的 5 段 Cron、静默去重策略与月预算上限；创建后建议顺便执行只读 dry_run 模拟试跑确认效果。\n")
 	fmt.Fprintf(&b, "\n当前管理员：%s（%s）", u.DisplayName, u.Username)
 	if pagePath != "" {
 		fmt.Fprintf(&b, "\n当前页面：%s", pagePath)
@@ -1846,7 +1859,11 @@ func shortActionTitle(toolName, action, fallback string) string {
 		"ent_registry.check_updates":     "检查上游应用更新",
 		"ent_registry.edit_package":      "编辑插件展示信息",
 		"ent_admin_tokens.revoke":        "吊销访问令牌",
-		"ent_settings.put":            "更新系统设置",
+		"ent_settings.put":               "更新系统设置",
+		"ent_proactive.create":           "新建主动巡检任务",
+		"ent_proactive.update":           "修改/启停主动巡检任务",
+		"ent_proactive.delete":           "删除主动巡检任务",
+		"ent_proactive.trigger":          "立即触发主动巡检",
 	}
 	if t, ok := titles[toolName+"."+action]; ok {
 		return t

@@ -184,8 +184,10 @@ type Driver interface {
 	SendText(ctx context.Context, msg IncomingMessage, markdown string) (string, error)
 	// SendConfirmCard 发送带确认/取消按钮（或短码指引）的写操作二次确认卡。
 	SendConfirmCard(ctx context.Context, msg IncomingMessage, card ConfirmCard) (string, error)
-	// SendDirectText 主动给指定外部用户/会话发一条通知消息（如绑定完成通知或测试消息）。
+	// SendDirectText 主动给指定外部用户/会话发一条通知消息（如绑定完成通知、主动预警或测试消息）。
 	SendDirectText(ctx context.Context, targetID, markdown string) (string, error)
+	// SendDirectConfirmCard 无入站聊天消息上下文时，主动向指定用户/群发一张写操作二次确认卡。
+	SendDirectConfirmCard(ctx context.Context, targetID string, card ConfirmCard) (string, error)
 }
 
 func newWSDialer(hc *http.Client) *websocket.Dialer {

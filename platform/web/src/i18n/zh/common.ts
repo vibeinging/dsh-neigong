@@ -138,6 +138,7 @@ export default {
     "admin-brand": "企业信息",
     "admin-auth": "登录与通讯录",
     "admin-im": "IM 渠道",
+    "admin-proactive": "主动巡检",
   },
   pageDesc: {
     "admin-departments": "部门层级、负责人、成员、审核人和所属应用",
@@ -173,6 +174,7 @@ export default {
     "admin-brand": "企业名称、访问地址、标志、安全确认与终端接入策略",
     "admin-auth": "本地登录、LDAP / AD 和企业统一登录",
     "admin-im": "开箱即用接入飞书、钉钉、企业微信长连接机器人与员工自绑定",
+    "admin-proactive": "24×7 企业主动巡检、个人分身、晨报聚合与写前安全确认",
   },
   /** 默认菜单分组名。 */
   menuGroups: {
@@ -223,6 +225,7 @@ export default {
     "auth-ldap": "LDAP / AD 登录与同步",
     "auth-oidc": "企业统一登录（OIDC / SSO）",
     "im-channels": "IM 渠道（飞书 / 钉钉 / 企业微信长连接）",
+    "proactive-tasks": "主动巡检与个人分身（定时 / 心跳 / Webhook / 晨报）",
     account: "我的账号：修改密码、个人信息",
   },
   status: {

@@ -15,6 +15,7 @@ const AdminDistribution = lazy(() => import("./admin/distribution"));
 const AdminBrand = lazy(() => import("./admin/brand"));
 const AdminAuth = lazy(() => import("./admin/auth"));
 const AdminIM = lazy(() => import("./admin/im-channels"));
+const AdminProactive = lazy(() => import("./admin/proactive"));
 
 export const PAGE_COMPONENTS: Partial<Record<PageKey, ComponentType>> = {
   "admin-dashboard": AdminDashboard,
@@ -31,4 +32,5 @@ export const PAGE_COMPONENTS: Partial<Record<PageKey, ComponentType>> = {
   "admin-brand": AdminBrand,
   "admin-auth": AdminAuth,
   "admin-im": AdminIM,
+  "admin-proactive": AdminProactive,
 };

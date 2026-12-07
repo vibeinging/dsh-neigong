@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet, Link, useLocation } from "react-router";
-import { ExternalLink, LogOut, Menu as MenuGlyph, Search, Sparkles, X } from "lucide-react";
+import { Bell, ExternalLink, LogOut, Menu as MenuGlyph, Search, Sparkles, X } from "lucide-react";
 import { EntMark } from "./ent-mark";
 import { useStore } from "../lib/store";
 import { useAuth } from "../lib/auth";
@@ -165,7 +165,19 @@ function Sidebar({
         )}
       </div>
       <div className="mt-auto flex items-center justify-between border-t border-[var(--sidebar-border)] px-2 pt-3">
-        <LangSwitch />
+        <div className="flex items-center gap-1">
+          <LangSwitch />
+          <Tip label={t("inbox.navTitle")} side="top">
+            <Link
+              to="/inbox"
+              onClick={onNavigate}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-black/[0.045] hover:text-foreground dark:hover:bg-white/[0.055]"
+              aria-label={t("inbox.navTitle")}
+            >
+              <Bell size={15} />
+            </Link>
+          </Tip>
+        </div>
         <ThemeToggle />
       </div>
       {user && (

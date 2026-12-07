@@ -109,6 +109,7 @@ var DefaultMenus = []Menu{
 		{Kind: "page", Title: "应用商城管理", Path: "/admin/apps", PageKey: "admin-plugins", Icon: "Boxes", Permission: PluginsManage},
 		{Kind: "page", Title: "应用审核", Path: "/admin/review", PageKey: "admin-review", Icon: "ClipboardCheck", Permission: PluginsManage},
 		{Kind: "page", Title: "企业连接", Path: "/admin/connections", PageKey: "dev-connections", Icon: "Cable", Permission: ConnectionsManage},
+		{Kind: "page", Title: "主动巡检", Path: "/admin/proactive", PageKey: "admin-proactive", Icon: "Bell", Permission: PluginsManage},
 	}},
 	{Kind: "page", Title: "审计日志", Path: "/admin/audit", PageKey: "admin-audit", Icon: "ScrollText", Permission: AuditView},
 	{Kind: "group", Title: "设置", Children: []Menu{

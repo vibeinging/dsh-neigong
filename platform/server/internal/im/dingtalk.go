@@ -480,16 +480,24 @@ func (d *dingTalkDriver) SendText(ctx context.Context, msg IncomingMessage, mark
 	return d.SendDirectText(ctx, msg.ExternalUserID, markdown)
 }
 
-func (d *dingTalkDriver) SendConfirmCard(ctx context.Context, msg IncomingMessage, card ConfirmCard) (string, error) {
+func formatDingTalkConfirmMarkdown(card ConfirmCard) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "### %s\n\n%s\n\n", card.Title, card.Detail)
 	if card.ShortCode != "" {
 		fmt.Fprintf(&b, "> 请直接回复 **`确认 %s`** 执行操作，或回复 **`取消 %s`** 放弃（10 分钟内有效）。", card.ShortCode, card.ShortCode)
 	}
 	if card.WebURL != "" {
-		fmt.Fprintf(&b, "\n\n[在网页查看参数](%s)", card.WebURL)
+		fmt.Fprintf(&b, "\n\n[在待办确认中心查看参数](%s)", card.WebURL)
 	}
-	return d.SendText(ctx, msg, b.String())
+	return b.String()
+}
+
+func (d *dingTalkDriver) SendConfirmCard(ctx context.Context, msg IncomingMessage, card ConfirmCard) (string, error) {
+	return d.SendText(ctx, msg, formatDingTalkConfirmMarkdown(card))
+}
+
+func (d *dingTalkDriver) SendDirectConfirmCard(ctx context.Context, targetID string, card ConfirmCard) (string, error) {
+	return d.SendDirectText(ctx, targetID, formatDingTalkConfirmMarkdown(card))
 }
 
 func (d *dingTalkDriver) SendDirectText(ctx context.Context, targetID, markdown string) (string, error) {

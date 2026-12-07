@@ -730,7 +730,7 @@ func (d *feishuDriver) SendText(ctx context.Context, msg IncomingMessage, markdo
 	return d.sendOrReply(ctx, msg, "text", map[string]string{"text": markdown})
 }
 
-func (d *feishuDriver) SendConfirmCard(ctx context.Context, msg IncomingMessage, card ConfirmCard) (string, error) {
+func feishuConfirmCardDoc(card ConfirmCard) map[string]any {
 	approveLbl := card.ApproveLbl
 	if approveLbl == "" {
 		approveLbl = "确认执行"
@@ -743,7 +743,10 @@ func (d *feishuDriver) SendConfirmCard(ctx context.Context, msg IncomingMessage,
 	if card.ShortCode != "" {
 		detail += fmt.Sprintf("\n\n也可直接回复：`确认 %s` 或 `取消 %s`", card.ShortCode, card.ShortCode)
 	}
-	doc := map[string]any{
+	if card.WebURL != "" {
+		detail += fmt.Sprintf("\n\n[在待办确认中心查看](%s)", card.WebURL)
+	}
+	return map[string]any{
 		"schema": "2.0",
 		"config": map[string]any{"wide_screen_mode": true},
 		"header": map[string]any{
@@ -800,7 +803,33 @@ func (d *feishuDriver) SendConfirmCard(ctx context.Context, msg IncomingMessage,
 			},
 		},
 	}
-	return d.sendOrReply(ctx, msg, "interactive", doc)
+}
+
+func (d *feishuDriver) SendConfirmCard(ctx context.Context, msg IncomingMessage, card ConfirmCard) (string, error) {
+	return d.sendOrReply(ctx, msg, "interactive", feishuConfirmCardDoc(card))
+}
+
+func (d *feishuDriver) SendDirectConfirmCard(ctx context.Context, targetID string, card ConfirmCard) (string, error) {
+	if strings.TrimSpace(targetID) == "" {
+		return "", errors.New("缺少飞书接收人 open_id 或 chat_id")
+	}
+	recvType := "open_id"
+	if strings.HasPrefix(targetID, "oc_") {
+		recvType = "chat_id"
+	}
+	raw, _ := json.Marshal(feishuConfirmCardDoc(card))
+	var out struct {
+		MessageID string `json:"message_id"`
+	}
+	q := url.Values{"receive_id_type": {recvType}}
+	if err := d.callAPI(ctx, http.MethodPost, "/open-apis/im/v1/messages?"+q.Encode(), map[string]any{
+		"receive_id": targetID,
+		"msg_type":   "interactive",
+		"content":    string(raw),
+	}, &out); err != nil {
+		return "", err
+	}
+	return out.MessageID, nil
 }
 
 func (d *feishuDriver) SendDirectText(ctx context.Context, targetID, markdown string) (string, error) {

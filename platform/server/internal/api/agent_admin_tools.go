@@ -1202,6 +1202,83 @@ func adminSpecs() map[string]*agentSpec {
 				return fmt.Sprintf("将立即作废邀请码 #%d，未使用的名额不可再注册。", argID(args)), nil
 			},
 		},
+
+		// ---- 主动巡检与个人分身（ent_proactive）----
+		"GET /api/proactive/tasks": {
+			Tool: "ent_proactive", Action: "list", Summary: "查看所有主动巡检任务（含团队巡检与员工个人分身）", Effect: rd,
+			Shape: trimShape,
+		},
+		"GET /api/proactive/tasks/{id}": {
+			Tool: "ent_proactive", Action: "get", Summary: "查看单个主动任务详情与最近 20 条运行记录", Effect: rd,
+			Params: []agentParam{pID},
+			Shape:  trimShape,
+		},
+		"POST /api/proactive/tasks": {
+			Tool: "ent_proactive", Action: "create", Summary: "创建主动巡检或晨报任务（cron / heartbeat / webhook）", En: "Create proactive task", Effect: wr,
+			Params: []agentParam{
+				{Name: "slug", Type: "string", Required: true, Desc: "唯一英文标识"},
+				{Name: "title", Type: "string", Required: true, Desc: "中文标题"},
+				{Name: "prompt_template", Type: "string", Required: true, Desc: "每次触发的执行指令"},
+				{Name: "scope", Type: "string", Enum: []string{"org", "personal"}},
+				{Name: "trigger_kind", Type: "string", Enum: []string{"cron", "heartbeat", "webhook"}},
+				{Name: "cron_expr", Type: "string", Desc: "5段Cron，如 0 9 * * 1-5"},
+				{Name: "timezone", Type: "string"},
+				{Name: "interval_sec", Type: "integer", Desc: "心跳间隔秒"},
+				{Name: "run_as_user_id", Type: "integer", Desc: "执行与接收确认卡的责任人 ID"},
+				{Name: "app_slug", Type: "string"},
+				{Name: "delivery_mode", Type: "string", Enum: []string{"immediate", "morning_briefing"}},
+				{Name: "briefing_hour", Type: "integer", Desc: "晨报汇总小时 0-23"},
+				{Name: "priority", Type: "string", Enum: []string{"p0", "p1", "p2"}},
+				{Name: "silence_mode", Type: "string", Enum: []string{"actionable_only", "always_notify"}},
+				{Name: "monthly_fen_limit", Type: "integer"},
+			},
+		},
+		"PATCH /api/proactive/tasks/{id}": {
+			Tool: "ent_proactive", Action: "update", Summary: "修改主动任务配置、晨报模式或暂停/恢复（active/paused）", En: "Update proactive task", Effect: wr,
+			Params: []agentParam{
+				pID,
+				{Name: "title", Type: "string"},
+				{Name: "prompt_template", Type: "string"},
+				{Name: "cron_expr", Type: "string"},
+				{Name: "interval_sec", Type: "integer"},
+				{Name: "delivery_mode", Type: "string", Enum: []string{"immediate", "morning_briefing"}},
+				{Name: "briefing_hour", Type: "integer"},
+				{Name: "priority", Type: "string", Enum: []string{"p0", "p1", "p2"}},
+				{Name: "status", Type: "string", Enum: []string{"active", "paused"}},
+			},
+		},
+		"DELETE /api/proactive/tasks/{id}": {
+			Tool: "ent_proactive", Action: "delete", Summary: "删除主动巡检任务", En: "Delete proactive task", Effect: dg,
+			Params: []agentParam{pID},
+			Preview: func(ctx context.Context, s *Server, _ *Principal, args map[string]any) (string, error) {
+				t, err := s.store.GetProactiveTask(ctx, argID(args))
+				if err != nil {
+					return "", err
+				}
+				return fmt.Sprintf("将永久删除主动任务「%s」（%s），后续不再定时触发。", t.Title, t.Slug), nil
+			},
+		},
+		"GET /api/proactive/tasks/{id}/runs": {
+			Tool: "ent_proactive", Action: "runs", Summary: "查看主动任务的执行日志与消耗费用明细", Effect: rd,
+			Params: []agentParam{pID},
+			Shape:  trimShape,
+		},
+		"POST /api/proactive/tasks/{id}/dry-run": {
+			Tool: "ent_proactive", Action: "dry_run", Summary: "只读模拟试跑（不发 IM、不建待确认单、不改业务数据）", Effect: rd,
+			Params: []agentParam{pID},
+			Shape:  trimShape,
+		},
+		"POST /api/proactive/tasks/{id}/trigger": {
+			Tool: "ent_proactive", Action: "trigger", Summary: "立即真实触发一次主动巡检并按策略推送 IM/待办卡", En: "Trigger proactive task", Effect: dg,
+			Params: []agentParam{pID},
+			Preview: func(ctx context.Context, s *Server, _ *Principal, args map[string]any) (string, error) {
+				t, err := s.store.GetProactiveTask(ctx, argID(args))
+				if err != nil {
+					return "", err
+				}
+				return fmt.Sprintf("将立即真实执行一次主动任务「%s」（责任人 #%d），若发现异常或写请求会直接向其推送提醒或确认卡。", t.Title, t.RunAsUserID), nil
+			},
+		},
 	}
 }
 

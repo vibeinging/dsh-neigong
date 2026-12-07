@@ -19,6 +19,7 @@ export function isEmployeeAuthNext(next: string): boolean {
   const path = next.split(/[?#]/, 1)[0] ?? "";
   return (
     path === "/device" ||
+    path === "/inbox" ||
     path.startsWith("/confirm/") ||
     path === "/credentials" ||
     path.startsWith("/credentials/") ||

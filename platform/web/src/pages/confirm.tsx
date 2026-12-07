@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Check, ShieldAlert, X } from "lucide-react";
+import { ArrowLeft, Bell, Check, ShieldAlert, X } from "lucide-react";
 import { formatTime } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { extApi, type WriteConfirmation } from "../lib/ext-api";
@@ -76,6 +76,13 @@ function ConfirmDetail({ id }: { id: string }) {
                 {t("confirmPage.backToAdmin")}
               </Link>
             )}
+            <Link
+              to="/inbox"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Bell size={13} aria-hidden />
+              {t("inbox.navTitle")}
+            </Link>
           </div>
           <div className="flex items-center gap-2">
             {user && (

@@ -66,6 +66,7 @@ interface Props {
   openSessionById?: (sessionId: string) => Promise<void>
   runAppAction?: (entry: StoreApp, action: WorkbenchAction) => Promise<string>
   runStarter?: (entry: StoreApp, prompt: string) => Promise<string>
+  openInbox?: () => void
   onLogout?: () => Promise<void>
   children?: ReactNode
 }
@@ -334,6 +335,7 @@ export function EmployeeWorkbench({
   openSessionById,
   runAppAction,
   runStarter,
+  openInbox,
   onLogout,
   children,
 }: Props) {
@@ -1176,7 +1178,7 @@ export function EmployeeWorkbench({
                   </li>
                 })}
               </ul>
-            : appsFailed || appsLoading
+            : (appsFailed || appsLoading)
               ? <p className={css.empty}>
                   {appsFailed ? '应用目录读取失败，请刷新重试。' : '正在读取…'}
                 </p>
@@ -1188,7 +1190,7 @@ export function EmployeeWorkbench({
                         <span className={css.appTileIcon} aria-hidden="true">📄</span>
                         <div className={css.appTileCopy}>
                           <strong>本机文件就地分析</strong>
-                          <small>在左侧新建对话，直接拖入 Excel / PDF / 代码，端侧就地处理。</small>
+                          <small>在左侧新建对话，直接拖入 Excel / PDF / 代码，端侧沙盒就地处理。</small>
                         </div>
                       </div>
                     </li>
@@ -1209,16 +1211,16 @@ export function EmployeeWorkbench({
                     </li>
                     <li
                       className={`${css.appTile} ${css.appTileFeatured}`}
-                      role="button"
-                      tabIndex={0}
-                      onClick={browse}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); browse() } }}
+                      role={openInbox ? 'button' : undefined}
+                      tabIndex={openInbox ? 0 : undefined}
+                      onClick={() => openInbox?.()}
+                      onKeyDown={(e) => { if (openInbox && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openInbox() } }}
                     >
                       <div className={css.appTileHead}>
-                        <span className={css.appTileIcon} aria-hidden="true">🧩</span>
+                        <span className={css.appTileIcon} aria-hidden="true">🤖</span>
                         <div className={css.appTileCopy}>
-                          <strong>发现与申请岗位应用</strong>
-                          <small>在应用商店浏览公司已上架能力，或向管理员发起业务系统接入申请。</small>
+                          <strong>开启个人分身与云端沙盒</strong>
+                          <small>打开 `/inbox` 配置每日晨报、个人记忆与隔离 Python 算表环境。</small>
                         </div>
                       </div>
                     </li>
@@ -1442,6 +1444,16 @@ export function EmployeeWorkbench({
           </p>
         </div>
         <div className={css.topActions}>
+          {openInbox && (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<IconSparkleRegular size={14} aria-hidden="true" />}
+              onClick={openInbox}
+            >
+              个人分身与待办
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"

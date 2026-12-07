@@ -369,6 +369,12 @@ export function registerApps(
       }
       return <SignInLayout><ConnectionControls /></SignInLayout>
     }
+    const openWeb = createWebOpener(remote, unwrapRemote)
+    const openInbox = () => {
+      void Promise.resolve(remote.serverSettings?.())
+        .then((raw) => unwrapRemote(raw)?.base ?? '', () => '')
+        .then((base: string) => openWeb(base ? `${String(base).replace(/\/+$/, '')}/inbox` : '/inbox'))
+    }
     return <EmployeeWorkbench
       key={owner}
       owner={owner}
@@ -389,6 +395,7 @@ export function registerApps(
       openSessionById={(sessionId) => openSession(ctx, sessionId)}
       runAppAction={runAppAction}
       runStarter={runAppPrompt}
+      openInbox={openInbox}
       onLogout={onLogout}
       browse={() => {
         try {

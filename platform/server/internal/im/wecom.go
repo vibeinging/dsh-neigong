@@ -532,6 +532,9 @@ func (d *wecomDriver) SendConfirmCard(_ context.Context, msg IncomingMessage, ca
 	if card.ShortCode != "" {
 		detail += fmt.Sprintf("\n也可直接回复「确认 %s」或「取消 %s」", card.ShortCode, card.ShortCode)
 	}
+	if card.WebURL != "" {
+		detail += fmt.Sprintf("\n[查看详情](%s)", card.WebURL)
+	}
 	taskID := d.nextReqID("card")
 	reqID := msg.ReplyToken
 	cmd := "aibot_respond_msg"
@@ -563,6 +566,13 @@ func (d *wecomDriver) SendConfirmCard(_ context.Context, msg IncomingMessage, ca
 		return "", err
 	}
 	return taskID, nil
+}
+
+func (d *wecomDriver) SendDirectConfirmCard(ctx context.Context, targetID string, card ConfirmCard) (string, error) {
+	if strings.TrimSpace(targetID) == "" {
+		return "", errors.New("缺少企业微信接收人 userid 或 chatid")
+	}
+	return d.SendConfirmCard(ctx, IncomingMessage{ChatID: targetID}, card)
 }
 
 func (d *wecomDriver) SendDirectText(_ context.Context, targetID, markdown string) (string, error) {

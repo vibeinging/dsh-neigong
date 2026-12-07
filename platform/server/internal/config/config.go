@@ -64,6 +64,15 @@ type Config struct {
 	DemoGroupDailyCap int
 	// DemoGroupIPDailyCap：群口令每日单 IP 自动签发新账号上限（默认 3）。
 	DemoGroupIPDailyCap int
+
+	// L3 云端按需瞬时沙盒配置（Docker / gVisor / Kata）：disabled | auto | docker
+	SandboxMode           string
+	SandboxImage          string
+	SandboxMaxConcurrency int
+	SandboxMemoryMB       int
+	SandboxCPUs           string
+	SandboxTimeout        time.Duration
+	SandboxAllowNetwork   bool
 }
 
 func Load() (*Config, error) {
@@ -180,6 +189,44 @@ func Load() (*Config, error) {
 			return nil, fmt.Errorf("DSH_NEIGONG_DB_WAIT: %w", err)
 		}
 		c.DBWait = d
+	}
+
+	c.SandboxMode = strings.ToLower(strings.TrimSpace(getenv("DSH_NEIGONG_SANDBOX_MODE", "disabled")))
+	if c.SandboxMode != "disabled" && c.SandboxMode != "auto" && c.SandboxMode != "docker" {
+		return nil, errors.New("DSH_NEIGONG_SANDBOX_MODE 仅支持 disabled、auto 或 docker")
+	}
+	c.SandboxImage = strings.TrimSpace(getenv("DSH_NEIGONG_SANDBOX_IMAGE", "python:3.12-slim"))
+	c.SandboxCPUs = strings.TrimSpace(getenv("DSH_NEIGONG_SANDBOX_CPUS", "1.0"))
+	c.SandboxMaxConcurrency = 4
+	if v := os.Getenv("DSH_NEIGONG_SANDBOX_CONCURRENCY"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 64 {
+			return nil, errors.New("DSH_NEIGONG_SANDBOX_CONCURRENCY 需在 1–64 之间")
+		}
+		c.SandboxMaxConcurrency = n
+	}
+	c.SandboxMemoryMB = 512
+	if v := os.Getenv("DSH_NEIGONG_SANDBOX_MEMORY_MB"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 64 || n > 16384 {
+			return nil, errors.New("DSH_NEIGONG_SANDBOX_MEMORY_MB 需在 64–16384 之间")
+		}
+		c.SandboxMemoryMB = n
+	}
+	c.SandboxTimeout = 45 * time.Second
+	if v := os.Getenv("DSH_NEIGONG_SANDBOX_TIMEOUT"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < time.Second || d > 2*time.Minute {
+			return nil, errors.New("DSH_NEIGONG_SANDBOX_TIMEOUT 需在 1s 到 2m 之间")
+		}
+		c.SandboxTimeout = d
+	}
+	if v := os.Getenv("DSH_NEIGONG_SANDBOX_ALLOW_NETWORK"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("DSH_NEIGONG_SANDBOX_ALLOW_NETWORK: %w", err)
+		}
+		c.SandboxAllowNetwork = b
 	}
 	if c.PublicURL != "" {
 		u, err := url.Parse(c.PublicURL)

@@ -139,6 +139,7 @@ export default {
     "admin-brand": "Company information",
     "admin-auth": "Sign-in and directory",
     "admin-im": "IM Channels",
+    "admin-proactive": "Proactive Sentinel",
   },
   pageDesc: {
     "admin-departments": "Department hierarchy, leads, members, reviewers and apps",
@@ -174,6 +175,7 @@ export default {
     "admin-brand": "Company name, base URL, logo, write confirmation and Agent terminal policy",
     "admin-auth": "Local sign-in, LDAP / AD and single sign-on",
     "admin-im": "Plug-and-play Feishu, DingTalk, and WeCom long-connection bots & self-binding",
+    "admin-proactive": "24×7 proactive routines, personal agents, morning briefing roll-up, and write guardrails",
   },
   menuGroups: {
     组织与员工: "Organization and employees",
@@ -221,6 +223,7 @@ export default {
     "auth-ldap": "LDAP / AD sign-in and sync",
     "auth-oidc": "Single sign-on (OIDC / SSO)",
     "im-channels": "IM Channels (Feishu / DingTalk / WeCom)",
+    "proactive-tasks": "Proactive Sentinel & Personal Routines",
     account: "My account: password and profile",
   },
   status: {

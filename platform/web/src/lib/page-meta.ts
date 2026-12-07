@@ -15,6 +15,7 @@ const META = {
   "admin-plugins": { title: "应用商城管理", defaultPath: "/admin/apps", description: "应用、技能与插件上下架及共享范围" },
   "admin-review": { title: "应用审核", defaultPath: "/admin/review", description: "部门应用、能力资产与共享范围审核队列" },
   "dev-connections": { title: "企业连接", defaultPath: "/admin/connections", description: "接入企业 MCP 服务与 HTTP 接口，托管凭据，配置工具与授权" },
+  "admin-proactive": { title: "主动巡检", defaultPath: "/admin/proactive", description: "24×7 主动巡检、个人分身、晨报聚合与写前安全确认" },
   "admin-audit": { title: "审计日志", defaultPath: "/admin/audit", description: "登录、权限、设置、发布与审核等操作记录" },
   "admin-brand": { title: "企业信息", defaultPath: "/admin/company", description: "企业名称、访问地址、标志、安全确认与终端接入策略" },
   "admin-auth": { title: "登录与通讯录", defaultPath: "/admin/auth", description: "本地登录、LDAP / AD 与企业统一登录（OIDC）" },

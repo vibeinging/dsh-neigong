@@ -15,9 +15,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/im"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/oidc"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/rbac"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/registry"
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/sandbox"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/secret"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/store"
 )
@@ -51,6 +53,10 @@ type Options struct {
 	DemoSite *DemoSite
 	// 轮换 ee_jwt 密钥时，新钥匙过多久开始签名；0 用默认的 10 分钟（测试里调短）
 	EEKeyDelay time.Duration
+	// 自定义 IM 驱动工厂（默认 im.NewDriver；测试里可注入 mock 驱动）
+	IMDriverFactory func(platform string, creds im.Credentials, cfg im.ChannelConfig, hc *http.Client) (im.Driver, error)
+	// L3 按需瞬时沙盒执行器（默认 DisabledProvider）
+	Sandbox sandbox.Provider
 }
 
 type Server struct {
@@ -115,6 +121,8 @@ type Server struct {
 	oidcStates oidcStates
 	// 国内主流 IM（飞书 / 钉钉 / 企业微信）长连接管理器
 	imMgr *imManager
+	// L3 云端按需瞬时沙盒引擎
+	sandbox sandbox.Provider
 }
 
 func New(st *store.Store, box *secret.Box, opts Options, log *slog.Logger) *Server {
@@ -137,7 +145,11 @@ func New(st *store.Store, box *secret.Box, opts Options, log *slog.Logger) *Serv
 			MaxIdleConnsPerHost:   32,
 		})}
 	}
-	s := &Server{store: st, box: box, opts: opts, log: log, limiter: newLoginLimiter(), deviceCodeRate: newIPRate(deviceCodePerMinute), deviceTokenRate: newIPRate(deviceTokenPerMinute), refreshRate: newIPRate(refreshPerMinute), clientTokenRate: newIPRate(clientTokenPerMinute), upstream: up, connectKick: make(chan struct{}, 1), elevationKick: make(chan struct{}, 1), streamsDone: make(chan struct{})}
+	sbx := opts.Sandbox
+	if sbx == nil {
+		sbx = sandbox.DisabledProvider{}
+	}
+	s := &Server{store: st, box: box, opts: opts, log: log, limiter: newLoginLimiter(), deviceCodeRate: newIPRate(deviceCodePerMinute), deviceTokenRate: newIPRate(deviceTokenPerMinute), refreshRate: newIPRate(refreshPerMinute), clientTokenRate: newIPRate(clientTokenPerMinute), upstream: up, connectKick: make(chan struct{}, 1), elevationKick: make(chan struct{}, 1), streamsDone: make(chan struct{}), sandbox: sbx}
 	s.extEndpointRate.limit = extEndpointPerMinute
 	s.initAgentReleases()
 	s.registry = s.newRegistry()
@@ -351,6 +363,7 @@ func (s *Server) RunBackground(ctx context.Context) {
 	if s.imMgr != nil {
 		go s.imMgr.Start(ctx)
 	}
+	go s.runProactiveScheduler(ctx)
 	go s.runExtHealth(ctx)
 	go s.runElevationExpiry(ctx)
 	go s.runTokenJanitor(ctx)

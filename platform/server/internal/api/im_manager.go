@@ -103,6 +103,23 @@ func (m *imManager) SyncAll(ctx context.Context) error {
 	return nil
 }
 
+func (m *imManager) Driver(channelID int64) (im.Driver, bool) {
+	m.mu.Lock()
+	rt := m.workers[channelID]
+	m.mu.Unlock()
+	if rt == nil || rt.driver == nil {
+		return nil, false
+	}
+	return rt.driver, true
+}
+
+func (s *Server) imDriverFor(platform string, creds im.Credentials, cfg im.ChannelConfig) (im.Driver, error) {
+	if s.opts.IMDriverFactory != nil {
+		return s.opts.IMDriverFactory(platform, creds, cfg, s.imHTTPClient())
+	}
+	return im.NewDriver(platform, creds, cfg, s.imHTTPClient())
+}
+
 // ReloadChannel 热重启（或停止）单条 IM 渠道的长连接，无需重启整个服务。
 func (m *imManager) ReloadChannel(ch *store.IMChannel) {
 	m.mu.Lock()
@@ -125,7 +142,7 @@ func (m *imManager) ReloadChannel(ch *store.IMChannel) {
 		_ = m.srv.store.UpdateIMChannelStatus(context.WithoutCancel(context.Background()), ch.ID, store.IMStatusError, err.Error(), nil)
 		return
 	}
-	drv, err := im.NewDriver(ch.Platform, creds, cfg, m.srv.imHTTPClient())
+	drv, err := m.srv.imDriverFor(ch.Platform, creds, cfg)
 	if err != nil {
 		m.mu.Unlock()
 		_ = m.srv.store.UpdateIMChannelStatus(context.WithoutCancel(context.Background()), ch.ID, store.IMStatusError, err.Error(), nil)

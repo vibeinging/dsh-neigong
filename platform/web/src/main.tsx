@@ -21,6 +21,7 @@ import { Button, Spinner } from "./components/ui";
 
 const Account = lazy(() => import("./pages/account"));
 const ConfirmPage = lazy(() => import("./pages/confirm"));
+const InboxPage = lazy(() => import("./pages/inbox"));
 const CredentialsPage = lazy(() => import("./pages/credentials"));
 const DevicePage = lazy(() => import("./pages/device"));
 const IMBindPage = lazy(() => import("./pages/im-bind"));
@@ -125,6 +126,14 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <ConfirmPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="inbox"
+        element={
+          <RequireAuth>
+            <InboxPage />
           </RequireAuth>
         }
       />
