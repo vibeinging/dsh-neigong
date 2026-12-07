@@ -8,6 +8,17 @@ import (
 	"reflect"
 )
 
+// ExternalReadOnlySource 是管理员配置的外部只读 npm 源（如严选市场、企业 Nexus/Artifactory、npmmirror 等）。
+// 仅用于只读回源/缓存/预载，永不写入；按配置顺序匹配（限定作用域的优先且不穿透公网默认源，空作用域匹配所有非企业包）。
+type ExternalReadOnlySource struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	URL     string   `json:"url"`
+	Kind    string   `json:"kind,omitempty"`   // "npm" | "neigong-market"
+	Scopes  []string `json:"scopes,omitempty"` // 可选作用域，如 ["@partner"]；空表示匹配所有非企业包
+	Enabled bool     `json:"enabled"`
+}
+
 // AppSettings 是系统设置，结构与前端 web/src/lib/types.ts 的 Settings 一一对应。
 // 服务端用到其中的组织名、企业作用域、收录与回源策略；其余字段原样保存给前端。
 type AppSettings struct {
@@ -28,9 +39,11 @@ type AppSettings struct {
 		// online：可以访问上游 / offline：完全离线，只用已预载与离线导入的包
 		Mode        string `json:"mode"`
 		DshfindFeed bool   `json:"dshfindFeed"`
-		// npmjs / npmmirror / custom
+		// npmjs / npmmirror / neigong-market / custom / none
 		Registry       string `json:"registry"`
 		CustomRegistry string `json:"customRegistry"`
+		// ReadOnlySources 是可配置多个的外部只读 npm 源（按顺序优先于默认兜底源 Registry）。
+		ReadOnlySources []ExternalReadOnlySource `json:"readOnlySources,omitempty"`
 		// 已预载插件出了新版本：auto 自动同步并上架 / review 同步后待审核 / off 不同步
 		AutoSync string `json:"autoSync"`
 	} `json:"upstream"`
@@ -137,6 +150,19 @@ func (s *AppSettings) CompanyScopes() []string {
 func (s *AppSettings) Clone() *AppSettings {
 	c := *s
 	c.Registry.ExtraScopes = append([]string{}, s.Registry.ExtraScopes...)
+	if len(s.Upstream.ReadOnlySources) > 0 {
+		c.Upstream.ReadOnlySources = make([]ExternalReadOnlySource, len(s.Upstream.ReadOnlySources))
+		for i, src := range s.Upstream.ReadOnlySources {
+			if len(src.Scopes) > 0 {
+				src.Scopes = append([]string{}, src.Scopes...)
+			} else {
+				src.Scopes = nil
+			}
+			c.Upstream.ReadOnlySources[i] = src
+		}
+	} else {
+		c.Upstream.ReadOnlySources = nil
+	}
 	return &c
 }
 

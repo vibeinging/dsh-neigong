@@ -202,6 +202,7 @@ func (s *Server) newRegistry() *registry.Service {
 		return nil
 	}
 	svc := registry.NewService(s.store, blobs, up, s.appSettings, s.log)
+	svc.MarketBinding = s.loadRegistryMarketBinding
 	if s.opts.FeedURL != "" {
 		svc.FeedURL = s.opts.FeedURL
 	}

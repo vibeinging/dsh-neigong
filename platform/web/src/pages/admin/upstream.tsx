@@ -92,7 +92,7 @@ function Online() {
   const manualNames = useMemo(() => manualEntries.filter(isPackageName), [manualEntries]);
   const manualInvalid = manualEntries.length - manualNames.length;
   // 只有明确勾选的和手动输入的才会添加；没有任何「未入库全部」的默认选择
-  const pickedRows = ranked.filter((c) => picked.has(c.name));
+  const pickedRows = all.filter((c) => picked.has(c.name));
   const syncNames = useMemo(() => Array.from(new Set([...pickedRows.map((c) => c.name), ...manualNames])), [pickedRows, manualNames]);
 
   const toggle = (name: string) =>
@@ -130,7 +130,22 @@ function Online() {
           </div>
           <div className="flex justify-between text-neutral-600">
             <span>{t("upstreamAdmin.npmSource")}</span>
-            <span className="truncate pl-3">{settings.upstream.registry === "custom" ? settings.upstream.customRegistry || t("upstreamAdmin.custom") : settings.upstream.registry}</span>
+            <span className="truncate pl-3">
+              {(() => {
+                const enabledRO = (settings.upstream.readOnlySources ?? []).filter((x) => x.enabled).map((x) => x.name);
+                const defLabel =
+                  settings.upstream.registry === "none"
+                    ? ""
+                    : settings.upstream.registry === "custom"
+                      ? settings.upstream.customRegistry || t("upstreamAdmin.custom")
+                      : settings.upstream.registry === "neigong-market"
+                        ? t("registryAdmin.neigongMarket")
+                        : settings.upstream.registry;
+                const parts = [...enabledRO];
+                if (defLabel && !parts.includes(defLabel)) parts.push(defLabel);
+                return parts.length > 0 ? parts.join(" + ") : t("registryAdmin.noUpstream");
+              })()}
+            </span>
           </div>
           <div className="flex justify-between text-neutral-600">
             <span>{t("upstreamAdmin.newVersions")}</span>

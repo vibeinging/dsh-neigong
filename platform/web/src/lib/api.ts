@@ -366,6 +366,28 @@ export interface NpmToken {
   created_at: string;
 }
 
+export interface RegistryUpstreamTarget {
+  id: string;
+  name: string;
+  url: string;
+  kind: "npm" | "neigong-market" | string;
+  scopes?: string[];
+  default?: boolean;
+}
+
+export interface RegistryCheckResult {
+  id: string;
+  name: string;
+  url: string;
+  kind: string;
+  scopes?: string[];
+  default?: boolean;
+  ok: boolean;
+  latency_ms: number;
+  status?: number;
+  message?: string;
+}
+
 export interface RegistryOverview {
   stats: {
     hosted_packages: number;
@@ -377,7 +399,13 @@ export interface RegistryOverview {
     downloads_30d: number;
   };
   scopes: string[];
+  builtin_source?: {
+    mode: "read-write";
+    url: string;
+    scopes: string[];
+  };
   upstream: string;
+  upstreams?: RegistryUpstreamTarget[];
   proxying: boolean;
   registry_url: string;
   index_url: string;
@@ -418,7 +446,114 @@ export interface MarketPack {
   industry: string;
   title: LocalizedText;
   summary: LocalizedText;
+  tier?: string;
   plugins: string[];
+  templates?: string[];
+  skills?: string[];
+  locked?: boolean;
+}
+
+export type MarketBindingMode = "unbound" | "official" | "custom";
+
+export interface MarketBindingView {
+  mode: MarketBindingMode;
+  url: string;
+  effective_url: string;
+  default_official_url: string;
+  token_set: boolean;
+  token_prefix?: string;
+  auto_check_revocations: boolean;
+  report_installs: boolean;
+  env_override?: string;
+}
+
+export interface MarketBindingTestResult {
+  ok: boolean;
+  mode?: string;
+  target?: string;
+  latency_ms?: number;
+  message?: string;
+  error?: string;
+  manifest?: {
+    service?: string;
+    version?: string;
+    name?: LocalizedText;
+    counts?: Record<string, number>;
+    binding?: {
+      bound?: boolean;
+      orgName?: string;
+      tier?: string;
+    };
+  };
+}
+
+export interface MarketTemplateItem {
+  slug: string;
+  title: LocalizedText;
+  description: LocalizedText;
+  rationale: LocalizedText;
+  author: string;
+  industries: string[];
+  trust: string;
+  tier: string;
+  offlineReady: boolean;
+  featured: boolean;
+  score: number;
+  version: string;
+  sha256: string;
+  locked: boolean;
+  downloadUrl: string;
+}
+
+export interface MarketSkillItem {
+  slug: string;
+  title: LocalizedText;
+  description: LocalizedText;
+  rationale: LocalizedText;
+  author: string;
+  industries: string[];
+  trust: string;
+  tier: string;
+  offlineReady: boolean;
+  featured: boolean;
+  score: number;
+  version: string;
+  sha256: string;
+  locked: boolean;
+  downloadUrl: string;
+}
+
+export interface MarketRevocation {
+  id: number;
+  kind: string;
+  slug: string;
+  versionRange: string;
+  severity: string;
+  reason: string;
+  createdAt: string;
+}
+
+export interface MarketAffectedPkg {
+  slug: string;
+  severity: string;
+  reason: string;
+  version_range: string;
+  local_origin: string;
+}
+
+export interface MarketCatalogResponse {
+  binding: MarketBindingView;
+  bound: boolean;
+  source_url: string;
+  remote_error?: string;
+  manifest?: MarketBindingTestResult["manifest"];
+  industries: MarketIndustry[];
+  packs: MarketPack[];
+  plugins: FeedPlugin[];
+  templates: MarketTemplateItem[];
+  skills: MarketSkillItem[];
+  revocations: MarketRevocation[];
+  affected_installed?: MarketAffectedPkg[];
 }
 
 export interface FeedPlugin {
@@ -1867,7 +2002,7 @@ export const api = {
   resignPackages: () => request<PackageSigning>("POST", "/api/admin/signing/resign"),
   revokePackageSigning: (id: string) => request<PackageSigning>("DELETE", `/api/admin/signing/keys/${encodeURIComponent(id)}`),
   checkRegistry: () =>
-    request<{ ok: boolean; latency_ms?: number; status?: number; message?: string; upstream?: string }>("POST", "/api/admin/registry/check"),
+    request<{ ok: boolean; latency_ms?: number; status?: number; message?: string; upstream?: string; results?: RegistryCheckResult[] }>("POST", "/api/admin/registry/check"),
 
   upstreamFeed: (refresh = false, opts?: { source?: string; indexUrl?: string }) => {
     const sp = new URLSearchParams();
@@ -1883,11 +2018,43 @@ export const api = {
       industries?: MarketIndustry[];
       packs?: MarketPack[];
       plugins: FeedPlugin[];
+      binding_mode?: MarketBindingMode;
+      revocation_warnings?: MarketAffectedPkg[];
       fetched_at?: string;
       error?: string;
       disabled?: boolean;
     }>("GET", `/api/admin/upstream/feed${qs ? `?${qs}` : ""}`);
   },
+  marketBinding: () => request<MarketBindingView>("GET", "/api/admin/market-binding"),
+  updateMarketBinding: (body: {
+    mode: MarketBindingMode;
+    url?: string;
+    token?: string;
+    clear_token?: boolean;
+    auto_check_revocations?: boolean;
+    report_installs?: boolean;
+  }) => request<MarketBindingView>("PUT", "/api/admin/market-binding", body),
+  testMarketBinding: (body?: {
+    mode?: MarketBindingMode;
+    url?: string;
+    token?: string;
+    use_saved_token?: boolean;
+  }) => request<MarketBindingTestResult>("POST", "/api/admin/market-binding/test", body ?? {}),
+  marketBindingCatalog: (refresh = false) =>
+    request<MarketCatalogResponse>("GET", `/api/admin/market-binding/catalog${refresh ? "?refresh=1" : ""}`),
+  importMarketTemplate: (body: {
+    slug: string;
+    owner_department_id: number;
+    target_slug?: string;
+    mode?: "create" | "upgrade";
+    submit?: boolean;
+  }) => request<ImportReport>("POST", "/api/admin/market-binding/import-template", body),
+  importMarketSkill: (body: { slug: string; target_slug?: string; owner_department_id?: number }) =>
+    request<{ status: "created" | "existing"; asset: { id: number; slug: string; title: string } }>(
+      "POST",
+      "/api/admin/market-binding/import-skill",
+      body,
+    ),
   syncUpstream: (
     names: string[],
     publish: boolean,

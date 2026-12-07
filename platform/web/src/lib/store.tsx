@@ -23,6 +23,7 @@ export const defaultSettings: Settings = {
     dshfindFeed: true,
     registry: "npmmirror",
     customRegistry: "",
+    readOnlySources: [],
     autoSync: "review",
   },
   distribution: {

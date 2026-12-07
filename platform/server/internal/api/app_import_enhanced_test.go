@@ -412,7 +412,7 @@ func TestNeigongMarketCuratedFeedOnlineAndOffline(t *testing.T) {
 		pluginNames := map[string]bool{}
 		for _, p := range resp.Plugins {
 			pluginNames[p.Name] = true
-			if p.Version == "" || (p.Trust != "L2" && p.Trust != "L3") || len(p.Industries) == 0 || len(p.AuditSHA256) != 64 || p.Rationale == nil || p.Rationale.Zh == "" {
+			if p.Version == "" || (p.Trust != "L1" && p.Trust != "L2" && p.Trust != "L3") || len(p.Industries) == 0 || len(p.AuditSHA256) != 64 || p.Rationale == nil || p.Rationale.Zh == "" {
 				t.Fatalf("%s 插件严选元数据不完整：%+v", label, p)
 			}
 		}

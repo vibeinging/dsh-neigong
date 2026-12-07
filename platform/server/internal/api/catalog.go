@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -818,7 +819,7 @@ func (s *Server) handleAllNpmTokens(w http.ResponseWriter, r *http.Request) {
 
 // ---- npm 源总览 ----
 
-// GET /api/admin/registry：统计与当前路由。
+// GET /api/admin/registry：统计与当前路由（系统自带读写源 + 外部只读源列表）。
 func (s *Server) handleRegistryOverview(w http.ResponseWriter, r *http.Request) {
 	st, err := s.store.RegistryStats(r.Context())
 	if err != nil {
@@ -830,46 +831,143 @@ func (s *Server) handleRegistryOverview(w http.ResponseWriter, r *http.Request) 
 		s.internalErr(w, r, err)
 		return
 	}
+	var upBase string
+	var targets []registry.UpstreamTarget
+	if s.registry != nil {
+		targets = s.registry.AllReadOnlyUpstreams(r.Context(), set)
+		if len(targets) > 0 {
+			upBase = targets[0].URL
+		}
+	} else if upBase = registry.UpstreamBase(set); upBase != "" {
+		targets = []registry.UpstreamTarget{{
+			ID:      "default-" + set.Upstream.Registry,
+			Name:    set.Upstream.Registry,
+			URL:     upBase,
+			Kind:    "npm",
+			Default: true,
+		}}
+	}
+	if targets == nil {
+		targets = []registry.UpstreamTarget{}
+	}
+	regURL := s.publicBase(r) + "/npm/"
 	writeJSON(w, http.StatusOK, map[string]any{
-		"stats":        st,
-		"scopes":       set.CompanyScopes(),
-		"upstream":     registry.UpstreamBase(set),
-		"proxying":     set.Registry.ProxyMode == "cache" && registry.UpstreamBase(set) != "",
-		"registry_url": s.publicBase(r) + "/npm/",
+		"stats":  st,
+		"scopes": set.CompanyScopes(),
+		"builtin_source": map[string]any{
+			"mode":   "read-write",
+			"url":    regURL,
+			"scopes": set.CompanyScopes(),
+		},
+		"upstream":     upBase,
+		"upstreams":    targets,
+		"proxying":     set.Registry.ProxyMode == "cache" && len(targets) > 0,
+		"registry_url": regURL,
 		"index_url":    s.publicBase(r) + "/index/dsh-index.json",
 	})
 }
 
-// POST /api/admin/registry/check：检查上游 registry 能不能连上。
+// POST /api/admin/registry/check：逐个检查已启用的外部只读源能不能连上。
 func (s *Server) handleRegistryCheck(w http.ResponseWriter, r *http.Request) {
 	set, err := s.appSettings(r.Context())
 	if err != nil {
 		s.internalErr(w, r, err)
 		return
 	}
-	base := registry.UpstreamBase(set)
-	if base == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "message": "离线模式，不访问上游"})
+	var targets []registry.UpstreamTarget
+	if s.registry != nil {
+		targets = s.registry.AllReadOnlyUpstreams(r.Context(), set)
+	} else if base := registry.UpstreamBase(set); base != "" {
+		targets = []registry.UpstreamTarget{{
+			ID:      "default-" + set.Upstream.Registry,
+			Name:    set.Upstream.Registry,
+			URL:     base,
+			Kind:    "npm",
+			Default: true,
+		}}
+	}
+	if len(targets) == 0 {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":      false,
+			"message": "离线模式或未配置外部只读源，不访问上游",
+			"results": []any{},
+		})
 		return
 	}
-	start := time.Now()
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, base+"/-/ping", nil)
-	resp, err := s.registryClient().Do(req)
-	ms := time.Since(start).Milliseconds()
-	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "latency_ms": ms, "message": err.Error()})
-		return
+	type checkItem struct {
+		ID        string   `json:"id"`
+		Name      string   `json:"name"`
+		URL       string   `json:"url"`
+		Kind      string   `json:"kind"`
+		Scopes    []string `json:"scopes,omitempty"`
+		Default   bool     `json:"default,omitempty"`
+		OK        bool     `json:"ok"`
+		LatencyMS int64    `json:"latency_ms"`
+		Status    int      `json:"status,omitempty"`
+		Message   string   `json:"message,omitempty"`
 	}
-	resp.Body.Close()
-	ok := resp.StatusCode < 400
-	writeJSON(w, http.StatusOK, map[string]any{"ok": ok, "latency_ms": ms, "status": resp.StatusCode, "upstream": base})
+	results := make([]checkItem, 0, len(targets))
+	allOK := true
+	var failedMsgs []string
+	var maxMS int64
+	hc := s.registryClient()
+	for _, t := range targets {
+		start := time.Now()
+		req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, t.URL+"/-/ping", nil)
+		if t.Token != "" {
+			req.Header.Set("Authorization", "Bearer "+t.Token)
+		}
+		resp, err := hc.Do(req)
+		ms := time.Since(start).Milliseconds()
+		if ms > maxMS {
+			maxMS = ms
+		}
+		item := checkItem{
+			ID:        t.ID,
+			Name:      t.Name,
+			URL:       t.URL,
+			Kind:      t.Kind,
+			Scopes:    t.Scopes,
+			Default:   t.Default,
+			LatencyMS: ms,
+		}
+		if err != nil {
+			item.OK = false
+			item.Message = err.Error()
+			allOK = false
+			failedMsgs = append(failedMsgs, t.Name+": "+err.Error())
+		} else {
+			resp.Body.Close()
+			item.Status = resp.StatusCode
+			item.OK = resp.StatusCode < 400
+			if !item.OK {
+				item.Message = fmt.Sprintf("HTTP %d", resp.StatusCode)
+				allOK = false
+				failedMsgs = append(failedMsgs, fmt.Sprintf("%s: HTTP %d", t.Name, resp.StatusCode))
+			}
+		}
+		results = append(results, item)
+	}
+	out := map[string]any{
+		"ok":         allOK,
+		"latency_ms": maxMS,
+		"upstream":   results[0].URL,
+		"results":    results,
+	}
+	if results[0].Status != 0 {
+		out["status"] = results[0].Status
+	}
+	if len(failedMsgs) > 0 {
+		out["message"] = strings.Join(failedMsgs, "；")
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) registryClient() *http.Client {
 	if s.opts.NpmUpstream != nil {
 		return s.opts.NpmUpstream
 	}
-	return &http.Client{Timeout: 15 * time.Second, Transport: s.opts.DemoSite.guard(&http.Transport{Proxy: http.ProxyFromEnvironment})}
+	return &http.Client{Timeout: 15 * time.Second, Transport: s.opts.DemoSite.guardNpm(&http.Transport{Proxy: http.ProxyFromEnvironment})}
 }
 
 // ---- 上游预载 ----
@@ -1016,8 +1114,22 @@ func (s *Server) handleUpstreamFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	if resolvedSource == "neigong-market" {
 		bundle := registry.EmbeddedNeigongPacks()
+		b, _, _ := s.loadMarketBinding(r.Context())
+		if online && srcURL != registry.EmbeddedNeigongMarketURL && b.EffectiveURL() != "" {
+			if remoteBundle, err := s.registry.FetchMarketPacks(r.Context(), b.EffectiveURL(), b.Token); err == nil && len(remoteBundle.Packs) > 0 {
+				bundle = *remoteBundle
+			}
+		}
 		resp["industries"] = bundle.Industries
 		resp["packs"] = bundle.Packs
+		resp["binding_mode"] = b.Mode
+		if online && b.EffectiveURL() != "" && b.AutoCheckRevocations {
+			if revs, err := s.registry.FetchMarketRevocations(r.Context(), b.EffectiveURL(), b.Token); err == nil {
+				if hits := s.matchLocalRevocations(r.Context(), revs); len(hits) > 0 {
+					resp["revocation_warnings"] = hits
+				}
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -1056,15 +1168,27 @@ func (s *Server) handleUpstreamSync(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, err)
 		return
 	}
-	if registry.UpstreamBase(settings) == "" && !registry.AllEmbeddedOfficialNames(req.Names, req.Version) {
-		writeErr(w, http.StatusConflict, "当前是离线模式或没有配置上游 registry，不能在线预载；请用离线导入")
+	upCount := 1
+	if s.registry != nil {
+		upCount = len(s.registry.AllReadOnlyUpstreams(r.Context(), settings))
+	} else if registry.UpstreamBase(settings) == "" {
+		upCount = 0
+	}
+	if upCount == 0 && !registry.AllEmbeddedOfficialNames(req.Names, req.Version) {
+		writeErr(w, http.StatusConflict, "当前是离线模式或没有配置外部只读源，不能在线预载；请用离线导入")
 		return
 	}
 	feedByName := map[string]registry.FeedPlugin{}
 	for _, p := range registry.OfficialDSHBundles() {
 		feedByName[p.Name] = p
 	}
-	if req.Source != "" || req.IndexURL != "" {
+	if upCount == 0 {
+		if plugins, _, err := registry.EmbeddedNeigongPlugins(); err == nil {
+			for _, p := range plugins {
+				feedByName[p.Name] = p
+			}
+		}
+	} else if req.Source != "" || req.IndexURL != "" {
 		if plugins, _, _, err := s.registry.FeedFrom(r.Context(), req.Source, req.IndexURL, false); err == nil {
 			for _, p := range plugins {
 				feedByName[p.Name] = p

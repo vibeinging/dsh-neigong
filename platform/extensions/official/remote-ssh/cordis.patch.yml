@@ -1,0 +1,4 @@
+# 内功台远程 SSH 工作区（企业加固版，建议按研发 / 运维角色按需下发）
+- insert:
+    - id: ent-remote-ssh
+      name: '@dsh-neigong/remote-ssh'

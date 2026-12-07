@@ -199,6 +199,10 @@ var demoSiteBlocked = map[string]bool{
 	"POST /api/admin/upstream/sync":              true,
 	"POST /api/admin/upstream/check-updates":     true,
 	"POST /api/admin/upstream/import":            true,
+	"PUT /api/admin/market-binding":                true,
+	"POST /api/admin/market-binding/test":          true,
+	"POST /api/admin/market-binding/import-template": true,
+	"POST /api/admin/market-binding/import-skill":    true,
 	"POST /api/admin/agent-releases/check":       true,
 	"POST /api/admin/agent-releases/{id}/mirror": true,
 	"POST /api/admin/agent-releases/{id}/recommend": true,
@@ -277,9 +281,10 @@ func (d *DemoSite) guard(t *http.Transport) *http.Transport {
 // Agent 终端装接入应用时 pnpm 可能要经 npm 源下载自己的指定版本（@pnpm/exe），回源被拦就装不上。
 // npm 发布在演示站本来就关掉了，这里放开的只是公共包的只读转发。
 var demoNpmHosts = map[string]bool{
-	"registry.npmjs.org":     true,
-	"registry.npmmirror.com": true,
-	"cdn.npmmirror.com":      true,
+	"registry.npmjs.org":           true,
+	"registry.npmmirror.com":       true,
+	"cdn.npmmirror.com":            true,
+	"market.neigong.mediaprogram.cn": true,
 }
 
 // guardNpm 和 guard 一样只许连自己，另外放行 demoNpmHosts 的 443 端口。正常部署（d 为 nil）原样返回。

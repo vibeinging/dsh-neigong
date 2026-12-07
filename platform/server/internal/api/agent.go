@@ -169,7 +169,13 @@ var agentExcluded = map[string]string{
 	"POST /api/auth/authorize-login":                      "员工浏览器设备与高风险操作确认登录由人完成",
 	"POST /api/auth/register":                             "注册由受邀的人在网页完成，凭据不进模型上下文",
 	"POST /api/auth/demo-login":                           "演示站访客在登录页上点选身份",
+	"POST /api/auth/trial-login":                          "体验站桌面端由用户输入体验码或群口令登录，不经过模型",
 	"GET /demo/intro/{lang}":                              "演示站首页的介绍视频",
+	"GET /demo/wechat-qr.png":                             "体验站微信二维码静态图片",
+	"GET /demo/feishu-qr.png":                             "体验站飞书开源交流群二维码静态图片",
+	"GET /api/demo/trial-codes":                           "体验站体验码运维查询，使用私密运维令牌鉴权，不开放给 Agent",
+	"POST /api/demo/trial-codes":                          "体验站体验码签发，使用私密运维令牌鉴权，不开放给 Agent",
+	"PATCH /api/demo/trial-codes/{code}":                  "体验站体验码调额与吊销，使用私密运维令牌鉴权，不开放给 Agent",
 	"POST /api/auth/logout":                               "会话由网页管理",
 	"POST /api/auth/password":                             "凭据只在网页上由本人操作",
 	"POST /api/device/code":                               "设备登录协议入口",
@@ -311,6 +317,14 @@ var agentExcluded = map[string]string{
 	"PATCH /scim/v2/Users/{id}":                           "标准 SCIM 2.0 调岗与离职停用接口，供企业 HR/IDaaS 调用",
 	"DELETE /scim/v2/Users/{id}":                          "标准 SCIM 2.0 离职停用接口，供企业 HR/IDaaS 调用",
 	"GET /scim/v2/Groups":                                 "标准 SCIM 2.0 部门目录接口，供企业 HR/IDaaS 调用",
+
+	// 外部市场可选绑定与模板/技能引入（market_binding.go）：含企业绑定令牌与外部网络策略，只在管理后台操作
+	"GET /api/admin/market-binding":                  "外部市场绑定配置与令牌状态在管理后台查看",
+	"PUT /api/admin/market-binding":                  "绑定或解绑外部市场与企业令牌只能由管理员在网页修改",
+	"POST /api/admin/market-binding/test":            "外部市场连通性测试在管理后台发起",
+	"GET /api/admin/market-binding/catalog":          "外部市场统一目录在管理后台浏览",
+	"POST /api/admin/market-binding/import-template": "从绑定市场导入微应用模板由管理员在管理后台操作",
+	"POST /api/admin/market-binding/import-skill":    "从绑定市场导入技能由管理员在管理后台操作",
 }
 
 // agentPending 是还没开放、等后续阶段的路由（管理侧工具）。

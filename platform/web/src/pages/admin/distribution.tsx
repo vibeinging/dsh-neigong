@@ -11,6 +11,7 @@ import { Badge, Button, Card, CardHeader, CopyBox, Empty, Field, Notice, PageHea
 import { LoadState } from "../../components/api-ui";
 import { useAuth } from "../../lib/auth";
 import { PackageSigningCard } from "./registry";
+import { MarketBindingCard } from "../../components/market-binding-card";
 import { Offline } from "./upstream";
 
 function ReleaseTable({ target, title, rows, busy, act }: { target: AgentTarget; title: string; rows: AgentRelease[]; busy: number; act: (id: number, action: "mirror" | "recommend" | "delete") => void }) {
@@ -214,6 +215,11 @@ export default function AdminDistribution() {
       </LoadState>
     </Card>
     {can("distribution.manage") && <AdminSection id="release-mirrors" title={t("organization.releaseMaintenance")}><MirrorSettings onChanged={releases.reload}/></AdminSection>}
+    {(can("upstream.manage") || can("settings.manage") || can("registry.manage")) && (
+      <AdminSection id="market-binding" title={t("organization.marketBinding.sectionTitle")} desc={t("organization.marketBinding.sectionDesc")} defaultOpen>
+        <MarketBindingCard />
+      </AdminSection>
+    )}
     {can("upstream.manage") && <AdminSection id="package-maintenance" title={t("organization.packageMaintenance")}><ExactPackage/><Offline/></AdminSection>}
     {can("registry.manage") && <AdminSection id="package-signing" title={t("registryAdmin.signing")}><PackageSigningCard editable /></AdminSection>}
   </div>;

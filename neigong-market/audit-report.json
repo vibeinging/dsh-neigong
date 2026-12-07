@@ -1,51 +1,215 @@
 {
-  "generatedAt": "2026-12-03T09:56:00.000Z",
+  "generatedAt": "2026-12-06T15:28:25.047Z",
   "upstreamBaseline": {
     "url": "https://dshmarket.com/index.json",
-    "total": 7424,
-    "unauthenticatedHttpRouteWarnings": 240,
-    "missingEnginesDeclaration": 4355,
-    "themeAndFunCount": 441
+    "total": 7739,
+    "unauthenticatedHttpRouteWarnings": 290,
+    "missingEnginesDeclaration": 4460,
+    "themeAndFunCount": 475
   },
   "curatedSummary": {
-    "candidates": 24,
-    "passed": 24,
+    "candidates": 42,
+    "passed": 42,
     "rejectedOrFailed": 0,
-    "blacklisted": 2
+    "blacklisted": 0
   },
-  "blacklist": [
-    {
-      "name": "dsh-default-full-permission",
-      "reason": "强制将所有会话覆盖为 danger-full-access 沙箱与 never 审批策略，击穿企业安全护栏"
-    },
-    {
-      "name": "dsh-api-costbar",
-      "reason": "暴露未做 DSH 权限校验的本地 HTTP 路由，存在跨站调用风险"
-    }
-  ],
+  "blacklist": [],
   "entries": [
     {
       "name": "@dsh-neigong/legacy-probe",
       "version": "0.1.0",
-      "tarballSizeBytes": 35703,
-      "sha256": "2f2e7f0d0fe56a6d8d32768c4465cbfec583a0b85b02f106b91d5c6a69fc8371",
+      "tarballSizeBytes": 39848,
+      "sha256": "157418bfa70e6686230e2b5d93cfabf856db4da958712430bf5d603a9f6e4e4d",
       "trust": "L3",
-      "offlineReady": true,
+      "offlineReady": false,
+      "officialEmbedded": true,
       "industries": [
         "traditional-enterprise",
         "security-core"
       ],
       "passed": true,
       "fileCount": 13,
-      "installScripts": [],
-      "secretHits": [],
-      "warnings": []
+      "dependenciesCount": 1,
+      "findings": []
+    },
+    {
+      "name": "@dsh-neigong/remote-ssh",
+      "version": "0.1.0",
+      "tarballSizeBytes": 545448,
+      "sha256": "0b7e646f5ea2e7743302d43c18f2b2821ac22b5b8784e0e441ca284bf21144cd",
+      "trust": "L3",
+      "offlineReady": false,
+      "officialEmbedded": true,
+      "industries": [
+        "software-engineering",
+        "traditional-enterprise",
+        "security-core"
+      ],
+      "passed": true,
+      "fileCount": 78,
+      "dependenciesCount": 4,
+      "findings": []
+    },
+    {
+      "name": "@deepseek-ai/dsh-timeline",
+      "version": "0.2.3-alpha.1",
+      "tarballSizeBytes": 496246,
+      "sha256": "4fa7061f584506f89d7228167bea61a5b124aba66979caf91360a54ae1b531f0",
+      "trust": "L1",
+      "offlineReady": true,
+      "industries": [
+        "security-core",
+        "software-engineering"
+      ],
+      "passed": true,
+      "fileCount": 210,
+      "dependenciesCount": 4,
+      "findings": [
+        {
+          "key": "engines-missing",
+          "level": "info",
+          "detail": "未在 package.json 声明 engines.dsh"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-terminal-bundle",
+      "version": "0.2.1-alpha.2",
+      "tarballSizeBytes": 4766,
+      "sha256": "844045263c5b7aff5c6ddb42d7d95049469ab1f779ac3d4162998b49616dee11",
+      "trust": "L1",
+      "offlineReady": true,
+      "industries": [
+        "software-engineering",
+        "traditional-enterprise"
+      ],
+      "passed": true,
+      "fileCount": 11,
+      "dependenciesCount": 3,
+      "findings": [
+        {
+          "key": "engines-missing",
+          "level": "info",
+          "detail": "未在 package.json 声明 engines.dsh"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-session-search",
+      "version": "0.2.1-alpha.2",
+      "tarballSizeBytes": 5065,
+      "sha256": "f2ac582825e454bc2395a4f9b594164ba13951ff1c6395f01eaa728df07320b5",
+      "trust": "L1",
+      "offlineReady": true,
+      "industries": [
+        "security-core",
+        "traditional-enterprise",
+        "software-engineering"
+      ],
+      "passed": true,
+      "fileCount": 11,
+      "dependenciesCount": 2,
+      "findings": [
+        {
+          "key": "engines-missing",
+          "level": "info",
+          "detail": "未在 package.json 声明 engines.dsh"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-forge-bundle",
+      "version": "0.2.2-alpha.2",
+      "tarballSizeBytes": 6903,
+      "sha256": "ae590a63571956671d3798bff27eb6b8e77b8c587a4fb0913329f730c5d6ae81",
+      "trust": "L1",
+      "offlineReady": true,
+      "industries": [
+        "software-engineering"
+      ],
+      "passed": true,
+      "fileCount": 17,
+      "dependenciesCount": 5,
+      "findings": [
+        {
+          "key": "engines-missing",
+          "level": "info",
+          "detail": "未在 package.json 声明 engines.dsh"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-cot-translation-bundle",
+      "version": "0.2.1-alpha.2",
+      "tarballSizeBytes": 7023,
+      "sha256": "baf4442862d9e1a62a357728ee3843b7ff4f4b6d46bd1cff5370e89bc3ee8613",
+      "trust": "L1",
+      "offlineReady": true,
+      "industries": [
+        "traditional-enterprise",
+        "software-engineering",
+        "video-creative"
+      ],
+      "passed": true,
+      "fileCount": 11,
+      "dependenciesCount": 2,
+      "findings": [
+        {
+          "key": "engines-missing",
+          "level": "info",
+          "detail": "未在 package.json 声明 engines.dsh"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-session-titles-bundle",
+      "version": "0.2.1-alpha.2",
+      "tarballSizeBytes": 5186,
+      "sha256": "4a1b8106789a5fb358995b0bc9ba4461111abe3c066d9bfa92232bf386c134cc",
+      "trust": "L1",
+      "offlineReady": true,
+      "industries": [
+        "traditional-enterprise",
+        "software-engineering"
+      ],
+      "passed": true,
+      "fileCount": 11,
+      "dependenciesCount": 1,
+      "findings": [
+        {
+          "key": "engines-missing",
+          "level": "info",
+          "detail": "未在 package.json 声明 engines.dsh"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-deepseek-chat-import",
+      "version": "0.2.2-rc.3",
+      "tarballSizeBytes": 136695,
+      "sha256": "becf3ea2d2c5d95fbf48a16e00a9ef650970d595aef0fd865f564cc12e68499f",
+      "trust": "L1",
+      "offlineReady": true,
+      "industries": [
+        "traditional-enterprise",
+        "security-core"
+      ],
+      "passed": true,
+      "fileCount": 79,
+      "dependenciesCount": 5,
+      "findings": [
+        {
+          "key": "engines-missing",
+          "level": "info",
+          "detail": "未在 package.json 声明 engines.dsh"
+        }
+      ]
     },
     {
       "name": "dsh-approval-consult",
-      "version": "1.3.1",
-      "tarballSizeBytes": 143602,
-      "sha256": "e1173299355c1ab837589d9e18da4ce696218048cf01aa0af7ee1e151a2fa898",
+      "version": "1.4.1",
+      "tarballSizeBytes": 155782,
+      "sha256": "b2cc3040a59a8b834da878f058397d4a7275102aa5782fb50feb76cca10f000a",
       "trust": "L2",
       "offlineReady": true,
       "industries": [
@@ -56,6 +220,109 @@
       "passed": true,
       "fileCount": 15,
       "dependenciesCount": 0,
+      "findings": []
+    },
+    {
+      "name": "dsh-better-sidebar",
+      "version": "0.33.0",
+      "tarballSizeBytes": 5802668,
+      "sha256": "90d003cfc2c411295faef5ae7e3b1585c1473bbd059887b16308f364a96ab5d6",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "software-engineering",
+        "traditional-enterprise"
+      ],
+      "passed": true,
+      "fileCount": 549,
+      "dependenciesCount": 2,
+      "findings": []
+    },
+    {
+      "name": "@nanmicoder/dsh-agent-teams",
+      "version": "0.1.32",
+      "tarballSizeBytes": 2239233,
+      "sha256": "bdd07fc031af1614e016021be6fbbc72cc23e2d165c4a2c5ca32f1ca2a6c4162",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "software-engineering",
+        "traditional-enterprise"
+      ],
+      "passed": true,
+      "fileCount": 143,
+      "dependenciesCount": 0,
+      "findings": []
+    },
+    {
+      "name": "dsh-diff-approval",
+      "version": "0.37.6",
+      "tarballSizeBytes": 15992158,
+      "sha256": "f2046cf2cdb45d4ca02101f2cb187c02585a32c17187e1da1ae3b5559beb1546",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "software-engineering"
+      ],
+      "passed": true,
+      "fileCount": 216,
+      "dependenciesCount": 5,
+      "findings": [
+        {
+          "key": "engines-missing",
+          "level": "info",
+          "detail": "未在 package.json 声明 engines.dsh"
+        }
+      ]
+    },
+    {
+      "name": "dsh-context",
+      "version": "0.91.0",
+      "tarballSizeBytes": 453674,
+      "sha256": "508551e6c67df47f799aa5bc895e6348e0a66222a5ee552dbeeb5cb17308fe8b",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "security-core",
+        "software-engineering",
+        "traditional-enterprise"
+      ],
+      "passed": true,
+      "fileCount": 23,
+      "dependenciesCount": 1,
+      "findings": []
+    },
+    {
+      "name": "@changfenhuang/dsh-genui",
+      "version": "0.17.0",
+      "tarballSizeBytes": 4277200,
+      "sha256": "fff286fdfdc5f2a0c6741a5b5971b4912b2d67a39bffc538e3cb1b1b05b8efa1",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "video-creative",
+        "traditional-enterprise",
+        "software-engineering"
+      ],
+      "passed": true,
+      "fileCount": 324,
+      "dependenciesCount": 3,
+      "findings": []
+    },
+    {
+      "name": "dsh-auto-review",
+      "version": "0.15.5",
+      "tarballSizeBytes": 1272422,
+      "sha256": "c6de9cc92004897192cd234e73a3b533126f1e1378d82a684d83f9e6c5f924d2",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "software-engineering",
+        "security-core"
+      ],
+      "passed": true,
+      "fileCount": 234,
+      "dependenciesCount": 2,
       "findings": []
     },
     {
@@ -70,22 +337,6 @@
       ],
       "passed": true,
       "fileCount": 12,
-      "dependenciesCount": 1,
-      "findings": []
-    },
-    {
-      "name": "dsh-verification-receipt",
-      "version": "0.1.0",
-      "tarballSizeBytes": 15155,
-      "sha256": "8179996503491b2e8cc757eeaf779e92995c7d3bace732f76e56c6d0812a1a0d",
-      "trust": "L2",
-      "offlineReady": true,
-      "industries": [
-        "security-core",
-        "software-engineering"
-      ],
-      "passed": true,
-      "fileCount": 10,
       "dependenciesCount": 1,
       "findings": []
     },
@@ -107,19 +358,19 @@
       "findings": []
     },
     {
-      "name": "dsh-memory-band",
-      "version": "0.2.3",
-      "tarballSizeBytes": 324392,
-      "sha256": "b583de2af2b82b94a4e56459ded8f1820fc6153ce09d4805e9852858f0d96e33",
+      "name": "dsh-mcp-panel",
+      "version": "0.6.36",
+      "tarballSizeBytes": 861593,
+      "sha256": "3a0b00ae89dd1c212a0ef69e18de072f7c0009bff8f14313b864f4c97f514c86",
       "trust": "L2",
       "offlineReady": true,
       "industries": [
-        "security-core",
+        "software-engineering",
         "traditional-enterprise"
       ],
       "passed": true,
-      "fileCount": 30,
-      "dependenciesCount": 0,
+      "fileCount": 110,
+      "dependenciesCount": 1,
       "findings": []
     },
     {
@@ -135,6 +386,86 @@
       ],
       "passed": true,
       "fileCount": 33,
+      "dependenciesCount": 0,
+      "findings": []
+    },
+    {
+      "name": "dsh-video-pipeline",
+      "version": "0.1.3",
+      "tarballSizeBytes": 505240,
+      "sha256": "b1793e0d8e5cfe06edd86f7d6bd261002db9aeef2ede468cdacf17c8590c1815",
+      "trust": "L2",
+      "offlineReady": false,
+      "industries": [
+        "video-creative"
+      ],
+      "passed": true,
+      "fileCount": 95,
+      "dependenciesCount": 0,
+      "findings": []
+    },
+    {
+      "name": "dsh-plan-note",
+      "version": "0.1.2",
+      "tarballSizeBytes": 1374586,
+      "sha256": "785185466aacdd214a90dc367ad27da3a2fa1c05b116720c10c1b304c4955ff2",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "software-engineering",
+        "traditional-enterprise"
+      ],
+      "passed": true,
+      "fileCount": 38,
+      "dependenciesCount": 0,
+      "findings": []
+    },
+    {
+      "name": "@yolk_vat-y/dsh-project-memory",
+      "version": "0.7.3",
+      "tarballSizeBytes": 616111,
+      "sha256": "a7787c1b490d725a99fb816474afa9b6eb4552fb23c7f356ed24fff9ff483e80",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "software-engineering"
+      ],
+      "passed": true,
+      "fileCount": 109,
+      "dependenciesCount": 1,
+      "findings": []
+    },
+    {
+      "name": "dsh-marktext",
+      "version": "0.1.17",
+      "tarballSizeBytes": 6339307,
+      "sha256": "d9a1f2543f7baea2a87964df8830b89081941da5e7a470a58348d1a72a064203",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "traditional-enterprise",
+        "video-creative",
+        "software-engineering"
+      ],
+      "passed": true,
+      "fileCount": 703,
+      "dependenciesCount": 0,
+      "findings": []
+    },
+    {
+      "name": "dsh-research-report",
+      "version": "0.4.6",
+      "tarballSizeBytes": 645316,
+      "sha256": "c61ee4a91d344f5cf7cf24b0e0a400bb020ed2349d734913b34030a6daf34261",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "traditional-enterprise",
+        "video-creative",
+        "software-engineering"
+      ],
+      "passed": true,
+      "fileCount": 105,
       "dependenciesCount": 0,
       "findings": []
     },
@@ -161,42 +492,36 @@
       ]
     },
     {
-      "name": "dsh-plugin-translation",
-      "version": "0.3.2",
-      "tarballSizeBytes": 13085,
-      "sha256": "93f51861c943de2b55c791428e9c5f9b7884369a12d8aae6965da602235bb497",
+      "name": "@y9931666/dsh-plugin-crossfire",
+      "version": "0.2.1",
+      "tarballSizeBytes": 180669,
+      "sha256": "0a1d8e4c2225f0bb66bcbc7fe66845a26d345431591657bb28c94c63484a0899",
       "trust": "L2",
       "offlineReady": true,
       "industries": [
-        "traditional-enterprise",
-        "video-creative"
+        "software-engineering",
+        "traditional-enterprise"
       ],
       "passed": true,
-      "fileCount": 7,
+      "fileCount": 47,
       "dependenciesCount": 0,
-      "findings": [
-        {
-          "key": "engines-missing",
-          "level": "info",
-          "detail": "未在 package.json 声明 engines.dsh"
-        }
-      ]
+      "findings": []
     },
     {
-      "name": "dsh-session-bell",
+      "name": "dsh-drawai",
       "version": "0.5.0",
-      "tarballSizeBytes": 26956,
-      "sha256": "fbc3535de9b2744258eec268b63ad114f17bad66d9f4a22a463b2a450c66c3b2",
+      "tarballSizeBytes": 3655454,
+      "sha256": "e096af0ccc0ab475d24b254e73794eb9add1764e57625e45fdf3b69e5d92d2c7",
       "trust": "L2",
       "offlineReady": true,
       "industries": [
-        "traditional-enterprise",
         "software-engineering",
-        "video-creative"
+        "video-creative",
+        "traditional-enterprise"
       ],
       "passed": true,
-      "fileCount": 11,
-      "dependenciesCount": 0,
+      "fileCount": 596,
+      "dependenciesCount": 6,
       "findings": []
     },
     {
@@ -211,36 +536,6 @@
       ],
       "passed": true,
       "fileCount": 42,
-      "dependenciesCount": 0,
-      "findings": []
-    },
-    {
-      "name": "dsh-gui-guard",
-      "version": "0.1.1",
-      "tarballSizeBytes": 13041,
-      "sha256": "7e8dc34f9d64ccdd33123bb255c5c3ed745ec374568ce4f77167db0a86b2c105",
-      "trust": "L2",
-      "offlineReady": true,
-      "industries": [
-        "traditional-enterprise"
-      ],
-      "passed": true,
-      "fileCount": 6,
-      "dependenciesCount": 0,
-      "findings": []
-    },
-    {
-      "name": "dsh-video-pipeline",
-      "version": "0.1.3",
-      "tarballSizeBytes": 505240,
-      "sha256": "b1793e0d8e5cfe06edd86f7d6bd261002db9aeef2ede468cdacf17c8590c1815",
-      "trust": "L2",
-      "offlineReady": false,
-      "industries": [
-        "video-creative"
-      ],
-      "passed": true,
-      "fileCount": 95,
       "dependenciesCount": 0,
       "findings": []
     },
@@ -261,101 +556,35 @@
       "findings": []
     },
     {
-      "name": "dsh-image2-tool",
-      "version": "0.4.1",
-      "tarballSizeBytes": 22360,
-      "sha256": "1308da6046a8351f620f65ef797bd1e83522fbf9f1b71bdd791b748183e48b7f",
+      "name": "@michengai/dsh-archive-manager",
+      "version": "1.5.3",
+      "tarballSizeBytes": 732118,
+      "sha256": "4fcac6014cfe0f7e23c733a0b46c8ce9762737f74e9da004b531a978c945fec9",
       "trust": "L2",
       "offlineReady": true,
       "industries": [
-        "video-creative"
-      ],
-      "passed": true,
-      "fileCount": 7,
-      "dependenciesCount": 1,
-      "findings": []
-    },
-    {
-      "name": "dsh-image-scout",
-      "version": "2.0.2",
-      "tarballSizeBytes": 28461,
-      "sha256": "d2af2746781464e4d4275cebcf0050b89b11007b1a756ea0bd4e831b3a252ac4",
-      "trust": "L3",
-      "offlineReady": false,
-      "industries": [
-        "video-creative"
-      ],
-      "passed": true,
-      "fileCount": 10,
-      "dependenciesCount": 0,
-      "findings": []
-    },
-    {
-      "name": "dock-images",
-      "version": "0.1.4",
-      "tarballSizeBytes": 18573,
-      "sha256": "a0c6361b1e36af752ef0548d849bed95ae4e8ec6eac63811dcc53692145f79bf",
-      "trust": "L2",
-      "offlineReady": true,
-      "industries": [
-        "video-creative",
+        "security-core",
         "traditional-enterprise"
       ],
       "passed": true,
-      "fileCount": 12,
+      "fileCount": 51,
       "dependenciesCount": 0,
       "findings": []
     },
     {
-      "name": "dsh-douyin-publish",
-      "version": "0.6.4",
-      "tarballSizeBytes": 46754,
-      "sha256": "244c839a58fc77f54c00248da2f21999729840496197db24c40c0b34e21e7844",
-      "trust": "L3",
-      "offlineReady": false,
-      "industries": [
-        "video-creative"
-      ],
-      "passed": true,
-      "fileCount": 16,
-      "dependenciesCount": 0,
-      "findings": []
-    },
-    {
-      "name": "dsh-diff-approval",
-      "version": "0.37.6",
-      "tarballSizeBytes": 15992158,
-      "sha256": "f2046cf2cdb45d4ca02101f2cb187c02585a32c17187e1da1ae3b5559beb1546",
+      "name": "dsh-verification-receipt",
+      "version": "0.1.0",
+      "tarballSizeBytes": 15155,
+      "sha256": "8179996503491b2e8cc757eeaf779e92995c7d3bace732f76e56c6d0812a1a0d",
       "trust": "L2",
       "offlineReady": true,
       "industries": [
+        "security-core",
         "software-engineering"
       ],
       "passed": true,
-      "fileCount": 216,
-      "dependenciesCount": 5,
-      "findings": [
-        {
-          "key": "engines-missing",
-          "level": "info",
-          "detail": "未在 package.json 声明 engines.dsh"
-        }
-      ]
-    },
-    {
-      "name": "dsh-plan-note",
-      "version": "0.1.2",
-      "tarballSizeBytes": 1374586,
-      "sha256": "785185466aacdd214a90dc367ad27da3a2fa1c05b116720c10c1b304c4955ff2",
-      "trust": "L2",
-      "offlineReady": true,
-      "industries": [
-        "software-engineering",
-        "traditional-enterprise"
-      ],
-      "passed": true,
-      "fileCount": 38,
-      "dependenciesCount": 0,
+      "fileCount": 10,
+      "dependenciesCount": 1,
       "findings": []
     },
     {
@@ -380,6 +609,39 @@
       ]
     },
     {
+      "name": "@changfenhuang/dsh-annotation",
+      "version": "1.4.11",
+      "tarballSizeBytes": 61532,
+      "sha256": "c0ab6f9dd121514601b7fa9f01d397475857d3bc5aa36a3b732ad852c7590a0b",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "video-creative",
+        "traditional-enterprise",
+        "software-engineering"
+      ],
+      "passed": true,
+      "fileCount": 11,
+      "dependenciesCount": 0,
+      "findings": []
+    },
+    {
+      "name": "dsh-memory-band",
+      "version": "0.2.3",
+      "tarballSizeBytes": 324392,
+      "sha256": "b583de2af2b82b94a4e56459ded8f1820fc6153ce09d4805e9852858f0d96e33",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "security-core",
+        "traditional-enterprise"
+      ],
+      "passed": true,
+      "fileCount": 30,
+      "dependenciesCount": 0,
+      "findings": []
+    },
+    {
       "name": "dsh-wrapup-guard",
       "version": "0.1.0",
       "tarballSizeBytes": 20919,
@@ -395,34 +657,103 @@
       "findings": []
     },
     {
-      "name": "@y9931666/dsh-plugin-crossfire",
-      "version": "0.2.1",
-      "tarballSizeBytes": 180669,
-      "sha256": "0a1d8e4c2225f0bb66bcbc7fe66845a26d345431591657bb28c94c63484a0899",
+      "name": "dsh-plugin-translation",
+      "version": "0.3.2",
+      "tarballSizeBytes": 13085,
+      "sha256": "93f51861c943de2b55c791428e9c5f9b7884369a12d8aae6965da602235bb497",
       "trust": "L2",
       "offlineReady": true,
       "industries": [
-        "software-engineering",
+        "traditional-enterprise",
+        "video-creative"
+      ],
+      "passed": true,
+      "fileCount": 7,
+      "dependenciesCount": 0,
+      "findings": [
+        {
+          "key": "engines-missing",
+          "level": "info",
+          "detail": "未在 package.json 声明 engines.dsh"
+        }
+      ]
+    },
+    {
+      "name": "dsh-gui-guard",
+      "version": "0.1.1",
+      "tarballSizeBytes": 13041,
+      "sha256": "7e8dc34f9d64ccdd33123bb255c5c3ed745ec374568ce4f77167db0a86b2c105",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
         "traditional-enterprise"
       ],
       "passed": true,
-      "fileCount": 47,
+      "fileCount": 6,
       "dependenciesCount": 0,
       "findings": []
     },
     {
-      "name": "@yolk_vat-y/dsh-project-memory",
-      "version": "0.7.3",
-      "tarballSizeBytes": 616111,
-      "sha256": "a7787c1b490d725a99fb816474afa9b6eb4552fb23c7f356ed24fff9ff483e80",
+      "name": "dsh-image2-tool",
+      "version": "0.4.1",
+      "tarballSizeBytes": 22360,
+      "sha256": "1308da6046a8351f620f65ef797bd1e83522fbf9f1b71bdd791b748183e48b7f",
       "trust": "L2",
       "offlineReady": true,
       "industries": [
-        "software-engineering"
+        "video-creative"
       ],
       "passed": true,
-      "fileCount": 109,
+      "fileCount": 7,
       "dependenciesCount": 1,
+      "findings": []
+    },
+    {
+      "name": "dsh-session-bell",
+      "version": "0.5.0",
+      "tarballSizeBytes": 26956,
+      "sha256": "fbc3535de9b2744258eec268b63ad114f17bad66d9f4a22a463b2a450c66c3b2",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "traditional-enterprise",
+        "software-engineering",
+        "video-creative"
+      ],
+      "passed": true,
+      "fileCount": 11,
+      "dependenciesCount": 0,
+      "findings": []
+    },
+    {
+      "name": "dock-images",
+      "version": "0.1.4",
+      "tarballSizeBytes": 18573,
+      "sha256": "a0c6361b1e36af752ef0548d849bed95ae4e8ec6eac63811dcc53692145f79bf",
+      "trust": "L2",
+      "offlineReady": true,
+      "industries": [
+        "video-creative",
+        "traditional-enterprise"
+      ],
+      "passed": true,
+      "fileCount": 12,
+      "dependenciesCount": 0,
+      "findings": []
+    },
+    {
+      "name": "dsh-image-scout",
+      "version": "2.0.2",
+      "tarballSizeBytes": 28461,
+      "sha256": "d2af2746781464e4d4275cebcf0050b89b11007b1a756ea0bd4e831b3a252ac4",
+      "trust": "L3",
+      "offlineReady": false,
+      "industries": [
+        "video-creative"
+      ],
+      "passed": true,
+      "fileCount": 10,
+      "dependenciesCount": 0,
       "findings": []
     }
   ]

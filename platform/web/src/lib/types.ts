@@ -78,6 +78,15 @@ export interface AgentClient {
   last_used_at: string;
 }
 
+export interface ExternalReadOnlySource {
+  id: string;
+  name: string;
+  url: string;
+  kind?: "npm" | "neigong-market";
+  scopes?: string[];
+  enabled: boolean;
+}
+
 export interface Settings {
   orgName: string;
   baseUrl: string;
@@ -92,8 +101,9 @@ export interface Settings {
   upstream: {
     mode: "online" | "offline";
     dshfindFeed: boolean;
-    registry: "npmjs" | "npmmirror" | "custom";
+    registry: "npmjs" | "npmmirror" | "neigong-market" | "custom" | "none";
     customRegistry: string;
+    readOnlySources?: ExternalReadOnlySource[];
     autoSync: "auto" | "review" | "off";
   };
   distribution: {

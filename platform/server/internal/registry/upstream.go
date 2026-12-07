@@ -19,13 +19,18 @@ import (
 
 // 已知的公共上游。
 var UpstreamRegistries = map[string]string{
-	"npmjs":     "https://registry.npmjs.org",
-	"npmmirror": "https://registry.npmmirror.com",
+	"npmjs":          "https://registry.npmjs.org",
+	"npmmirror":      "https://registry.npmmirror.com",
+	"neigong-market": DefaultOfficialMarketNPMURL,
 }
 
 const maxPackumentSize = 256 << 20
 
-var ErrUpstreamNotFound = errors.New("上游没有这个包")
+var (
+	ErrUpstreamNotFound     = errors.New("上游没有这个包")
+	ErrUpstreamForbidden    = errors.New("上游拒绝访问该包")
+	ErrUpstreamUnauthorized = errors.New("上游认证失败")
+)
 
 // Upstream 访问上游 npm registry，packument 缓存在磁盘上：TTL 内直接用，过期后带 ETag 重新验证，
 // 上游不可用时退回旧缓存，保证内网安装不因外网抖动失败。
@@ -72,10 +77,15 @@ func PackumentURL(base, name string) string {
 
 // Packument 取上游文档。maxAge 为 0 时用默认 TTL；负数表示必须重新验证。
 func (u *Upstream) Packument(ctx context.Context, base, name string, maxAge time.Duration) (*UpstreamDoc, error) {
+	return u.PackumentWithAuth(ctx, base, "", name, maxAge)
+}
+
+// PackumentWithAuth 取上游文档，并按需附带可选 Bearer 令牌。
+func (u *Upstream) PackumentWithAuth(ctx context.Context, base, token, name string, maxAge time.Duration) (*UpstreamDoc, error) {
 	if maxAge == 0 {
 		maxAge = u.ttl
 	}
-	key := cacheKey(base, name)
+	key := cacheKey(base, token, name)
 	u.mu.Lock()
 	if c, ok := u.inflight[key]; ok {
 		u.mu.Unlock()
@@ -92,7 +102,7 @@ func (u *Upstream) Packument(ctx context.Context, base, name string, maxAge time
 
 	// 不跟随调用方取消：同一个包可能有别的请求在等
 	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
-	c.doc, c.err = u.fetch(fetchCtx, base, name, key, maxAge)
+	c.doc, c.err = u.fetch(fetchCtx, base, token, name, key, maxAge)
 	cancel()
 
 	u.mu.Lock()
@@ -102,7 +112,7 @@ func (u *Upstream) Packument(ctx context.Context, base, name string, maxAge time
 	return c.doc, c.err
 }
 
-func (u *Upstream) fetch(ctx context.Context, base, name, key string, maxAge time.Duration) (*UpstreamDoc, error) {
+func (u *Upstream) fetch(ctx context.Context, base, token, name, key string, maxAge time.Duration) (*UpstreamDoc, error) {
 	metaPath := filepath.Join(u.dir, key+".meta")
 	bodyPath := filepath.Join(u.dir, key+".json")
 	var meta cacheMeta
@@ -126,6 +136,9 @@ func (u *Upstream) fetch(ctx context.Context, base, name, key string, maxAge tim
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "dsh-neigong")
+	if tok := strings.TrimSpace(token); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
 	if meta.ETag != "" && meta.Status == http.StatusOK && meta.URL == pkgURL {
 		req.Header.Set("If-None-Match", meta.ETag)
 	}
@@ -143,6 +156,8 @@ func (u *Upstream) fetch(ctx context.Context, base, name, key string, maxAge tim
 	case resp.StatusCode == http.StatusNotFound:
 		u.writeMeta(metaPath, cacheMeta{URL: pkgURL, Status: http.StatusNotFound, FetchedAt: time.Now()})
 		return nil, ErrUpstreamNotFound
+	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized:
+		return nil, readUpstreamHTTPError(resp.StatusCode, resp.Body)
 	case resp.StatusCode != http.StatusOK:
 		return u.stale(key, bodyPath, meta, fmt.Errorf("上游 %s 返回 %d", pkgURL, resp.StatusCode))
 	}
@@ -235,20 +250,31 @@ func (u *Upstream) writeMeta(path string, m cacheMeta) {
 
 // Forget 删除某个包的缓存（本地状态变化后不必等 TTL）。
 func (u *Upstream) Forget(base, name string) {
-	key := cacheKey(base, name)
+	key := cacheKey(base, "", name)
 	u.mu.Lock()
 	delete(u.parsed, key)
 	u.mu.Unlock()
 	_ = os.Remove(filepath.Join(u.dir, key+".meta"))
 }
 
-func cacheKey(base, name string) string {
-	h := sha256.Sum256([]byte(strings.TrimRight(base, "/") + "\n" + name))
+func cacheKey(base, token, name string) string {
+	cleanBase := strings.TrimRight(base, "/")
+	if tok := strings.TrimSpace(token); tok != "" {
+		th := sha256.Sum256([]byte(tok))
+		h := sha256.Sum256([]byte(cleanBase + "\n" + hex.EncodeToString(th[:4]) + "\n" + name))
+		return hex.EncodeToString(h[:])
+	}
+	h := sha256.Sum256([]byte(cleanBase + "\n" + name))
 	return hex.EncodeToString(h[:])
 }
 
 // FetchTarball 下载上游 tarball 写入 blobs，并按元数据校验完整性。
 func (u *Upstream) FetchTarball(ctx context.Context, blobs *Blobs, rawURL, integrity, shasum string, limit int64) (Digest, error) {
+	return u.FetchTarballWithAuth(ctx, blobs, rawURL, "", "", integrity, shasum, limit)
+}
+
+// FetchTarballWithAuth 下载上游 tarball 写入 blobs；仅当 rawURL 与 baseOrigin 同源时才附带 Bearer 令牌。
+func (u *Upstream) FetchTarballWithAuth(ctx context.Context, blobs *Blobs, rawURL, baseOrigin, token, integrity, shasum string, limit int64) (Digest, error) {
 	pu, err := url.Parse(rawURL)
 	if err != nil || (pu.Scheme != "https" && pu.Scheme != "http") || pu.Host == "" {
 		return Digest{}, fmt.Errorf("非法的上游 tarball 地址 %q", rawURL)
@@ -258,11 +284,19 @@ func (u *Upstream) FetchTarball(ctx context.Context, blobs *Blobs, rawURL, integ
 		return Digest{}, err
 	}
 	req.Header.Set("User-Agent", "dsh-neigong")
+	if tok := strings.TrimSpace(token); tok != "" && strings.TrimSpace(baseOrigin) != "" {
+		if bu, bErr := url.Parse(baseOrigin); bErr == nil && strings.EqualFold(bu.Scheme, pu.Scheme) && strings.EqualFold(bu.Host, pu.Host) {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+	}
 	resp, err := u.hc.Do(req)
 	if err != nil {
 		return Digest{}, fmt.Errorf("下载 %s：%w", rawURL, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized {
+		return Digest{}, readUpstreamHTTPError(resp.StatusCode, resp.Body)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return Digest{}, fmt.Errorf("下载 %s：上游返回 %d", rawURL, resp.StatusCode)
 	}
@@ -274,4 +308,23 @@ func (u *Upstream) FetchTarball(ctx context.Context, blobs *Blobs, rawURL, integ
 		return Digest{}, fmt.Errorf("%s 校验失败：%w", rawURL, err)
 	}
 	return d, nil
+}
+
+func readUpstreamHTTPError(status int, body io.Reader) error {
+	raw, _ := io.ReadAll(io.LimitReader(body, 64<<10))
+	var doc struct {
+		Error string `json:"error"`
+	}
+	msg := ""
+	if json.Unmarshal(raw, &doc) == nil && strings.TrimSpace(doc.Error) != "" {
+		msg = strings.TrimSpace(doc.Error)
+	}
+	if msg == "" {
+		if status == http.StatusUnauthorized {
+			msg = ErrUpstreamUnauthorized.Error()
+		} else {
+			msg = ErrUpstreamForbidden.Error()
+		}
+	}
+	return &Error{Status: status, Msg: msg}
 }

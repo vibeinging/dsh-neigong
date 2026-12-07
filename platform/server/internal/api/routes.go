@@ -481,6 +481,12 @@ func (s *Server) routes() []route {
 		prm("POST /api/admin/upstream/import", s.handleImportBundle, rbac.UpstreamManage),
 
 		// npm 协议与 Agent 应用索引
+		prm("GET /api/admin/market-binding", s.handleGetMarketBinding, rbac.SettingsManage, rbac.UpstreamManage, rbac.RegistryManage),
+		prm("PUT /api/admin/market-binding", s.handlePutMarketBinding, rbac.SettingsManage, rbac.UpstreamManage, rbac.RegistryManage),
+		prm("POST /api/admin/market-binding/test", s.handleTestMarketBinding, rbac.SettingsManage, rbac.UpstreamManage, rbac.RegistryManage),
+		prm("GET /api/admin/market-binding/catalog", s.handleMarketBindingCatalog, rbac.UpstreamManage, rbac.PluginsManage, rbac.RegistryPublish),
+		prm("POST /api/admin/market-binding/import-template", s.handleMarketImportTemplate, rbac.RegistryPublish, rbac.PluginsManage),
+		prm("POST /api/admin/market-binding/import-skill", s.handleMarketImportSkill, rbac.RegistryPublish, rbac.PluginsManage),
 		pub("/npm/", s.handleNpm),
 		pub("GET /index/dsh-index.json", s.handleAgentIndex),
 		pub("GET /setup.sh", s.handleSetupSh),

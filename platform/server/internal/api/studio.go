@@ -765,6 +765,10 @@ func (s *Server) handleAppImport(w http.ResponseWriter, r *http.Request) {
 	if !readJSONLimit(w, r, &req, 16<<20) {
 		return
 	}
+	s.importAppBundle(w, r, req)
+}
+
+func (s *Server) importAppBundle(w http.ResponseWriter, r *http.Request, req importReq) {
 	f, msg := parseImportAppFile(req.File)
 	if msg != "" {
 		writeErr(w, http.StatusBadRequest, msg)

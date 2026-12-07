@@ -112,7 +112,9 @@ function pickLocaleText(txt: LocalizedText | undefined, lang: string): string {
 function OfficialCatalogTab({ onDone }: { onDone: () => void }) {
   const { t, i18n } = useTranslation();
   const { settings, notify, reloadPending, reloadPlugins } = useStore();
+  const { can } = useAuth();
   const [marketSource, setMarketSource] = useState<MarketSource>("neigong-market");
+  const [curatedKind, setCuratedKind] = useState<"plugins" | "templates" | "skills">("plugins");
   const [industry, setIndustry] = useState<string>("all");
   const [customUrlDraft, setCustomUrlDraft] = useState("");
   const [appliedCustomUrl, setAppliedCustomUrl] = useState("");
@@ -126,6 +128,17 @@ function OfficialCatalogTab({ onDone }: { onDone: () => void }) {
 
   const [officialList, setOfficialList] = useState<FeedPlugin[]>([]);
   const mountedSourceRef = useRef(false);
+
+  const marketCatalog = useApi(() =>
+    marketSource === "neigong-market" ? api.marketBindingCatalog() : Promise.resolve(null),
+  );
+  const dir = useApi(() => (marketSource === "neigong-market" ? org.directory() : Promise.resolve(null)));
+  const [importDeptId, setImportDeptId] = useState(0);
+  useEffect(() => {
+    if (dir.data) {
+      setImportDeptId((cur) => ownerDepartment(dir.data!, cur, can("plugins.manage")));
+    }
+  }, [dir.data, can]);
 
   // 根据当前选中的市场源拉取目录；选中「DSH 官方包」时复用最近一次返回的 official 清单
   const apiSource = marketSource === "official" ? "neigong-market" : marketSource === "custom" ? undefined : marketSource;
@@ -150,6 +163,7 @@ function OfficialCatalogTab({ onDone }: { onDone: () => void }) {
     }
     if (marketSource === "official" && officialList.length > 0) return;
     feed.reload();
+    if (marketSource === "neigong-market") marketCatalog.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marketSource, appliedCustomUrl]);
 
@@ -281,7 +295,75 @@ function OfficialCatalogTab({ onDone }: { onDone: () => void }) {
     if (marketSource === "custom" && !appliedCustomUrl) return;
     api
       .upstreamFeed(true, { source: apiSource, indexUrl: apiIndexUrl })
-      .then(() => feed.reload(), (e) => notify(String(e)));
+      .then(() => {
+        feed.reload();
+        if (marketSource === "neigong-market") marketCatalog.reload();
+      }, (e) => notify(String(e)));
+  };
+
+  const revocationWarnings = feed.data?.revocation_warnings ?? marketCatalog.data?.affected_installed ?? [];
+  const bindingView = marketCatalog.data?.binding;
+  const boundRemote = Boolean(marketCatalog.data?.bound);
+  const filteredTemplates = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (marketCatalog.data?.templates ?? []).filter((tpl) => {
+      if (industry !== "all" && !tpl.industries?.includes(industry)) return false;
+      if (!needle) return true;
+      return (
+        tpl.slug.toLowerCase().includes(needle) ||
+        pickLocaleText(tpl.title, i18n.language).toLowerCase().includes(needle) ||
+        pickLocaleText(tpl.description, i18n.language).toLowerCase().includes(needle)
+      );
+    });
+  }, [marketCatalog.data?.templates, industry, q, i18n.language]);
+  const filteredSkills = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (marketCatalog.data?.skills ?? []).filter((sk) => {
+      if (industry !== "all" && !sk.industries?.includes(industry)) return false;
+      if (!needle) return true;
+      return (
+        sk.slug.toLowerCase().includes(needle) ||
+        pickLocaleText(sk.title, i18n.language).toLowerCase().includes(needle) ||
+        pickLocaleText(sk.description, i18n.language).toLowerCase().includes(needle)
+      );
+    });
+  }, [marketCatalog.data?.skills, industry, q, i18n.language]);
+
+  const handleImportTemplate = async (slug: string) => {
+    setError(null);
+    const r = await run(() =>
+      api.importMarketTemplate({
+        slug,
+        owner_department_id: importDeptId,
+        submit: true,
+      }),
+    );
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    notify(t("studio.importDrawer.templateImported", { slug: r.value.asset.slug }));
+    onDone();
+  };
+
+  const handleImportSkill = async (slug: string) => {
+    setError(null);
+    const r = await run(() =>
+      api.importMarketSkill({
+        slug,
+        owner_department_id: importDeptId || undefined,
+      }),
+    );
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    notify(
+      r.value.status === "existing"
+        ? t("studio.importDrawer.skillExisting", { slug: r.value.asset.slug })
+        : t("studio.importDrawer.skillImported", { slug: r.value.asset.slug }),
+    );
+    onDone();
   };
 
   return (
@@ -295,6 +377,14 @@ function OfficialCatalogTab({ onDone }: { onDone: () => void }) {
         <Notice tone="warn">{t("registry.upstream.feedError", { msg: feed.data.error })}</Notice>
       )}
       {isPublicCommunity && <Notice tone="warn">{t("studio.importDrawer.communityWarn")}</Notice>}
+      {marketSource === "neigong-market" && revocationWarnings.length > 0 && (
+        <Notice tone="danger">
+          {t("studio.importDrawer.revocationWarnBanner", {
+            count: revocationWarnings.length,
+            names: revocationWarnings.map((w) => w.slug).join(", "),
+          })}
+        </Notice>
+      )}
 
       {job && <SyncJobPanel job={job} />}
       <ErrorNote>{error}</ErrorNote>
@@ -336,7 +426,42 @@ function OfficialCatalogTab({ onDone }: { onDone: () => void }) {
           </div>
         </div>
 
-        {/* 内功台严选：行业筛选 + 一键勾选行业装机包 */}
+        {/* 内功台严选：绑定状态条 + 能力类型切换 + 行业筛选 + 一键勾选行业装机包 */}
+        {marketSource === "neigong-market" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs">
+            <span className="truncate text-muted-foreground">
+              {boundRemote
+                ? t("studio.importDrawer.bindingStatusBound", { url: bindingView?.effective_url || marketCatalog.data?.source_url || "" })
+                : t("studio.importDrawer.bindingStatusUnbound")}
+            </span>
+            <Link to="/admin/distribution#market-binding" className="shrink-0 font-medium text-primary hover:underline">
+              {t("studio.importDrawer.configureBinding")}
+            </Link>
+          </div>
+        )}
+
+        {marketSource === "neigong-market" && (
+          <Segmented
+            value={curatedKind}
+            onChange={setCuratedKind}
+            options={[
+              { value: "plugins", label: `${t("studio.importDrawer.subTabPlugins")} (${activeItems.length})` },
+              {
+                value: "templates",
+                label: boundRemote
+                  ? `${t("studio.importDrawer.subTabTemplates")} (${marketCatalog.data?.templates.length ?? 0})`
+                  : t("studio.importDrawer.subTabTemplates"),
+              },
+              {
+                value: "skills",
+                label: boundRemote
+                  ? `${t("studio.importDrawer.subTabSkills")} (${marketCatalog.data?.skills.length ?? 0})`
+                  : t("studio.importDrawer.subTabSkills"),
+              },
+            ]}
+          />
+        )}
+
         {marketSource === "neigong-market" && industries.length > 0 && (
           <div className="space-y-2.5 rounded-xl border border-border bg-muted/25 p-3">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -373,7 +498,7 @@ function OfficialCatalogTab({ onDone }: { onDone: () => void }) {
               })}
             </div>
 
-            {visiblePacks.length > 0 && (
+            {curatedKind === "plugins" && visiblePacks.length > 0 && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                   <span className="inline-flex items-center gap-1 font-medium text-foreground">
@@ -463,8 +588,106 @@ function OfficialCatalogTab({ onDone }: { onDone: () => void }) {
         </div>
       </div>
 
-      {/* 官方包与市场目录列表 */}
-      <LoadState loading={feed.loading && marketSource !== "official"} error={feed.error} onRetry={feed.reload}>
+      {/* 严选市场中的微应用模板 / 企业技能直导区 */}
+      {marketSource === "neigong-market" && curatedKind !== "plugins" ? (
+        <div className="space-y-3">
+          {!boundRemote ? (
+            <Notice tone="info">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span>{t("studio.importDrawer.unboundAssetsHint")}</span>
+                <Link to="/admin/distribution#market-binding" className="font-medium text-primary hover:underline">
+                  {t("studio.importDrawer.configureBinding")}
+                </Link>
+              </div>
+            </Notice>
+          ) : (
+            <>
+              {dir.data && (
+                <Card className="p-3">
+                  <OwnerDepartmentField
+                    directory={dir.data}
+                    value={importDeptId}
+                    onChange={setImportDeptId}
+                    allowAll={can("plugins.manage")}
+                  />
+                </Card>
+              )}
+              {curatedKind === "templates" ? (
+                filteredTemplates.length === 0 ? (
+                  <Card>
+                    <Empty compact icon={Package}>{t("organization.market.noMatchTitle")}</Empty>
+                  </Card>
+                ) : (
+                  <div className="max-h-[calc(100vh-440px)] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
+                    {filteredTemplates.map((tpl) => (
+                      <div key={tpl.slug} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-medium text-foreground">
+                              {pickLocaleText(tpl.title, i18n.language)}
+                            </span>
+                            <Badge tone={tpl.trust === "L3" ? "amber" : "green"}>{tpl.trust}</Badge>
+                            {tpl.tier !== "free" && <Badge tone="brand">{tpl.tier.toUpperCase()}</Badge>}
+                            <span className="font-mono text-[11px] text-muted-foreground">v{tpl.version}</span>
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                            {pickLocaleText(tpl.description, i18n.language)}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          disabled={busy || tpl.locked || importDeptId === 0}
+                          onClick={() => handleImportTemplate(tpl.slug)}
+                        >
+                          {tpl.locked
+                            ? t("studio.importDrawer.lockedByTier", { tier: tpl.tier.toUpperCase() })
+                            : t("studio.importDrawer.importTemplateBtn")}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : filteredSkills.length === 0 ? (
+                <Card>
+                  <Empty compact icon={Package}>{t("organization.market.noMatchTitle")}</Empty>
+                </Card>
+              ) : (
+                <div className="max-h-[calc(100vh-440px)] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
+                  {filteredSkills.map((sk) => (
+                    <div key={sk.slug} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-medium text-foreground">
+                            {pickLocaleText(sk.title, i18n.language)}
+                          </span>
+                          <Badge tone={sk.trust === "L3" ? "amber" : "green"}>{sk.trust}</Badge>
+                          {sk.tier !== "free" && <Badge tone="brand">{sk.tier.toUpperCase()}</Badge>}
+                          <span className="font-mono text-[11px] text-muted-foreground">v{sk.version}</span>
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                          {pickLocaleText(sk.description, i18n.language)}
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        disabled={busy || sk.locked}
+                        onClick={() => handleImportSkill(sk.slug)}
+                      >
+                        {sk.locked
+                          ? t("studio.importDrawer.lockedByTier", { tier: sk.tier.toUpperCase() })
+                          : t("studio.importDrawer.importSkillBtn")}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* 官方包与市场目录列表 */}
+          <LoadState loading={feed.loading && marketSource !== "official"} error={feed.error} onRetry={feed.reload}>
         {rows.length === 0 ? (
           <Card>
             <Empty compact icon={Package}>
@@ -603,6 +826,8 @@ function OfficialCatalogTab({ onDone }: { onDone: () => void }) {
           </Button>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

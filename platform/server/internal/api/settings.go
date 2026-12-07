@@ -2,9 +2,11 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -178,7 +180,7 @@ func validateSettings(v *store.AppSettings) string {
 	}{
 		{v.AdmissionMode, "收录模式", []string{"allowlist", "open"}},
 		{v.Upstream.Mode, "上游模式", []string{"online", "offline"}},
-		{v.Upstream.Registry, "上游 registry", []string{"npmjs", "npmmirror", "custom"}},
+		{v.Upstream.Registry, "上游 registry", []string{"npmjs", "npmmirror", "neigong-market", "custom", "none"}},
 		{v.Upstream.AutoSync, "新版本同步", []string{"auto", "review", "off"}},
 		{v.Registry.ProxyMode, "回源模式", []string{"cache", "preloaded"}},
 		{v.Auth, "认证方式", []string{"local", "ldap", "oidc"}},
@@ -194,6 +196,9 @@ func validateSettings(v *store.AppSettings) string {
 			return "自定义上游 registry 必须是 http(s) 地址，且不能在地址里带账号密码"
 		}
 		v.Upstream.CustomRegistry = strings.TrimRight(v.Upstream.CustomRegistry, "/")
+	}
+	if msg := validateReadOnlySources(v); msg != "" {
+		return msg
 	}
 	if !slices.Contains([]string{"off", "notify", "mirror"}, v.Distribution.AutoSync) {
 		return "Desktop 自动同步取值不对：" + v.Distribution.AutoSync
@@ -234,6 +239,104 @@ func validateSettings(v *store.AppSettings) string {
 	v.Connect.DefaultModel = strings.TrimSpace(v.Connect.DefaultModel)
 	if v.Scoring.MinPreloadScore < 0 || v.Scoring.MinPreloadScore > 100 {
 		return "预载最低评分应在 0–100 之间"
+	}
+	return ""
+}
+
+var validSourceIDRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
+
+func validateReadOnlySources(v *store.AppSettings) string {
+	if len(v.Upstream.ReadOnlySources) == 0 {
+		v.Upstream.ReadOnlySources = nil
+		return ""
+	}
+	if len(v.Upstream.ReadOnlySources) > 10 {
+		return "外部只读源最多配置 10 个"
+	}
+	seenID := map[string]bool{}
+	seenURL := map[string]bool{}
+	seenDynamicMarket := false
+	companyScopes := v.CompanyScopes()
+	for i := range v.Upstream.ReadOnlySources {
+		src := v.Upstream.ReadOnlySources[i]
+		src.ID = strings.TrimSpace(src.ID)
+		src.Name = strings.TrimSpace(src.Name)
+		src.URL = strings.TrimSpace(src.URL)
+		src.Kind = strings.TrimSpace(src.Kind)
+		if src.Kind == "" {
+			src.Kind = "npm"
+		}
+		if src.Kind != "npm" && src.Kind != "neigong-market" {
+			return "外部只读源类型不对：" + src.Kind
+		}
+
+		var parsedHost string
+		if src.Kind == "neigong-market" && src.URL == "" {
+			if seenDynamicMarket {
+				return "已存在自动跟随当前绑定市场的外部只读源"
+			}
+			seenDynamicMarket = true
+		} else {
+			u, err := url.Parse(src.URL)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+				return "外部只读源地址必须是 http(s):// 开头的完整地址，且不能在地址里带账号密码"
+			}
+			src.URL = strings.TrimRight(src.URL, "/")
+			normURL := strings.ToLower(src.URL)
+			if seenURL[normURL] {
+				return "外部只读源地址重复：" + src.URL
+			}
+			seenURL[normURL] = true
+			parsedHost = u.Host
+		}
+
+		if src.ID == "" {
+			if src.Kind == "neigong-market" && !seenID["neigong-market"] {
+				src.ID = "neigong-market"
+			} else {
+				src.ID = fmt.Sprintf("ro-%d", i+1)
+			}
+		}
+		if !validSourceIDRe.MatchString(src.ID) {
+			return "外部只读源标识格式不对：" + src.ID
+		}
+		if seenID[src.ID] {
+			return "外部只读源标识重复：" + src.ID
+		}
+		seenID[src.ID] = true
+
+		if src.Name == "" {
+			if src.Kind == "neigong-market" {
+				src.Name = "内功台严选市场"
+			} else {
+				src.Name = parsedHost
+			}
+		}
+		if len([]rune(src.Name)) > 64 {
+			return "外部只读源名称不能超过 64 个字符"
+		}
+
+		var scopes []string
+		seenScope := map[string]bool{}
+		for _, rawScope := range src.Scopes {
+			sc := strings.TrimSpace(rawScope)
+			if sc == "" || seenScope[sc] {
+				continue
+			}
+			if !registry.ValidScope(sc) {
+				return "外部只读源作用域 " + sc + " 格式不对，例如 @partner"
+			}
+			if slices.Contains(companyScopes, sc) {
+				return "外部只读源作用域 " + sc + " 与系统自带读写源的内部作用域冲突"
+			}
+			seenScope[sc] = true
+			scopes = append(scopes, sc)
+		}
+		if len(scopes) > 20 {
+			return "单个外部只读源最多配置 20 个作用域"
+		}
+		src.Scopes = scopes
+		v.Upstream.ReadOnlySources[i] = src
 	}
 	return ""
 }

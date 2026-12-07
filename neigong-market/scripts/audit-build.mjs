@@ -176,8 +176,115 @@ function scanTarball(expectedName, expectedVersion, buf, upstreamText) {
     unauthHttpHint: unauthHttpWarningHits > 0,
     engines: pkgJson?.engines || {},
     dependenciesCount: Object.keys(pkgJson?.dependencies || {}).length,
+    pkgJson,
     findings,
   }
+}
+
+function buildLabels(entry) {
+  const labels = []
+  if (entry.featured) labels.push('featured')
+  if (entry.official || entry.officialEmbedded) labels.push('official')
+  labels.push(`trust:${entry.trust}`)
+  if (entry.offlineReady) labels.push('offline-ready')
+  for (const ind of entry.industries) labels.push(`industry:${ind}`)
+  return labels
+}
+
+function readEmbeddedVersion(buf) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ng-ver-'))
+  const tgzPath = path.join(tmpDir, 'pkg.tgz')
+  try {
+    fs.writeFileSync(tgzPath, buf)
+    execFileSync('tar', ['-xzf', tgzPath, '-C', tmpDir, 'package/package.json'], { stdio: 'pipe' })
+    return JSON.parse(fs.readFileSync(path.join(tmpDir, 'package/package.json'), 'utf8'))
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+}
+
+async function auditEmbeddedEntry(entry, up, auditedAt, reportEntries, auditedPlugins) {
+  const relPath = entry.embeddedTarball || ''
+  if (!relPath) throw new Error('officialEmbedded entry missing embeddedTarball path')
+  const tgzPath = path.resolve(ROOT, relPath)
+  if (!fs.existsSync(tgzPath)) throw new Error(`embedded tarball not found: ${tgzPath}`)
+  const buf = fs.readFileSync(tgzPath)
+  const sha256 = crypto.createHash('sha256').update(buf).digest('hex')
+  const pkgJson = readEmbeddedVersion(buf)
+  const latestVer = pkgJson.version || '0.1.0'
+  const upstreamText = `${entry.description?.zh || ''} ${entry.description?.en || ''} ${pkgJson.description || ''}`
+  const scan = scanTarball(entry.name, latestVer, buf, upstreamText)
+
+  reportEntries.push({
+    name: entry.name,
+    version: latestVer,
+    tarballSizeBytes: buf.length,
+    sha256,
+    trust: entry.trust,
+    offlineReady: entry.offlineReady,
+    officialEmbedded: true,
+    industries: entry.industries,
+    passed: scan.passed,
+    fileCount: scan.fileCount,
+    dependenciesCount: scan.dependenciesCount,
+    findings: scan.findings,
+  })
+
+  if (!scan.passed) {
+    console.log(`  [FAIL] ${entry.name}@${latestVer} (embedded): ${scan.findings.filter((f) => f.level === 'fail').map((f) => `${f.key}(${f.detail})`).join('; ')}`)
+    return
+  }
+
+  const stat = fs.statSync(tgzPath)
+  const publishTs = Math.floor(stat.mtimeMs / 1000)
+  const repoUrl = (typeof pkgJson.repository === 'string' ? pkgJson.repository : pkgJson.repository?.url || '')
+    .replace(/^git\+/, '')
+    .replace(/\.git$/, '')
+
+  auditedPlugins.push({
+    name: entry.name,
+    title: entry.title || up?.title || pkgJson.displayName || entry.name,
+    description: {
+      zh: entry.description?.zh || pkgJson.description || entry.rationale.zh,
+      en: entry.description?.en || entry.rationale.en || pkgJson.description || '',
+    },
+    author: typeof pkgJson.author === 'string' ? pkgJson.author : pkgJson.author?.name || 'DSH Neigong',
+    homepage: pkgJson.homepage || up?.homepage || '',
+    repository: repoUrl ? { url: repoUrl } : undefined,
+    metadata: {
+      category: entry.category || up?.metadata?.category || 'tools',
+      labels: buildLabels(entry),
+      keywords: [...entry.industries, entry.trust, ...(entry.offlineReady ? ['offline'] : []), ...(entry.keywords || [])],
+      sortKeys: {
+        score: entry.score,
+      },
+      neigong: {
+        industries: entry.industries,
+        trust: entry.trust,
+        offlineReady: entry.offlineReady,
+        rationale: entry.rationale,
+        sha256,
+        tarballSizeBytes: buf.length,
+        auditedAt,
+        scanSummary: {
+          installScripts: scan.installScriptHits,
+          secrets: scan.secretHits,
+          unauthHttpWarnings: scan.unauthHttpWarningHits,
+          unauthHttpCheckScope: 'embedded-official-tarball-and-static-text',
+        },
+      },
+    },
+    versions: [
+      {
+        version: latestVer,
+        publishTimestamp: publishTs,
+        source: { type: 'npm' },
+        engines: scan.engines,
+        integritySha256: sha256,
+      },
+    ],
+  })
+  console.log(`  [PASS] ${entry.name}@${latestVer} (embedded, ${Math.round(buf.length / 1024)}KB, sha256:${sha256.slice(0, 12)}, ${entry.trust})`)
 }
 
 async function main() {
@@ -203,7 +310,7 @@ async function main() {
   const auditedPlugins = []
   const reportEntries = []
 
-  console.log(`2. Auditing ${catalog.entries.length} curated packages (real npm tarball download + static scan)...`)
+  console.log(`2. Auditing ${catalog.entries.length} curated packages (real npm/embedded tarball + static scan)...`)
   for (const entry of catalog.entries) {
     const up = upstreamMap.get(entry.name)
     if (blacklistMap.has(entry.name)) {
@@ -213,6 +320,11 @@ async function main() {
     }
 
     try {
+      if (entry.officialEmbedded) {
+        await auditEmbeddedEntry(entry, up, auditedAt, reportEntries, auditedPlugins)
+        continue
+      }
+
       const { data: packument } = await fetchPackument(entry.name)
       const latestVer = packument['dist-tags']?.latest || up?.versions?.[0]?.version
       const verMeta = packument.versions?.[latestVer]
@@ -248,23 +360,17 @@ async function main() {
         ? Math.floor(new Date(packument.time[latestVer]).getTime() / 1000)
         : (up?.versions?.[0]?.publishTimestamp || Math.floor(Date.now() / 1000))
 
-      const labels = []
-      if (entry.featured) labels.push('featured')
-      labels.push(`trust:${entry.trust}`)
-      if (entry.offlineReady) labels.push('offline-ready')
-      for (const ind of entry.industries) labels.push(`industry:${ind}`)
-
       const repoUrl = up?.repository?.url
         || (typeof verMeta.repository === 'string' ? verMeta.repository : verMeta.repository?.url || '')
           .replace(/^git\+/, '')
           .replace(/\.git$/, '')
 
-      const zhDesc = up?.description?.zh || entry.rationale.zh
-      const enDesc = up?.description?.en || entry.rationale.en || verMeta.description || ''
+      const zhDesc = entry.description?.zh || up?.description?.zh || entry.rationale.zh
+      const enDesc = entry.description?.en || up?.description?.en || entry.rationale.en || verMeta.description || ''
 
       auditedPlugins.push({
         name: entry.name,
-        title: up?.title || entry.name,
+        title: entry.title || up?.title || entry.name,
         description: {
           zh: zhDesc,
           en: enDesc,
@@ -273,9 +379,9 @@ async function main() {
         homepage: up?.homepage || verMeta.homepage || '',
         repository: repoUrl ? { url: repoUrl } : undefined,
         metadata: {
-          category: up?.metadata?.category || 'tools',
-          labels,
-          keywords: [...entry.industries, entry.trust, ...(entry.offlineReady ? ['offline'] : [])],
+          category: entry.category || up?.metadata?.category || 'tools',
+          labels: buildLabels(entry),
+          keywords: [...entry.industries, entry.trust, ...(entry.offlineReady ? ['offline'] : []), ...(entry.keywords || [])],
           sortKeys: {
             score: entry.score,
           },

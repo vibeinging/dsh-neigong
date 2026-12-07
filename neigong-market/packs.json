@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T09:56:00.000Z",
+  "generatedAt": "2026-12-06T15:28:25.047Z",
   "industries": [
     {
       "id": "traditional-enterprise",
@@ -9,8 +9,8 @@
         "en": "Enterprise & Office"
       },
       "tagline": {
-        "zh": "ERP / 费控 / CRM 零重构 + 老旧 Windows C/S 操控 + 本地知识库",
-        "en": "Legacy ERP/Finance/CRM + Windows UIA + local knowledge"
+        "zh": "ERP / 费控 / CRM 零重构 + 老旧 Windows C/S 操控 + 本地知识库与文档编辑",
+        "en": "Legacy ERP/Finance/CRM + Windows UIA + local knowledge & Markdown"
       }
     },
     {
@@ -20,8 +20,8 @@
         "en": "Video & Creative"
       },
       "tagline": {
-        "zh": "短视频流水线、视觉识图、文生图、配音与合规投稿草稿",
-        "en": "Short-video pipelines, vision, image gen, TTS & safe draft upload"
+        "zh": "短视频流水线、视觉识图、文生图、交互式 GenUI、架构绘图与文档编辑",
+        "en": "Short-video pipelines, vision, image gen, GenUI, diagrams & docs"
       }
     },
     {
@@ -31,8 +31,8 @@
         "en": "Software Engineering"
       },
       "tagline": {
-        "zh": "逐块 Diff 审查、方案批注、红队评审、自检哨兵与项目记忆",
-        "en": "Diff review, plan notes, red-team review, test guard & project memory"
+        "zh": "远程 SSH 工作区、多智能体编排、Diff 审查、双模型自检与 MCP 监控",
+        "en": "Remote SSH, agent teams, diff review, dual-model review & MCP inspector"
       }
     },
     {
@@ -42,8 +42,8 @@
         "en": "Security & Core"
       },
       "tagline": {
-        "zh": "审批前风险问询、敏感脱敏、验证回执与会话就地回退",
-        "en": "Pre-approval consult, telemetry redaction, receipts & session rewind"
+        "zh": "审批前风险问询、敏感脱敏、上下文监控、验证回执与会话时间线回溯",
+        "en": "Pre-approval consult, telemetry redaction, context monitor, receipts & rewind"
       }
     }
   ],
@@ -56,14 +56,18 @@
         "en": "Traditional Enterprise & Office Pack"
       },
       "summary": {
-        "zh": "适合拥有老 ERP / OA / CRM 或传统 Windows 客户端的企业：配合内功台企业连接网关，补齐审批风险问询、项目台账记忆、本地知识检索与老旧 C/S 桌面操控。",
-        "en": "For enterprises with legacy ERP/OA/CRM or Windows desktop apps: adds pre-approval risk consult, ledger memory, local RAG, and guarded UIA control."
+        "zh": "适合拥有老 ERP / OA / CRM 或传统 Windows 客户端的企业：配合内功台老系统勘测、增强工作台侧栏、本地知识检索、所见即所得文档、可追溯研究报告、审批风险问询与老旧 C/S 桌面操控。",
+        "en": "For enterprises with legacy ERP/OA/CRM or Windows desktop apps: combines Legacy Probe, Better Sidebar, local BM25 RAG, WYSIWYG Markdown, verifiable reports, pre-approval consult, and guarded UIA control."
       },
       "plugins": [
         "@dsh-neigong/legacy-probe",
+        "@dsh-neigong/remote-ssh",
+        "dsh-better-sidebar",
         "dsh-approval-consult",
         "dsh-ledger-memory",
         "dsh-obsidian-board",
+        "dsh-marktext",
+        "dsh-research-report",
         "dsh-plugin-translation",
         "dsh-session-bell",
         "dsh-desktop-uia",
@@ -74,12 +78,12 @@
       "id": "pack-video-creative",
       "industry": "video-creative",
       "title": {
-        "zh": "视频 / MCN / 内容制作装机包",
-        "en": "Video & Creative Production Pack"
+        "zh": "视频 / 视觉与内容协作装机包",
+        "en": "Video, Visual & Content Studio Pack"
       },
       "summary": {
-        "zh": "把内功台变成 AI 制片与内容协作工作站：内置 19 步短视频生产技能、多模态识图、图片生成与正版图库检索、安全图片预览，以及默认仅存草稿的抖音投稿助手。",
-        "en": "Turns DSH Neigong into an AI video & content studio: 19-step video skills, vision fallback, image generation & stock check, safe viewer, and draft-only Douyin uploader."
+        "zh": "把内功台变成 AI 制片与内容协作工作站：内置 19 步短视频生产技能、OpenAI 兼容识图/生图网关、正版图库检索、安全图片查看、交互式 GenUI 画板、DrawAI 图表与所见即所得文档编辑器。",
+        "en": "Turns DSH Neigong into an AI video & content studio: 19-step video skills, OpenAI-compatible vision & image gateways, stock scout, safe image viewer, interactive GenUI, DrawAI diagrams, and WYSIWYG Markdown."
       },
       "plugins": [
         "dsh-video-pipeline",
@@ -87,7 +91,11 @@
         "dsh-image2-tool",
         "dsh-image-scout",
         "dock-images",
-        "dsh-douyin-publish"
+        "@changfenhuang/dsh-genui",
+        "dsh-drawai",
+        "dsh-marktext",
+        "dsh-research-report",
+        "@changfenhuang/dsh-annotation"
       ]
     },
     {
@@ -95,19 +103,27 @@
       "industry": "software-engineering",
       "title": {
         "zh": "软件研发与工程效能装机包",
-        "en": "Software Engineering Pack"
+        "en": "Software Engineering & Remote Dev Pack"
       },
       "summary": {
-        "zh": "把内功台变成受控研发协作桌面：提供逐块代码改动审查、计划原文批注、测试失败精准定位、收尾自检哨兵、红队对抗评审与跨会话项目记忆。",
-        "en": "Turns DSH Neigong into a governed engineering desktop: hunk diff review, plan annotations, test autofix, wrap-up guard, red-team review, and project memory."
+        "zh": "把内功台变成受控企业研发协作桌面：含企业加固版远程 SSH 工作区、官方内置终端、增强侧栏、多智能体团队编排、逐块 Diff 审查、双模型自动 Review 闸门、MCP 面板与项目记忆。",
+        "en": "Turns DSH Neigong into a governed engineering desktop: enterprise-hardened Remote SSH workspace, official terminal, Better Sidebar, Agent Teams, hunk diff review, dual-model auto review, MCP inspector, and project memory."
       },
       "plugins": [
+        "@dsh-neigong/remote-ssh",
+        "@deepseek-ai/dsh-experimental-terminal-bundle",
+        "@deepseek-ai/dsh-timeline",
+        "dsh-better-sidebar",
+        "@nanmicoder/dsh-agent-teams",
         "dsh-diff-approval",
+        "dsh-auto-review",
+        "dsh-mcp-panel",
         "dsh-plan-note",
         "dsh-test-autofix",
         "dsh-wrapup-guard",
         "@y9931666/dsh-plugin-crossfire",
         "@yolk_vat-y/dsh-project-memory",
+        "dsh-drawai",
         "dsh-session-rewind"
       ]
     },
@@ -119,15 +135,19 @@
         "en": "Enterprise Security & Core Foundation"
       },
       "summary": {
-        "zh": "全行业默认推荐的安全与效率底盘：包含审批前风险问答、导出敏感模式脱敏、验证回执留痕、对话与文件改动就地回退及纯本地三段式记忆。",
-        "en": "Recommended baseline for every industry: pre-approval consult, secret redaction, local verification receipts, session/file rewind, and zero-network local memory."
+        "zh": "全行业默认推荐的安全与效率底盘：包含官方时间线与全文检索、审批前风险问答、导出敏感模式脱敏、上下文 Token 监控、验证回执留痕、对话与文件就地回退及纯本地记忆管理。",
+        "en": "Recommended baseline for every industry: official timeline & session search, pre-approval consult, secret redaction, context monitor, local receipts, session/file rewind, and local memory & archive tools."
       },
       "plugins": [
+        "@deepseek-ai/dsh-timeline",
+        "@deepseek-ai/dsh-experimental-session-search",
+        "dsh-context",
         "dsh-approval-consult",
         "dsh-telemetry-redactor",
         "dsh-verification-receipt",
         "dsh-session-rewind",
-        "dsh-memory-band"
+        "dsh-memory-band",
+        "@michengai/dsh-archive-manager"
       ]
     }
   ]

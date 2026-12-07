@@ -239,7 +239,8 @@ func (s *Service) importBundle(ctx context.Context, tr *tar.Reader, man *BundleM
 		publisher = &by
 	}
 	for _, bp := range man.Packages {
-		if !ValidName(bp.Name) || InScopes(bp.Name, scopes) {
+		_, _, isOfficial := EmbeddedOfficialTarball(bp.Name, "")
+		if !ValidName(bp.Name) || (!isOfficial && InScopes(bp.Name, scopes)) {
 			res.Skipped = append(res.Skipped, bp.Name)
 			jb.logf("跳过 %s：属于企业作用域或包名不合法", bp.Name)
 			jb.add(len(bp.Versions), 0, 0)

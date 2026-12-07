@@ -28,8 +28,8 @@ func TestNeigongMarketEmbeddedCatalogAndFallback(t *testing.T) {
 		if p.FeedSource != "neigong-market" {
 			t.Fatalf("expected feed_source=neigong-market for %s, got %q", p.Name, p.FeedSource)
 		}
-		if p.Trust != "L2" && p.Trust != "L3" {
-			t.Fatalf("expected trust L2 or L3 for %s, got %q", p.Name, p.Trust)
+		if p.Trust != "L1" && p.Trust != "L2" && p.Trust != "L3" {
+			t.Fatalf("expected trust L1/L2/L3 for %s, got %q", p.Name, p.Trust)
 		}
 		if len(p.Industries) == 0 {
 			t.Fatalf("expected industries for %s", p.Name)
@@ -61,13 +61,34 @@ func TestNeigongMarketEmbeddedCatalogAndFallback(t *testing.T) {
 	if hex.EncodeToString(sum[:]) != lp.AuditSHA256 {
 		t.Fatalf("embedded tarball SHA-256 %x does not match neigong-market index %s", sum, lp.AuditSHA256)
 	}
+
+	rs, ok := byName[OfficialRemoteSSHName]
+	if !ok {
+		t.Fatalf("expected official L3 plugin %s in neigong-market index", OfficialRemoteSSHName)
+	}
+	if rs.Trust != "L3" {
+		t.Fatalf("expected %s trust=L3, got %q", OfficialRemoteSSHName, rs.Trust)
+	}
+	rsTgz, rsVer, ok := EmbeddedOfficialTarball(OfficialRemoteSSHName, rs.Version)
+	if !ok || rsVer != OfficialRemoteSSHVersion || len(rsTgz) == 0 {
+		t.Fatalf("expected embedded official tarball for %s@%s", OfficialRemoteSSHName, rs.Version)
+	}
+	rsSum := sha256.Sum256(rsTgz)
+	if hex.EncodeToString(rsSum[:]) != rs.AuditSHA256 {
+		t.Fatalf("embedded tarball SHA-256 %x does not match neigong-market index %s", rsSum, rs.AuditSHA256)
+	}
+
 	foundInOfficePack := false
+	foundRemoteInEngPack := false
 	for _, pk := range bundle.Packs {
 		if len(pk.Plugins) == 0 {
 			t.Fatalf("pack %s has no plugins", pk.ID)
 		}
 		if pk.ID == "pack-enterprise-office" && slices.Contains(pk.Plugins, OfficialLegacyProbeName) {
 			foundInOfficePack = true
+		}
+		if pk.ID == "pack-software-engineering" && slices.Contains(pk.Plugins, OfficialRemoteSSHName) {
+			foundRemoteInEngPack = true
 		}
 		for _, name := range pk.Plugins {
 			if _, ok := byName[name]; !ok {
@@ -77,6 +98,9 @@ func TestNeigongMarketEmbeddedCatalogAndFallback(t *testing.T) {
 	}
 	if !foundInOfficePack {
 		t.Fatalf("expected pack-enterprise-office to include %s", OfficialLegacyProbeName)
+	}
+	if !foundRemoteInEngPack {
+		t.Fatalf("expected pack-software-engineering to include %s", OfficialRemoteSSHName)
 	}
 
 	// Verify FeedSources puts neigong-market first and FeedFrom falls back cleanly when remote fails

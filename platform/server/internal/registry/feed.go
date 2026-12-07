@@ -3,6 +3,8 @@ package registry
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -135,11 +137,42 @@ func (p *feedPool) findPlugin(name string) *FeedPlugin {
 	return nil
 }
 
+// InvalidateNeigongMarketCache 清空内存里缓存的 neigong-market 目录（绑定或令牌变更后调用）。
+func (s *Service) InvalidateNeigongMarketCache() {
+	s.feeds.mu.Lock()
+	defer s.feeds.mu.Unlock()
+	for k := range s.feeds.entries {
+		if strings.HasPrefix(k, "neigong-market:") {
+			delete(s.feeds.entries, k)
+		}
+	}
+}
+
+func (s *Service) resolveNeigongMarket(ctx context.Context) (urls []string, token string, mode string) {
+	if len(s.NeigongMarketURLs) > 0 {
+		var tok string
+		if s.MarketBinding != nil && ctx != nil {
+			if b, err := s.MarketBinding(ctx); err == nil {
+				tok = b.Token
+			}
+		}
+		return s.NeigongMarketURLs, tok, "custom"
+	}
+	if s.MarketBinding != nil && ctx != nil {
+		if b, err := s.MarketBinding(ctx); err == nil {
+			if base := b.EffectiveURL(); base != "" {
+				return []string{base + "/index.json"}, b.Token, b.Mode
+			}
+		}
+	}
+	return nil, "", "unbound"
+}
+
 // FeedSources 返回内置支持的 DSH 上游市场索引源列表（内功台严选排第一位）。
 func (s *Service) FeedSources() []FeedSourceMeta {
 	neigongURL := EmbeddedNeigongMarketURL
-	if len(s.NeigongMarketURLs) > 0 && strings.TrimSpace(s.NeigongMarketURLs[0]) != "" {
-		neigongURL = s.NeigongMarketURLs[0]
+	if urls, _, _ := s.resolveNeigongMarket(context.Background()); len(urls) > 0 && strings.TrimSpace(urls[0]) != "" {
+		neigongURL = urls[0]
 	}
 	dshMarketURL := "https://dshmarket.com/index.json"
 	if len(s.DshMarketURLs) > 0 && strings.TrimSpace(s.DshMarketURLs[0]) != "" {
@@ -180,6 +213,7 @@ func (s *Service) FeedFrom(ctx context.Context, sourceID, customURL string, refr
 	var label string
 	var cacheKey string
 	var fallbackEmbedded bool
+	var bearerToken string
 	switch {
 	case customURL != "":
 		u, err := url.Parse(customURL)
@@ -192,9 +226,14 @@ func (s *Service) FeedFrom(ctx context.Context, sourceID, customURL string, refr
 		cacheKey = "custom:" + customURL
 	case sourceID == "neigong-market":
 		label = "内功台严选"
-		urls = s.NeigongMarketURLs
+		urls, bearerToken, _ = s.resolveNeigongMarket(ctx)
 		fallbackEmbedded = true
-		cacheKey = "neigong-market:" + strings.Join(urls, "|")
+		tokTag := ""
+		if bearerToken != "" {
+			sum := sha256.Sum256([]byte(bearerToken))
+			tokTag = ":" + hex.EncodeToString(sum[:4])
+		}
+		cacheKey = "neigong-market:" + strings.Join(urls, "|") + tokTag
 	case sourceID == "" || sourceID == "dsh-market":
 		sourceID = "dsh-market"
 		label = "dsh-market"
@@ -227,7 +266,7 @@ func (s *Service) FeedFrom(ctx context.Context, sourceID, customURL string, refr
 		if target == "" {
 			continue
 		}
-		plugins, err := s.fetchIndexURL(ctx, target, sourceID, label)
+		plugins, err := s.fetchIndexURL(ctx, target, sourceID, label, bearerToken)
 		if err == nil {
 			now := time.Now()
 			s.feeds.put(cacheKey, feedCacheEntry{at: now, url: target, plugins: plugins})
@@ -252,12 +291,15 @@ func (s *Service) FeedFrom(ctx context.Context, sourceID, customURL string, refr
 	return nil, time.Time{}, "", lastErr
 }
 
-func (s *Service) fetchIndexURL(ctx context.Context, target, sourceID, label string) ([]FeedPlugin, error) {
+func (s *Service) fetchIndexURL(ctx context.Context, target, sourceID, label, bearerToken string) ([]FeedPlugin, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "dsh-neigong")
+	if strings.TrimSpace(bearerToken) != "" {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(bearerToken))
+	}
 	resp, err := s.up.hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("访问 %s 目录：%w", label, err)

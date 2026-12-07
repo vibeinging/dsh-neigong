@@ -32,6 +32,15 @@ type CuratedPin struct {
 
 // CuratedRoot 只接受内功台严选目录的版本与摘要；手工勾选时还要核对客户端看到的条目。
 func (s *Service) CuratedRoot(ctx context.Context, name, version string, selected *CuratedPin) (SyncRoot, error) {
+	if set, err := s.settings(ctx); err == nil {
+		if len(s.AllReadOnlyUpstreams(ctx, set)) == 0 {
+			items, _, embErr := EmbeddedNeigongPlugins()
+			if embErr != nil {
+				return SyncRoot{}, errf(502, "读取内嵌严选目录失败：%v", embErr)
+			}
+			return selectCuratedRoot(items, name, version, selected)
+		}
+	}
 	items, _, _, err := s.FeedFrom(ctx, "neigong-market", "", false)
 	if err != nil {
 		return SyncRoot{}, errf(502, "读取严选目录失败：%v", err)
@@ -134,8 +143,8 @@ func (s *Service) StartSync(ctx context.Context, kind string, params SyncParams,
 	if err != nil {
 		return nil, err
 	}
-	if UpstreamBase(set) == "" && !allEmbeddedOfficial(params.Roots) {
-		return nil, errf(409, "当前是离线模式或没有配置上游 registry，不能在线预载；请用离线导入")
+	if len(s.AllReadOnlyUpstreams(ctx, set)) == 0 && !allEmbeddedOfficial(params.Roots) {
+		return nil, errf(409, "当前是离线模式或没有配置外部只读 npm 源，不能在线预载；请用离线导入")
 	}
 	for _, r := range params.Roots {
 		if !ValidName(r.Name) {
@@ -204,9 +213,8 @@ func (s *Service) syncRoot(ctx context.Context, jb *job, root SyncRoot, params S
 	if rawTgz, ver, ok := EmbeddedOfficialTarball(root.Name, root.Version); ok {
 		return s.syncEmbeddedOfficial(ctx, jb, set, root, rawTgz, ver, params, by)
 	}
-	base := UpstreamBase(set)
-	if base == "" {
-		return errors.New("上游不可用（离线模式）")
+	if len(s.AllReadOnlyUpstreams(ctx, set)) == 0 {
+		return errors.New("上游不可用（离线模式或未配置外部只读源）")
 	}
 	previous := ""
 	pkg, err := s.store.GetPackage(ctx, root.Name)
@@ -231,7 +239,7 @@ func (s *Service) syncRoot(ctx context.Context, jb *job, root SyncRoot, params S
 			return errors.New("严选目录版本早于本地已审核版本")
 		}
 	}
-	doc, err := s.up.Packument(ctx, base, root.Name, -1)
+	doc, matched, err := s.fetchUpstreamPackument(ctx, set, root.Name, -1)
 	if err != nil {
 		return err
 	}
@@ -251,7 +259,7 @@ func (s *Service) syncRoot(ctx context.Context, jb *job, root SyncRoot, params S
 	if by != 0 {
 		publisher = &by
 	}
-	nv, err := s.mirror(ctx, root.Name, uv, status, publisher, true, root.AuditSHA256, previous)
+	nv, err := s.mirror(ctx, matched.URL, matched.Token, root.Name, uv, status, publisher, true, root.AuditSHA256, previous)
 	if err != nil {
 		return err
 	}
@@ -268,7 +276,7 @@ func (s *Service) syncRoot(ctx context.Context, jb *job, root SyncRoot, params S
 	if pluginNeedsReview(set) {
 		depPlugin = params.RootStatus
 	}
-	c := &closure{s: s, ctx: ctx, base: base, scopes: set.CompanyScopes(), jb: jb, pluginStatus: depPlugin, seen: map[string]bool{root.Name + "@" + version: true}}
+	c := &closure{s: s, ctx: ctx, set: set, scopes: set.CompanyScopes(), jb: jb, pluginStatus: depPlugin, seen: map[string]bool{root.Name + "@" + version: true}}
 	c.sem = make(chan struct{}, mirrorWorkers)
 	c.walk(uv.Parsed)
 	c.wg.Wait()
@@ -402,11 +410,52 @@ func (s *Service) syncEmbeddedOfficial(ctx context.Context, jb *job, set *store.
 	if root.Catalog != nil {
 		_ = s.store.UpdatePackageCatalog(ctx, root.Name, root.Catalog.patch())
 	}
-	if err := s.store.SetClosureStats(ctx, root.Name, 0, d.Size, !nv.HasInstallScript); err != nil {
+	hasDeps := len(inner.Dependencies) > 0 || len(inner.OptionalDependencies) > 0 || len(inner.RequiredPeers()) > 0
+	depCount := 0
+	var depSize int64
+	offline := !nv.HasInstallScript
+	var unresolved []string
+	if hasDeps && len(s.AllReadOnlyUpstreams(ctx, set)) > 0 {
+		depPlugin := store.StatusPublished
+		if pluginNeedsReview(set) {
+			depPlugin = params.RootStatus
+		}
+		c := &closure{s: s, ctx: ctx, set: set, scopes: set.CompanyScopes(), jb: jb, pluginStatus: depPlugin, seen: map[string]bool{root.Name + "@" + version: true}}
+		c.sem = make(chan struct{}, mirrorWorkers)
+		c.walk(inner)
+		c.wg.Wait()
+		depCount, depSize = c.count, c.size
+		unresolved = c.unresolved
+		offline = offline && !c.scripts && len(c.unresolved) == 0
+	} else if hasDeps {
+		scopes := set.CompanyScopes()
+		for _, deps := range []map[string]string{inner.Dependencies, inner.RequiredPeers()} {
+			for depName := range deps {
+				if InScopes(depName, scopes) {
+					continue
+				}
+				pkg, perr := s.store.GetPackage(ctx, depName)
+				if perr != nil || pkg == nil {
+					offline = false
+					unresolved = append(unresolved, depName)
+				}
+			}
+		}
+	}
+	if err := s.store.SetClosureStats(ctx, root.Name, depCount, d.Size+depSize, offline); err != nil {
 		return err
 	}
-	jb.logf("✔ %s@%s（%s，L3 官方内嵌包，%.1f KB，可纯离线安装）", root.Name, version, nv.Status, float64(d.Size)/1024)
-	jb.add(0, 0, d.Size)
+	if len(unresolved) > 0 {
+		jb.logf("  %s 有 %d 个依赖尚未在本地私服就绪：%s", root.Name, len(unresolved), strings.Join(unresolved, "、"))
+	}
+	if depCount > 0 {
+		jb.logf("✔ %s@%s（%s，L3 官方内嵌包，依赖 %d 个，共 %.1f MB%s）", root.Name, version, nv.Status, depCount, float64(d.Size+depSize)/(1<<20),
+			map[bool]string{true: "，可纯离线安装", false: "，部分依赖尚未完整镜像，离线可能装不上"}[offline])
+	} else {
+		jb.logf("✔ %s@%s（%s，L3 官方内嵌包，%.1f KB%s）", root.Name, version, nv.Status, float64(d.Size)/1024,
+			map[bool]string{true: "，可纯离线安装", false: "，含安装脚本或外部依赖需补齐后才能离线安装"}[offline])
+	}
+	jb.add(0, 0, d.Size+depSize)
 	return nil
 }
 
@@ -414,7 +463,7 @@ func (s *Service) syncEmbeddedOfficial(ctx context.Context, jb *job, set *store.
 type closure struct {
 	s      *Service
 	ctx    context.Context
-	base   string
+	set    *store.AppSettings
 	scopes []string
 	jb     *job
 	// 依赖里遇到插件时入库的状态（普通依赖总是直接可用）
@@ -466,7 +515,7 @@ func (c *closure) visit(name, spec string) *Manifest {
 	if InScopes(name, c.scopes) {
 		return nil
 	}
-	doc, err := c.s.up.Packument(c.ctx, c.base, name, 0)
+	doc, matched, err := c.s.fetchUpstreamPackument(c.ctx, c.set, name, 0)
 	if err != nil {
 		c.fail(name)
 		c.jb.logf("  ✘ %s：%v", name, err)
@@ -495,7 +544,7 @@ func (c *closure) visit(name, spec string) *Manifest {
 	if uv.Parsed.IsPlugin {
 		status = c.pluginStatus
 	}
-	nv, err := c.s.mirror(c.ctx, name, uv, status, nil, false, "", "")
+	nv, err := c.s.mirror(c.ctx, matched.URL, matched.Token, name, uv, status, nil, false, "", "")
 	if err != nil {
 		c.fail(key)
 		c.jb.logf("  ✘ %s：%v", key, err)
@@ -554,10 +603,12 @@ func (s *Service) UpstreamLatest(ctx context.Context, names []string) map[string
 		}
 	}
 	set, err := s.settings(ctx)
-	if err != nil || UpstreamBase(set) == "" || len(remoteNames) == 0 {
+	if err != nil {
 		return out
 	}
-	base := UpstreamBase(set)
+	if len(s.AllReadOnlyUpstreams(ctx, set)) == 0 || len(remoteNames) == 0 {
+		return out
+	}
 	var (
 		mu  sync.Mutex
 		wg  sync.WaitGroup
@@ -569,7 +620,7 @@ func (s *Service) UpstreamLatest(ctx context.Context, names []string) map[string
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			doc, err := s.up.Packument(ctx, base, name, 0)
+			doc, _, err := s.fetchUpstreamPackument(ctx, set, name, 0)
 			if err != nil || doc.DistTags["latest"] == "" {
 				return
 			}
@@ -588,7 +639,7 @@ func (s *Service) CheckUpdates(ctx context.Context, by int64) (*store.SyncJob, e
 	if err != nil {
 		return nil, err
 	}
-	if set.Upstream.AutoSync == "off" || UpstreamBase(set) == "" {
+	if set.Upstream.AutoSync == "off" || len(s.AllReadOnlyUpstreams(ctx, set)) == 0 {
 		return nil, nil
 	}
 	pkgs, err := s.store.ListPackages(ctx, store.PackageFilter{CatalogOnly: true})
@@ -607,7 +658,7 @@ func (s *Service) CheckUpdates(ctx context.Context, by int64) (*store.SyncJob, e
 			}
 			continue
 		}
-		doc, err := s.up.Packument(ctx, UpstreamBase(set), p.Name, -1)
+		doc, _, err := s.fetchUpstreamPackument(ctx, set, p.Name, -1)
 		if err != nil {
 			continue
 		}

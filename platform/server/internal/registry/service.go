@@ -56,6 +56,10 @@ type Service struct {
 	MaxTarball int64
 	// neigong-market（内功台严选）可选远端索引地址；为空或不可达时回退到服务端内嵌快照
 	NeigongMarketURLs []string
+	// 可选的 neigong-market 只读 npm 上游地址覆盖（环境变量 DSH_NEIGONG_MARKET_NPM_URL）
+	NeigongMarketNPMURL string
+	// 可选的独立市场绑定配置读取回调（返回 unbound / official / custom 及加密解码后的企业令牌）
+	MarketBinding func(context.Context) (MarketBinding, error)
 	// dshfind 插件目录（dsh-index.json 索引 format 1）的地址，上游预载从这里挑插件
 	FeedURL string
 	// dsh-market（dshmarket.com / dsh-plugin-catalog）主备索引地址
@@ -127,9 +131,10 @@ func NewService(st *store.Store, blobs *Blobs, up *Upstream, settings func(conte
 	}
 	return &Service{
 		store: st, blobs: blobs, up: up, log: log, settings: settings,
-		MaxTarball:        100 << 20,
-		NeigongMarketURLs: neigongURLs,
-		FeedURL:           "https://api.dshfind.com/market/dsh-index.json",
+		MaxTarball:          100 << 20,
+		NeigongMarketURLs:   neigongURLs,
+		NeigongMarketNPMURL: strings.TrimRight(strings.TrimSpace(os.Getenv("DSH_NEIGONG_MARKET_NPM_URL")), "/"),
+		FeedURL:             "https://api.dshfind.com/market/dsh-index.json",
 		DshMarketURLs: []string{
 			"https://dshmarket.com/index.json",
 			"https://cdn.jsdelivr.net/npm/dsh-plugin-catalog/index.json",
@@ -141,9 +146,26 @@ func NewService(st *store.Store, blobs *Blobs, up *Upstream, settings func(conte
 
 func (s *Service) Blobs() *Blobs { return s.blobs }
 
-// UpstreamBase 返回上游 registry 地址；离线模式或没配好时返回空串。
+// UpstreamTarget 描述一个可回源的外部只读 npm 源（已解出有效地址与可选市场令牌）。
+type UpstreamTarget struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	URL     string   `json:"url"`
+	Kind    string   `json:"kind"`              // "npm" | "neigong-market"
+	Scopes  []string `json:"scopes,omitempty"`  // 限定作用域（如 @partner）；空表示默认通配
+	Token   string   `json:"-"`                 // 仅内部请求使用，永不序列化返回前端
+	Default bool     `json:"default,omitempty"` // 来自默认兜底源 settings.upstream.registry
+}
+
+func sameNormalizedURL(a, b string) bool {
+	na := strings.ToLower(strings.TrimRight(strings.TrimSpace(a), "/"))
+	nb := strings.ToLower(strings.TrimRight(strings.TrimSpace(b), "/"))
+	return na != "" && na == nb
+}
+
+// UpstreamBase 返回默认上游 registry 地址；离线模式或没配好时返回空串。
 func UpstreamBase(set *store.AppSettings) string {
-	if set.Upstream.Mode == "offline" {
+	if set == nil || set.Upstream.Mode == "offline" || set.Upstream.Registry == "none" {
 		return ""
 	}
 	if set.Upstream.Registry == "custom" {
@@ -152,9 +174,184 @@ func UpstreamBase(set *store.AppSettings) string {
 	return UpstreamRegistries[set.Upstream.Registry]
 }
 
-// proxying 判断企业作用域之外的包是否按需回源。
-func proxying(set *store.AppSettings) bool {
-	return set.Registry.ProxyMode == "cache" && UpstreamBase(set) != ""
+func (s *Service) resolveNeigongMarketNPM(ctx context.Context) (base, token string) {
+	if s.MarketBinding != nil && ctx != nil {
+		if b, err := s.MarketBinding(ctx); err == nil {
+			if eff := b.EffectiveURL(); eff != "" {
+				return strings.TrimRight(eff, "/") + "/npm", b.Token
+			}
+		}
+	}
+	if u := strings.TrimRight(strings.TrimSpace(s.NeigongMarketNPMURL), "/"); u != "" {
+		return u, ""
+	}
+	return DefaultOfficialMarketNPMURL, ""
+}
+
+// AllReadOnlyUpstreams 返回当前启用的全部外部只读源列表（先是配置顺序的 ReadOnlySources，后是默认兜底源）。
+func (s *Service) AllReadOnlyUpstreams(ctx context.Context, set *store.AppSettings) []UpstreamTarget {
+	if set == nil || set.Upstream.Mode == "offline" {
+		return nil
+	}
+	marketURL, marketToken := s.resolveNeigongMarketNPM(ctx)
+	attachToken := func(u string) string {
+		if marketToken != "" && sameNormalizedURL(u, marketURL) {
+			return marketToken
+		}
+		return ""
+	}
+
+	var targets []UpstreamTarget
+	for i, src := range set.Upstream.ReadOnlySources {
+		if !src.Enabled {
+			continue
+		}
+		kind := strings.TrimSpace(src.Kind)
+		if kind == "" {
+			kind = "npm"
+		}
+		targetURL := strings.TrimRight(strings.TrimSpace(src.URL), "/")
+		if kind == "neigong-market" && targetURL == "" {
+			targetURL = marketURL
+		}
+		if targetURL == "" {
+			continue
+		}
+		id := strings.TrimSpace(src.ID)
+		if id == "" {
+			id = fmt.Sprintf("ro-%d", i+1)
+		}
+		name := strings.TrimSpace(src.Name)
+		if name == "" {
+			if kind == "neigong-market" {
+				name = "内功台严选市场"
+			} else {
+				name = targetURL
+			}
+		}
+		var scopes []string
+		if len(src.Scopes) > 0 {
+			scopes = append([]string{}, src.Scopes...)
+		}
+		targets = append(targets, UpstreamTarget{
+			ID:     id,
+			Name:   name,
+			URL:    targetURL,
+			Kind:   kind,
+			Scopes: scopes,
+			Token:  attachToken(targetURL),
+		})
+	}
+
+	// 追加默认兜底源（settings.upstream.registry，设置为 none 时不追加）。
+	var defURL, defName, defKind, defToken string
+	switch set.Upstream.Registry {
+	case "", "none":
+	case "custom":
+		defURL = strings.TrimRight(strings.TrimSpace(set.Upstream.CustomRegistry), "/")
+		defName = "自定义默认源"
+		defKind = "npm"
+		defToken = attachToken(defURL)
+	case "neigong-market":
+		defURL = marketURL
+		defName = "内功台严选市场"
+		defKind = "neigong-market"
+		defToken = marketToken
+	default:
+		if u := UpstreamRegistries[set.Upstream.Registry]; u != "" {
+			defURL = u
+			defName = set.Upstream.Registry
+			defKind = "npm"
+		}
+	}
+	if defURL != "" {
+		dupWildcard := false
+		for _, t := range targets {
+			if len(t.Scopes) == 0 && sameNormalizedURL(t.URL, defURL) {
+				dupWildcard = true
+				break
+			}
+		}
+		if !dupWildcard {
+			defID := "default-" + set.Upstream.Registry
+			targets = append(targets, UpstreamTarget{
+				ID:      defID,
+				Name:    defName,
+				URL:     defURL,
+				Kind:    defKind,
+				Token:   defToken,
+				Default: true,
+			})
+		}
+	}
+	return targets
+}
+
+// ResolveUpstreamsForPackage 按包名解析要按顺序尝试的外部只读源：
+// 若命中任何限定作用域的只读源，则只尝试这些限定源，绝不穿透到通配/公网源，防依赖混淆。
+func (s *Service) ResolveUpstreamsForPackage(ctx context.Context, set *store.AppSettings, pkgName string) []UpstreamTarget {
+	all := s.AllReadOnlyUpstreams(ctx, set)
+	if len(all) == 0 {
+		return nil
+	}
+	var scoped, wildcard []UpstreamTarget
+	for _, t := range all {
+		if len(t.Scopes) > 0 {
+			if pkgName != "" && InScopes(pkgName, t.Scopes) {
+				scoped = append(scoped, t)
+			}
+		} else {
+			wildcard = append(wildcard, t)
+		}
+	}
+	if len(scoped) > 0 {
+		return scoped
+	}
+	return wildcard
+}
+
+// ResolveUpstream 返回首选外部只读上游地址与可选企业市场 Bearer 令牌（兼容旧调用方）。
+func (s *Service) ResolveUpstream(ctx context.Context, set *store.AppSettings) (base, token string) {
+	all := s.AllReadOnlyUpstreams(ctx, set)
+	if len(all) == 0 {
+		return "", ""
+	}
+	return all[0].URL, all[0].Token
+}
+
+func (s *Service) proxyingEnabled(ctx context.Context, set *store.AppSettings) bool {
+	return set != nil && set.Registry.ProxyMode == "cache" && len(s.AllReadOnlyUpstreams(ctx, set)) > 0
+}
+
+// fetchUpstreamPackument 按顺序从匹配 pkgName 的外部只读源获取 packument：
+// 404 继续尝试下一个只读源；401/403（如安全吊销/黑名单拦截）立即停止并返回，绝不绕过。
+func (s *Service) fetchUpstreamPackument(ctx context.Context, set *store.AppSettings, name string, maxAge time.Duration) (*UpstreamDoc, UpstreamTarget, error) {
+	targets := s.ResolveUpstreamsForPackage(ctx, set, name)
+	if len(targets) == 0 {
+		return nil, UpstreamTarget{}, ErrUpstreamNotFound
+	}
+	allNotFound := true
+	var lastErr error
+	for _, t := range targets {
+		doc, err := s.up.PackumentWithAuth(ctx, t.URL, t.Token, name, maxAge)
+		if err == nil {
+			return doc, t, nil
+		}
+		var re *Error
+		if errors.As(err, &re) {
+			return nil, t, re
+		}
+		if errors.Is(err, ErrUpstreamNotFound) {
+			continue
+		}
+		allNotFound = false
+		lastErr = err
+		s.log.Warn("外部只读源读取失败，尝试下一个源", "source", t.Name, "url", t.URL, "pkg", name, "err", err)
+	}
+	if allNotFound || lastErr == nil {
+		return nil, UpstreamTarget{}, ErrUpstreamNotFound
+	}
+	return nil, UpstreamTarget{}, lastErr
 }
 
 // pluginNeedsReview：白名单模式下，上游插件的版本要先在本地审核上架才对外可见。
@@ -211,10 +408,13 @@ func (s *Service) Packument(ctx context.Context, name string) (*Packument, error
 		tags = pkg.DistTags
 	}
 
-	if !localOnly(set, name, pkg) && proxying(set) {
-		doc, err := s.up.Packument(ctx, UpstreamBase(set), name, 0)
+	if !localOnly(set, name, pkg) && s.proxyingEnabled(ctx, set) {
+		doc, _, err := s.fetchUpstreamPackument(ctx, set, name, 0)
+		var re *Error
 		switch {
 		case errors.Is(err, ErrUpstreamNotFound):
+		case errors.As(err, &re):
+			return nil, re
 		case err != nil:
 			if len(versions) == 0 {
 				return nil, errf(502, "上游不可用：%v", err)
@@ -285,13 +485,16 @@ func (s *Service) Tarball(ctx context.Context, name, version string) (*os.File, 
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, nil, err
 	}
-	if localOnly(set, name, pkg) || !proxying(set) {
+	if localOnly(set, name, pkg) || !s.proxyingEnabled(ctx, set) {
 		return nil, nil, ErrNotFound
 	}
-	base := UpstreamBase(set)
-	doc, err := s.up.Packument(ctx, base, name, 0)
+	doc, matched, err := s.fetchUpstreamPackument(ctx, set, name, 0)
+	var re *Error
 	if errors.Is(err, ErrUpstreamNotFound) {
 		return nil, nil, ErrNotFound
+	}
+	if errors.As(err, &re) {
+		return nil, nil, re
 	}
 	if err != nil {
 		return nil, nil, errf(502, "上游不可用：%v", err)
@@ -299,15 +502,18 @@ func (s *Service) Tarball(ctx context.Context, name, version string) (*os.File, 
 	uv := doc.Version(version)
 	if uv == nil {
 		// 可能是刚发布的新版本，缓存里还没有
-		if doc, err = s.up.Packument(ctx, base, name, -1); err == nil {
-			uv = doc.Version(version)
+		if refreshed, rerr := s.up.PackumentWithAuth(ctx, matched.URL, matched.Token, name, -1); rerr == nil {
+			uv = refreshed.Version(version)
 		}
 	}
 	if uv == nil || (uv.Parsed.IsPlugin && pluginNeedsReview(set)) {
 		return nil, nil, ErrNotFound
 	}
-	nv, err := s.mirror(ctx, name, uv, store.StatusPublished, nil, false, "", "")
+	nv, err := s.mirror(ctx, matched.URL, matched.Token, name, uv, store.StatusPublished, nil, false, "", "")
 	if err != nil {
+		if errors.As(err, &re) {
+			return nil, nil, re
+		}
 		return nil, nil, errf(502, "%v", err)
 	}
 	if nv.Status != store.StatusPublished {
@@ -325,7 +531,7 @@ func (s *Service) confirmCachedApproval(ctx context.Context, v *store.NpmVersion
 }
 
 // mirror 下载并记录一个上游版本；已存在时直接返回本地记录。inspect 为 true 时解包做检查（插件与预载根）。
-func (s *Service) mirror(ctx context.Context, name string, uv *UpstreamVersion, status string, publisher *int64, inspect bool, auditSHA256, previous string) (*store.NpmVersion, error) {
+func (s *Service) mirror(ctx context.Context, baseOrigin, token, name string, uv *UpstreamVersion, status string, publisher *int64, inspect bool, auditSHA256, previous string) (*store.NpmVersion, error) {
 	cached := func(v *store.NpmVersion) (*store.NpmVersion, error) {
 		if auditSHA256 == "" {
 			return v, nil
@@ -337,7 +543,7 @@ func (s *Service) mirror(ctx context.Context, name string, uv *UpstreamVersion, 
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	d, err := s.up.FetchTarball(ctx, s.blobs, uv.Tarball, uv.Integrity, uv.Shasum, s.MaxTarball)
+	d, err := s.up.FetchTarballWithAuth(ctx, s.blobs, uv.Tarball, baseOrigin, token, uv.Integrity, uv.Shasum, s.MaxTarball)
 	if err != nil {
 		return nil, err
 	}

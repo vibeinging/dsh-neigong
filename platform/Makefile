@@ -2,6 +2,7 @@
 #
 #   make build              前端 + 嵌入前端的单文件服务端（本机平台）
 #   make legacy-probe       测试并打包官方老系统勘测插件 @dsh-neigong/legacy-probe（产出到 dist/）
+#   make remote-ssh         测试并打包官方远程 SSH 插件 @dsh-neigong/remote-ssh（产出到 dist/）
 #   make release            linux/amd64 与 linux/arm64 两个静态二进制
 #   make test               Go 集成测试（需要 DSH_NEIGONG_TEST_DSN）
 #   make e2e                浏览器端到端测试（需要已启动的服务与 ADMIN_PW）
@@ -14,7 +15,7 @@ PNPM    ?= pnpm
 LDFLAGS := -s -w -X main.version=$(VERSION)
 EMBED   := server/internal/webui/build
 
-.PHONY: web plugin embed build legacy-probe release test e2e image bundle clean
+.PHONY: web plugin embed build legacy-probe remote-ssh release test e2e image bundle clean
 
 web:
 	cd web && $(PNPM) install --frozen-lockfile && $(PNPM) build
@@ -39,6 +40,13 @@ legacy-probe:
 	cp dist/dsh-neigong-legacy-probe-*.tgz server/internal/registry/official_legacy_probe.tgz
 	cd dist && shasum -a 256 dsh-neigong-legacy-probe-*.tgz > dsh-neigong-legacy-probe.sha256
 	@cat dist/dsh-neigong-legacy-probe.sha256
+
+remote-ssh:
+	mkdir -p dist
+	cd extensions/official/remote-ssh && npm test && npm pack --pack-destination ../../../dist
+	cp dist/dsh-neigong-remote-ssh-*.tgz server/internal/registry/official_remote_ssh.tgz
+	cd dist && shasum -a 256 dsh-neigong-remote-ssh-*.tgz > dsh-neigong-remote-ssh.sha256
+	@cat dist/dsh-neigong-remote-ssh.sha256
 
 release: embed
 	mkdir -p dist
