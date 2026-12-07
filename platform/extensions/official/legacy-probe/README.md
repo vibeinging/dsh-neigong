@@ -7,12 +7,12 @@
 1. **进程级安全隔离**：强制以 `REA_MCP_TOOL_FAMILIES=browser,electron,javascript-runtime,managed,application,session` 启动上游进程，从源头彻底不加载 `frida`、`native`（Ghidra/IDA/GDB）、`android`/`adb`、`firmware`、`pcap` 等 13 个高敏工具族；再叠加会话级三档切换（`web` / `desktop` / `all`）与 `*_build_*` 硬封禁。
 2. **真·按会话惰性门禁 + 懒启动回收**：安装后默认关闭（**0 工具 Schema 注入、0 后台子进程、0 内存常驻**）；任一会话开启时才以 `REA_MCP_OUTPUT_SCHEMA_PROFILE=off` 极速拉起，全部会话关闭后空闲 60 秒自动退出。
 3. **内置本地 HAR 凭据脱敏守卫**：提供 `legacy_probe_sanitize_har` 本地工具，在喂给 REA 或大模型前 1 秒打码 `Cookie` / `Authorization` / `Set-Cookie` / `password` / 手机号 / 身份证号，同时**完整保留 Cookie 键名、Header 键名、签名特征、URL 与 JSON 字段结构**；超长结果自动落盘防撑爆上下文。
-4. **直连内功台扩展交付闭环**：内置 4 个中文 `/` 向导（`/probe:har-to-extension`、`/probe:cdp-auth-trace`、`/probe:sandbox-from-har`、`/probe:client-inspect`），与服务端 `ExtensionsDevelop` 权限下的系统技能 `ent-legacy-probe` + `ent-extension-dev` 联动，直接产出可通过 `dsh-neigong extension check --json` 的声明式扩展或 `legacy-local` 端侧扩展。
+4. **直连内功台扩展交付闭环**：内置 5 个中文 `/` 向导（`/probe:screen-scout`、`/probe:har-to-extension`、`/probe:cdp-auth-trace`、`/probe:sandbox-from-har`、`/probe:client-inspect`），与服务端 `ExtensionsDevelop` 权限下的系统技能 `ent-field-engineer` + `ent-legacy-probe` + `ent-extension-dev` 联动，直接产出可通过 `dsh-neigong extension check --json` 的声明式扩展或 `legacy-local` 端侧扩展。
 5. **Electron 与 Node 24.23.0 原生兼容**：内置 Node 版本强检与多路径探测，自动处理 Electron 宿主 `ELECTRON_RUN_AS_NODE=1`。
 
 ## 快速使用
 
-- **可视化操作**：点击输入框左下角「**老系统勘测**」胶囊切换当前会话模式、运行环境体检或打开 4 大对接向导。
+- **可视化操作**：点击输入框左下角「**老系统勘测**」胶囊切换当前会话模式、运行环境体检或打开 5 大对接向导。
 - **快捷向导**：在输入框输入 `/probe:` 选择场景模板，填完参数预览后一键插入草稿并自动开启推荐模式。
 - **命令行**：
   - `/probe` 或 `/probe on [web|desktop|all]` — 开启当前会话勘测

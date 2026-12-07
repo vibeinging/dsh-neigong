@@ -17,8 +17,17 @@ test('parseProbeInput 正确解析开关、档位、体检与带提问直发', (
   })
 })
 
-test('4 个内功台向导模板均可校验必填项并渲染完整闭环指令', () => {
-  assert.equal(PROBE_WORKFLOWS.length, 4)
+test('5 个内功台向导模板均可校验必填项并渲染完整闭环指令', () => {
+  assert.equal(PROBE_WORKFLOWS.length, 5)
+
+  assert.throws(() => renderWorkflowPrompt('screen-scout', { systemName: '老 ERP' }), /核心要跑通的业务场景/)
+  const screenPrompt = renderWorkflowPrompt('screen-scout', {
+    systemName: '老 ERP 采购台',
+    businessGoal: '查询待审批订单与导出对账明细',
+  })
+  assert.match(screenPrompt, /ent-field-engineer/)
+  assert.match(screenPrompt, /ent_connect/)
+  assert.match(screenPrompt, /ent-app-design/)
 
   assert.throws(() => renderWorkflowPrompt('har-to-extension', { harPath: './a.har' }), /老系统名称/)
 

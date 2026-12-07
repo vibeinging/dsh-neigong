@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, IconAppsAddOutlineRegular, IconChecklistOutlineMedium, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
-import { fillInputWhenReady, openSession, resolveWorkspaceId } from './host-session.js'
+import { createSession, fillInputWhenReady, openSession, resolveWorkspaceId } from './host-session.js'
 import { defaultAppPrompt } from './apps-view.js'
 import type { CatalogApp } from './skills.js'
 import type { AppBindingMap } from './app-bindings.js'
 import { createWebOpener } from './web-link.js'
+import { fieldEngineerPrompt, type FieldEngineerMissionId } from './client/field-engineer.js'
 import { expertDraft, ExpertTask } from './client/expert-task.js'
 import { AppStore, entryAction, type StoreApp } from './client/app-store.js'
 import { CapabilityEntry, CapabilityTab, StatusPill } from './client/capability-center.js'
@@ -32,7 +33,15 @@ interface AppsSnapshot {
 
 interface Overview {
   data?: {
-    me?: { username: string; department?: string; token_prefix: string; owner?: string }
+    me?: {
+      username: string
+      department?: string
+      token_prefix: string
+      owner?: string
+      can_connect?: boolean
+      can_develop_extensions?: boolean
+      can_publish_apps?: boolean
+    }
     usage?: {
       quota: {
         month_tokens: number
@@ -360,6 +369,12 @@ export function registerApps(
     const { entries, launch, dialog, state, data, failed, runAppPrompt, runAppAction } = useAppEntries()
     const recentSessions = useRecentSessions()
     const owner = data?.me?.owner
+    const isFieldEngineer = Boolean(data?.me?.can_connect || data?.me?.can_develop_extensions)
+    const launchFieldEngineer = useCallback(async (mission: FieldEngineerMissionId) => {
+      const id = await createSession(ctx)
+      await openSession(ctx, id)
+      await fillInputWhenReady(ctx, fieldEngineerPrompt(mission), id, { replace: true })
+    }, [])
     const enabledApps = useMemo(() => entries.filter(entry => entry.enabled), [entries])
     if (!owner) {
       if (!data && !failed) {
@@ -389,6 +404,8 @@ export function registerApps(
       openSessionById={(sessionId) => openSession(ctx, sessionId)}
       runAppAction={runAppAction}
       runStarter={runAppPrompt}
+      isFieldEngineer={isFieldEngineer}
+      launchFieldEngineer={launchFieldEngineer}
       onLogout={onLogout}
       browse={() => {
         try {

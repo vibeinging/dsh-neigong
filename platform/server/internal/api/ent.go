@@ -501,6 +501,9 @@ func (s *Server) handleAgentWhoami(w http.ResponseWriter, r *http.Request) {
 		"token_prefix": p.Prefix, "expires_at": p.ExpiresAt, "client_name": p.Client, "legacy": p.Legacy,
 		"client_kind": p.ClientKind, "refresh_expires_at": p.RefreshExpiresAt,
 		"agent": s.agentOn(r.Context(), p), "admin_live": p.AdminLive, "admin_until": p.AdminUntil,
+		"can_connect":            p.Access.Has(rbac.ConnectionsManage),
+		"can_develop_extensions": p.Account != nil && p.Account.Has(rbac.ExtensionsDevelop),
+		"can_publish_apps":       p.Access.Has(rbac.RegistryPublish),
 	})
 }
 

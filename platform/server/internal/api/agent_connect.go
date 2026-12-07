@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/mcp"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/openapi"
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/sqlconn"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/store"
 )
 
@@ -45,6 +47,78 @@ func (s *Server) handleConnectReplay(w http.ResponseWriter, r *http.Request) {
 	}
 	if sp.Type == "desktop" {
 		writeErr(w, http.StatusBadRequest, "桌面文档连接器请在 PC 上授权并测试")
+		return
+	}
+	if sp.Type == "sql" {
+		dsn := strings.TrimSpace(req.Secret)
+		if dsn == "" {
+			writeErr(w, http.StatusBadRequest, "受控只读 SQL 连接需要在 secret 中传入只读数据库 DSN（postgres://...）")
+			return
+		}
+		cfg := sqlConfigFromSpec(&sp, "")
+		info, err := sqlconn.IntrospectSchema(r.Context(), dsn, cfg)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"ok":    false,
+				"error": err.Error(),
+				"hint":  "检查只读数据库 DSN、网络连通性、Schema 与白名单表名是否正确。",
+			})
+			return
+		}
+		resp := map[string]any{
+			"ok":          true,
+			"schema":      info,
+			"tools_found": []string{"sql_schema", "sql_query"},
+			"hint":        fmt.Sprintf("受控只读 PostgreSQL（%s）试连成功，发现 %d 张可读表/视图；只读事务与 SQL 护栏已就绪，可以 create 了。", info.Schema, len(info.Tables)),
+		}
+		sampleQuery := strings.TrimSpace(req.Sample.Body)
+		if sampleQuery == "" {
+			sampleQuery = strings.TrimSpace(req.Sample.Query)
+		}
+		if sampleQuery != "" {
+			res, qerr := sqlconn.ExecuteReadOnlyQuery(r.Context(), dsn, cfg, sampleQuery)
+			if qerr != nil {
+				resp["ok"] = false
+				resp["error"] = qerr.Error()
+				resp["hint"] = "连接通了，但样例只读查询未通过受控护栏校验：" + qerr.Error()
+			} else {
+				resp["sample_result"] = res
+			}
+		}
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	if sp.Type == "mcp" {
+		secret := strings.TrimSpace(req.Secret)
+		var override *string
+		if secret != "" {
+			override = &secret
+		}
+		h, herr := s.connHeader(r.Context(), 0, &sp, override)
+		if herr != nil {
+			writeErr(w, http.StatusBadRequest, herr.Error())
+			return
+		}
+		client := &mcp.Client{URL: sp.URL, Header: h, HC: s.connHTTP(&sp)}
+		tools, instructions, derr := s.discoverTools(r.Context(), &sp, client)
+		if derr != nil {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"ok":    false,
+				"error": derr.Error(),
+				"hint":  "检查 MCP 服务地址（Streamable HTTP）与认证凭据是否正确。",
+			})
+			return
+		}
+		names := make([]string, 0, len(tools))
+		for _, t := range tools {
+			names = append(names, t.Name)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":           true,
+			"tools_found":  names,
+			"instructions": instructions,
+			"hint":         fmt.Sprintf("MCP 连接成功，发现 %d 个工具。可以 create 了。", len(names)),
+		})
 		return
 	}
 	if req.Sample.Method == "" || req.Sample.Path == "" {
@@ -234,10 +308,12 @@ func (s *Server) handleConnectCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// 自动同步工具
+	// 自动同步工具（兼容 OpenAPI / MCP / 受控只读 SQL）
 	toolsSynced := 0
-	if sp.Type == "openapi" && strings.TrimSpace(sp.OpenAPI) != "" {
-		if spec, err := openapi.Parse([]byte(sp.OpenAPI)); err == nil {
+	if n, err := s.syncConnectionTools(r.Context(), a.ID, v, s.callerBase(r)); err == nil {
+		toolsSynced = n
+	} else if sp.Type == "openapi" && strings.TrimSpace(sp.OpenAPI) != "" {
+		if spec, perr := openapi.Parse([]byte(sp.OpenAPI)); perr == nil {
 			tools := []*store.ConnectionTool{}
 			for _, t := range spec.Tools {
 				op, _ := json.Marshal(t.Op)
@@ -246,7 +322,7 @@ func (s *Server) handleConnectCreate(w http.ResponseWriter, r *http.Request) {
 					Operation: op, ReadOnly: t.ReadOnly, Enabled: t.ReadOnly,
 				})
 			}
-			if err := s.store.ReplaceConnectionTools(r.Context(), a.ID, tools); err == nil {
+			if rerr := s.store.ReplaceConnectionTools(r.Context(), a.ID, tools); rerr == nil {
 				toolsSynced = len(tools)
 			}
 		}
@@ -279,23 +355,23 @@ func init() {
 	for k, v := range map[string]*agentSpec{
 		"POST /api/me/connections/replay": {
 			Tool: "ent_connect", Action: "replay",
-			Summary: "用草稿配置重放开发人员跑通的成功样例——这是验证配置的唯一标准（不是「连得上」而是「结果和手工跑一致」）",
-			En:      "Replay a working sample", Effect: effRead,
+			Summary: "用草稿配置验证连通性与真实输出：支持 OpenAPI 样例重放、MCP 工具发现、以及受控只读 PostgreSQL（Schema 探测 + 只读样例查询）",
+			En:      "Replay a working sample or test SQL/MCP connection", Effect: effRead,
 			Params: []agentParam{
-				{Name: "spec", Type: "object", Required: true, In: "body", Desc: "连接配置（与 create 的 spec 相同）"},
-				{Name: "secret", Type: "string", In: "body", Desc: "凭据/签名密钥（只写不读）"},
-				{Name: "sample", Type: "object", Required: true, In: "body", Desc: "开发人员跑通时的请求：{method, path, query, body}"},
-				{Name: "expect_status", Type: "integer", In: "body", Desc: "期望的状态码（默认 200）"},
+				{Name: "spec", Type: "object", Required: true, In: "body", Desc: "连接配置（{type: 'openapi'|'mcp'|'sql', ...}）"},
+				{Name: "secret", Type: "string", In: "body", Desc: "凭据/签名密钥/只读数据库 DSN（只写不读）"},
+				{Name: "sample", Type: "object", Required: false, In: "body", Desc: "OpenAPI 必填：{method, path, query, body}；SQL 可选（body 填只读 SELECT 验证行隔离或字段）；MCP 可省略"},
+				{Name: "expect_status", Type: "integer", In: "body", Desc: "OpenAPI 期望的状态码（默认 200）"},
 			},
 		},
 		"POST /api/me/connections": {
 			Tool: "ent_connect", Action: "create",
-			Summary: "创建连接（默认范围=仅自己）。create 之前必须 replay 通过",
+			Summary: "创建连接（默认范围=仅自己）。create 之前必须先用 replay 验证通过",
 			En:      "Create a connection", Effect: effWrite,
 			Params: []agentParam{
 				{Name: "slug", Type: "string", Required: true, In: "body", Desc: "连接标识（小写字母、数字、连字符）"},
-				{Name: "spec", Type: "object", Required: true, In: "body", Desc: "连接配置：{type, url, openapi, auth, inject}"},
-				{Name: "secret", Type: "string", In: "body", Desc: "凭据/签名密钥（写入后不可读回）"},
+				{Name: "spec", Type: "object", Required: true, In: "body", Desc: "连接配置：{type: 'openapi'|'mcp'|'sql', title, url, openapi, sql, auth, inject, user_auth}"},
+				{Name: "secret", Type: "string", In: "body", Desc: "凭据/签名密钥/只读数据库 DSN（写入后不可读回）"},
 			},
 			Shape: func(_ *Principal, _ map[string]any, body []byte) any {
 				m := dec(body)

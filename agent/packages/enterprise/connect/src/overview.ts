@@ -12,6 +12,9 @@ export interface WhoamiViewData {
   client_name?: string
   admin_live?: boolean
   admin_until?: string
+  can_connect?: boolean
+  can_develop_extensions?: boolean
+  can_publish_apps?: boolean
 }
 
 export interface UsageViewData {

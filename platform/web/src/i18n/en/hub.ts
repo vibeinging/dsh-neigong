@@ -393,6 +393,8 @@ export default {
     adaptiveP3Desc: "Controlled read-only PostgreSQL with READ ONLY tx, table whitelist, and row-scope filtering.",
     adaptiveP4Title: "4. Cloud docs & built-in tables",
     adaptiveP4Desc: "Enable Feishu / Tencent Docs connectors or micro-app built-in tables immediately.",
+    adaptiveTeamTitle: "Desktop “Built-in AI Field Engineering Team”",
+    adaptiveTeamDesc: "Customer has an undocumented web/desktop system open on screen? Grant IT implementers “Manage connections” + “Develop extensions” and enable Computer Use + @dsh-neigong/legacy-probe on desktop to launch one-click screen-scout → sanitized connector → micro-app delivery.",
     url: "MCP URL",
     urlHint: "Streamable HTTP endpoint, like https://crm.acme.internal/mcp",
     apiBase: "API base URL (optional)",

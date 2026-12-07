@@ -391,6 +391,8 @@ export default {
     adaptiveP3Desc: "用受控只读 PostgreSQL：强制 READ ONLY、表白名单与行级部门变量隔离。",
     adaptiveP4Title: "4. 纯文档与轻量台账",
     adaptiveP4Desc: "直接开启飞书 / 腾讯文档连接器，或使用微应用自带数据表零库表起步。",
+    adaptiveTeamTitle: "PC 端「内功工坊 · 内置 AI 实施开发团队」",
+    adaptiveTeamDesc: "客户在浏览器或桌面打开老系统却没有文档？给实施/IT 账号授予「管理企业连接」与「开发扩展」权限，并在客户端开启「电脑操作（Computer Use）」与「@dsh-neigong/legacy-probe」：打开 PC 客户端即可一键「看屏对接当前系统」，自动完成看屏勘测、脱敏转连接器与微应用装配。",
     url: "MCP 地址",
     urlHint: "Streamable HTTP 端点，例如 https://crm.acme.internal/mcp",
     apiBase: "接口根地址（可选）",

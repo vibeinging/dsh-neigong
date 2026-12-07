@@ -68,8 +68,8 @@
         "en": "DSH Neigong Legacy Probe"
       },
       "description": {
-        "zh": "内功台官方 L3 严选插件：面向无接口文档的传统 ERP / OA / 费控 / C/S 老系统，提供默认关闭的多会话安全门禁、1 秒本地 HAR 凭据脱敏、4 套中文向导与可选浏览器 CDP / 离线仿真沙箱能力，直接产出内功台声明式扩展。",
-        "en": "Official L3 DSH Neigong plugin for undocumented legacy ERP/OA/Finance/C/S systems: default-off per-session safety gate, 1s local HAR credential sanitization, 4 guided workflows, and optional CDP/sandbox analysis outputting declarative extensions."
+        "zh": "内功台官方 L3 严选插件：面向无接口文档的传统 ERP / OA / 费控 / C/S 老系统，提供默认关闭的多会话安全门禁、1 秒本地 HAR 凭据脱敏、5 套中文向导（含看屏勘测）与可选浏览器 CDP / 离线仿真沙箱能力，直接产出内功台声明式扩展。",
+        "en": "Official L3 DSH Neigong plugin for undocumented legacy ERP/OA/Finance/C/S systems: default-off per-session safety gate, 1s local HAR credential sanitization, 5 guided workflows (including screen-scout), and optional CDP/sandbox analysis outputting declarative extensions."
       },
       "author": "DSH Neigong",
       "homepage": "",
@@ -105,8 +105,8 @@
             "zh": "内功台官方 L3 严选老系统勘测插件（内置 L3 本体，需配套镜像或预置 rea-agents 依赖）：内置 1 秒本地 HAR 凭据脱敏与默认关闭的多会话安全门禁，按需开启浏览器 CDP 签名分析与离线仿真沙箱联调，直出内功台声明式扩展。",
             "en": "First-party L3 curated Legacy Probe plugin (embedded L3 shell; requires mirrored or pre-staged rea-agents): 1s local HAR credential sanitization, default-off per-session safety gate, and optional CDP signature tracing & offline sandbox."
           },
-          "sha256": "157418bfa70e6686230e2b5d93cfabf856db4da958712430bf5d603a9f6e4e4d",
-          "tarballSizeBytes": 39848,
+          "sha256": "d547443c3609c41655bf4d91dba4b3823c95fc639a7eaeee2fd28633a57f22e3",
+          "tarballSizeBytes": 40914,
           "auditedAt": "2026-12-06T15:28:25.047Z",
           "scanSummary": {
             "installScripts": 0,
@@ -127,7 +127,7 @@
             "dsh": ">=0.2.2-rc.1 <0.3.0-0",
             "node": "^22.23.4 || ^24.22.1 || >=26.12.1"
           },
-          "integritySha256": "157418bfa70e6686230e2b5d93cfabf856db4da958712430bf5d603a9f6e4e4d"
+          "integritySha256": "d547443c3609c41655bf4d91dba4b3823c95fc639a7eaeee2fd28633a57f22e3"
         }
       ]
     },

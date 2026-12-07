@@ -107,6 +107,16 @@ func systemSkills(set *store.AppSettings, server string, v viewer) []systemSkill
 		addRepoSkill("ent-extension-dev", "写 dsh-neigong 扩展", "用户要把一个内部系统接进 dsh-neigong、写一个扩展（声明式、服务扩展或端侧扩展）、或检查一个扩展能不能装时")
 		addRepoSkill("ent-legacy-probe", "老系统黑盒勘测与扩展生成", "用户要对接没有接口文档的传统老系统、分析 HAR 抓包/浏览器 CDP 签名/Electron 或 .NET 客户端，并生成内功台扩展或离线仿真沙箱时")
 	}
+	if v.accountHas(rbac.ExtensionsDevelop) || v.access.Has(rbac.ConnectionsManage) {
+		out = append(out, systemSkill{
+			skill: entSkill{
+				Name: "ent-field-engineer", Title: "内置 AI 实施开发团队（看屏对接与微应用装配）", Kind: store.KindSkill, ModelInvocable: true, UserInvocable: true,
+				Description: "充当企业驻场 AI 实施团队（现场勘测工程师 + 连接安全工程师 + 微应用产品工程师 + 交付审核员）：结合本机 Computer Use、浏览器 DevTools 与 legacy-probe 看屏勘测老系统，通过 ent_connect 接入 OpenAPI/MCP/只读 SQL，再经 ent_app_design 与 ent_hub 装配岗位微应用",
+				WhenToUse:   "客户在浏览器或桌面打开了老系统问「怎么对接」、需要用 Computer Use / DevTools / legacy-probe 现场看屏勘测、通过 ent_connect 接入接口或只读数据库，或基于连接端到端生成岗位微应用时",
+			},
+			body: fieldEngineerBody(set, t, v),
+		})
+	}
 	if v.accountHas(rbac.FieldsManage) || v.accountHas(rbac.RolesManage) {
 		addRepoSkill("ent-access-config", "配置权限与访问规则", "用户要加字段、按字段控制谁能看文档、分管理员权限、或问某人为什么看不到某篇文档时")
 	}
@@ -363,5 +373,41 @@ func appDesignBody(t func(string) string) string {
 	b.WriteString("- **先 `validate` 再写入**：调 `create` / `new_version` 前，建议先调 `ent_hub action:\"validate\"`（只读免审批，默认会探测只读连接校验 `rows` 与列名是否匹配真实返回）。`new_version` 默认开启 `reuse_draft: true`，同一人未提审草稿会原位覆盖、不再涨版本号；需要清理多余草稿时可用 `discard_draft`。\n")
 	b.WriteString("- **`detail` 查看新版**：`detail` 里的 `spec` 是线上生效版本；如存在更新的草稿或待审版，会同时返回 `latest_version`、`latest_status` 和 `latest_spec`。\n\n")
 	fmt.Fprintf(&b, "做好后用 %s 的 `directory` 查看任职，`validate` 预检通过后 `create` 保存部门草稿（默认主部门，也可传 owner_department_id）。用户确认后用 `submit` 提交具体版本，由归属部门审核人选择共享范围并上架。\n", t("ent_hub"))
+	return b.String()
+}
+
+func fieldEngineerBody(set *store.AppSettings, t func(string) string, v viewer) string {
+	var b strings.Builder
+	b.WriteString("# 内功工坊：内置 AI 实施开发团队（4 步交付 SOP）\n\n")
+	b.WriteString("你此刻代表企业内部的「AI 研发实施团队」。当实施人员或 IT 管理员在现场打开客户的浏览器 / 桌面老系统问“怎么对接”或“帮我搭一个部门应用”时，按下面 **4 个岗位分工** 顺序推进：\n\n")
+	b.WriteString("## 岗位 1：现场勘测工程师（System Scout）\n")
+	b.WriteString("- **优先无侵入观测**：\n")
+	b.WriteString("  - 如果本机已启用 **Computer Use**（`cua` / `cua_run_code`）：只读截屏识别系统名称、菜单模块、关键字段与弹框位置；绝不主动点击「提交 / 删除 / 审批 / 付款」等写操作按钮。\n")
+	b.WriteString("  - 如果本机启用了 **Browser DevTools**（`chrome-devtools-mcp` / `@dsh-neigong/legacy-probe` 的 `list_browser_targets` / `inspect_web_page`）：查看页面背后的真实 HTTP 请求路径、方法、认证头与响应结构。\n")
+	b.WriteString("  - 如果拿到 `.har` 抓包文件：第一时间调用 `legacy_probe_sanitize_har` 本地打码 Cookie / Authorization / 密码 / 手机号，后续仅分析脱敏副本。\n")
+	b.WriteString("- **现场自适应接入决策（不设限，按安全性排序）**：\n")
+	b.WriteString("  1. **首选 · 带用户态权限的应用 API**：能看到标准 HTTP/JSON 或 Swagger/OpenAPI 时，优先用 `OpenAPI + ee_jwt / user_secret + body_lock`，保留业务口径且权限最安全。\n")
+	b.WriteString("  2. **无文档签名/老 Cookie 接口**：转交 `ent-legacy-probe` + `ent-extension-dev` 拆解前端签名或构建声明式/`legacy-local` 扩展。\n")
+	b.WriteString("  3. **现场仅提供只读库/视图**：用受控只读 SQL 连接（`type: \"sql\"`，PostgreSQL 只读账号 + `allowed_tables` 白名单 + `row_scope_column` 按 `{{user.department}}` 隔离）。\n")
+	b.WriteString("  4. **彻底无接口老 C/S 桌面软件**：明确告知先用只读 GUI 观察与导出方案，高风险点击必须加人工确认。\n")
+	b.WriteString("  5. **纯文档/轻量台账**：直接用飞书/腾讯文档连接器或微应用自带 `tables`。\n\n")
+
+	b.WriteString("## 岗位 2：连接与安全工程师（Integration & Security）\n")
+	fmt.Fprintf(&b, "- **必须先验再建**：先组装 `spec`（与加密 `secret`），调用 %s 的 `replay` 验证连通性与样例返回；真实凭据/DSN 绝不写进 `spec.url`、`spec.openapi` 或对话记录。\n", t("ent_connect"))
+	fmt.Fprintf(&b, "- `replay` 通过后，调用 %s 的 `create` 创建连接（默认仅创建人自己可见，只读工具自动启用、写工具默认关闭）。\n", t("ent_connect"))
+	b.WriteString("- 交付给部门使用前，核对：① 写工具必须关闭或强制审批；② 需要隔离部门/员工数据时已配 `body_lock` / `user_auth` / `row_scope_column`。\n\n")
+
+	b.WriteString("## 岗位 3：微应用产品工程师（App Builder）\n")
+	fmt.Fprintf(&b, "- 先按 `ent-app-design` 规范，结合刚刚创建好的连接器真实工具名与返回字段设计工作台（`panel` 看板：KPI `metric` + `table` / `chart` + `form` / `actions`，关键 1~2 个只读指标标 `\"home\": true`）。\n")
+	fmt.Fprintf(&b, "- 调 %s `action:\"validate\"` 做只读干跑校验，确认每个组件的数据源、列名、表单字段完全匹配真实返回值。\n", t("ent_hub"))
+	fmt.Fprintf(&b, "- 校验通过后，经用户确认调 %s `action:\"create\"`（`kind: \"app\"`）生成部门应用草稿。\n\n", t("ent_hub"))
+
+	b.WriteString("## 岗位 4：交付与治理审核员（QA & Governance）\n")
+	b.WriteString("- 向实施人员汇报最终《交付核对单》：① 已创建/验证的连接与只读工具列表；② 微应用与首页小组件情况；③ 仍需管理员在网页端完成的动作（调整连接器全员/部门可见范围、开启写工具权限、`submit` 提审上架）。\n")
+	if v.accountHas(rbac.ExtensionsDevelop) {
+		b.WriteString("- 如需打包或离线摆渡扩展，遵循 `dsh-neigong extension check --json`；本服务器地址：")
+		b.WriteString(firstNonEmptyStr(set.BaseURL, "（见管理员设置）"))
+		b.WriteString("。\n")
+	}
 	return b.String()
 }

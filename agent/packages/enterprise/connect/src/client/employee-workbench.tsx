@@ -22,6 +22,7 @@ import {
   loadDashboardLayout, saveDashboardLayout, WidgetGalleryModal,
   type AppWidgetDescriptor, type DashboardSlot, type GalleryWidgetItem, type WidgetSize,
 } from './dashboard-widgets.js'
+import { FIELD_ENGINEER_MISSIONS, type FieldEngineerMissionId } from './field-engineer.js'
 import css from './employee-workbench.module.css'
 
 type Item = { name: string; title: string }
@@ -66,6 +67,8 @@ interface Props {
   openSessionById?: (sessionId: string) => Promise<void>
   runAppAction?: (entry: StoreApp, action: WorkbenchAction) => Promise<string>
   runStarter?: (entry: StoreApp, prompt: string) => Promise<string>
+  isFieldEngineer?: boolean
+  launchFieldEngineer?: (mission: FieldEngineerMissionId) => Promise<void>
   onLogout?: () => Promise<void>
   children?: ReactNode
 }
@@ -334,6 +337,8 @@ export function EmployeeWorkbench({
   openSessionById,
   runAppAction,
   runStarter,
+  isFieldEngineer,
+  launchFieldEngineer,
   onLogout,
   children,
 }: Props) {
@@ -1442,6 +1447,16 @@ export function EmployeeWorkbench({
           </p>
         </div>
         <div className={css.topActions}>
+          {isFieldEngineer && launchFieldEngineer && (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<IconSparkleRegular size={14} aria-hidden="true" />}
+              onClick={() => { void launchFieldEngineer('screen-scout') }}
+            >
+              AI 实施团队
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -1493,6 +1508,47 @@ export function EmployeeWorkbench({
       </div>}
 
       {notice && <p className={css.noticeBanner} role="status">{notice}</p>}
+
+      {isFieldEngineer && launchFieldEngineer && (
+        <section className={css.studioCard} aria-label="内功工坊 · 内置 AI 实施开发团队">
+          <div className={css.studioHead}>
+            <div className={css.studioTitle}>
+              <IconSparkleRegular size={16} aria-hidden="true" />
+              <strong>内功工坊 · 内置 AI 实施开发团队</strong>
+              <span className={css.studioTag}>仅研发/实施与管理员可见</span>
+            </div>
+            <p className={css.studioSub}>
+              结合本机 Computer Use 看屏、浏览器 DevTools 与 @dsh-neigong/legacy-probe，直接把客户现场系统接进网关并装配岗位微应用。
+            </p>
+          </div>
+          <ul className={`${css.appGrid} ${css.appGridWide}`}>
+            {FIELD_ENGINEER_MISSIONS.map((m) => (
+              <li
+                key={m.id}
+                className={`${css.appTile} ${m.featured ? css.appTileFeatured : ''}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => { void launchFieldEngineer(m.id) }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    void launchFieldEngineer(m.id)
+                  }
+                }}
+              >
+                <div className={css.appTileHead}>
+                  <span className={css.appTileIcon} aria-hidden="true">{m.icon}</span>
+                  <div className={css.appTileCopy}>
+                    <div className={css.studioRole}>{m.role}</div>
+                    <strong>{m.title}</strong>
+                    <small>{m.description}</small>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {displayedSlots.length === 0
         ? <div className={css.emptyDashboard}>

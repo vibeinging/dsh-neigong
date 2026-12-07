@@ -7,6 +7,18 @@
 
 export const PROBE_WORKFLOWS = Object.freeze([
   {
+    id: 'screen-scout',
+    slashKey: 'probe:screen-scout',
+    title: '看屏勘测当前系统 → 出对接方案与微应用',
+    description: '客户在浏览器或桌面打开了老系统时，串联 Computer Use 看屏、浏览器 DevTools 与 HAR 脱敏勘测，输出接入方案并一键建连接器与微应用',
+    recommendedProfile: 'web',
+    fields: [
+      { name: 'systemName', label: '客户系统名称', required: true, placeholder: '例如：现网 ERP / 老 OA / 报销系统', hint: '客户当前屏幕上打开的系统名称' },
+      { name: 'businessGoal', label: '核心要跑通的业务场景', required: true, placeholder: '例如：让采购人员查询待审订单、核对异常金额并回填备注', hint: '优先聚焦最高频的 1-2 个查询与审批动作' },
+      { name: 'preferredAccess', label: '现场可用条件（可选）', required: false, placeholder: 'auto / api / sql / extension / gui', defaultValue: 'auto', hint: '默认 auto：优先带用户态权限 API，其次扩展、只读 SQL 或受控 GUI' },
+    ],
+  },
+  {
     id: 'har-to-extension',
     slashKey: 'probe:har-to-extension',
     title: 'HAR 抓包 → 生成内功台扩展',
@@ -76,6 +88,20 @@ export function renderWorkflowPrompt(workflowId, values = {}) {
   const v = (name, fallback = '') => String(values[name] ?? fallback).trim() || fallback
 
   switch (wf.id) {
+    case 'screen-scout':
+      return [
+        `请启动内功台「内置 AI 实施开发团队（\`ent-field-engineer\`）」，针对客户当前打开的系统「${v('systemName')}」完成看屏勘测、方案决策与对接落地：`,
+        '',
+        `- 目标业务场景：${v('businessGoal')}`,
+        `- 现场接入偏好：\`${v('preferredAccess', 'auto')}\``,
+        '',
+        '请按 4 个岗位协作步骤推进（每一步先输出观察到的真实证据，遇到写操作或高敏操作停下来等我确认）：',
+        '1. **现场勘测工程师（System Scout）**：使用本机已启用的 Computer Use（`cua` / `cua_run_code` 只读截屏观察窗口，严禁点击提交/删除/付款等按钮）、Browser DevTools（`list_browser_targets` / 网络请求观察）或要求我拖入 `.har`（先调 `legacy_probe_sanitize_har` 脱敏），摸清系统技术形态、接口路径、认证方式与部门/员工隔离字段。',
+        '2. **接入路径决策**：优先选择带用户态权限的应用层 API（OpenAPI + `ee_jwt`/`user_secret` + `body_lock`）；无标准接口的签名/Cookie 老网页转 `ent-legacy-probe` + `ent-extension-dev`；仅有数据库时走受控只读 SQL；彻底无接口老 C/S 说明受控 GUI 兜底方案。',
+        '3. **连接与安全工程师（Integration）**：拼好脱敏配置后，调用 `ent_connect` 先做 `replay` 验证连通与只读结果，通过后 `create` 创建连接器。',
+        '4. **微应用产品工程师（App Builder）**：参考 `ent-app-design`，基于该连接的真实工具签名组装部门微应用（含只读看板与人工确认卡），经 `ent_hub` `validate` 校验后创建草稿并输出交付核对单。',
+      ].join('\n')
+
     case 'har-to-extension':
       return [
         `请按内功台技能 \`ent-legacy-probe\` 与 \`ent-extension-dev\` 的规范，对老系统「${v('systemName')}」完成黑盒接口勘测并产出可验收的扩展草案：`,

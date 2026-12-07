@@ -142,6 +142,10 @@ export default function AdminConnections() {
             </div>
           ))}
         </div>
+        <div className="mt-3 rounded-lg border border-brand-200/70 bg-brand-50/50 px-3.5 py-2.5 text-xs text-neutral-700">
+          <span className="font-semibold text-brand-900">{t("connections.adaptiveTeamTitle")}：</span>
+          <span>{t("connections.adaptiveTeamDesc")}</span>
+        </div>
       </Card>
       <section className="mb-6">
         <div className="mb-3">
