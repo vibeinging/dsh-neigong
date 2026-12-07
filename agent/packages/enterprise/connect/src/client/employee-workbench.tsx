@@ -1176,9 +1176,54 @@ export function EmployeeWorkbench({
                   </li>
                 })}
               </ul>
-            : <p className={css.empty}>
-                {appsFailed ? '应用目录读取失败，请刷新重试。' : appsLoading ? '正在读取…' : '还没有启用应用，去应用中心挑几个吧。'}
-              </p>}
+            : appsFailed || appsLoading
+              ? <p className={css.empty}>
+                  {appsFailed ? '应用目录读取失败，请刷新重试。' : '正在读取…'}
+                </p>
+              : <div className={css.space}>
+                  <p className={css.empty}>还没有启用应用，可先从下面三个开箱能力快速开始：</p>
+                  <ul className={`${css.appGrid} ${css.appGridWide}`}>
+                    <li className={css.appTile}>
+                      <div className={css.appTileHead}>
+                        <span className={css.appTileIcon} aria-hidden="true">📄</span>
+                        <div className={css.appTileCopy}>
+                          <strong>本机文件就地分析</strong>
+                          <small>在左侧新建对话，直接拖入 Excel / PDF / 代码，端侧就地处理。</small>
+                        </div>
+                      </div>
+                    </li>
+                    <li
+                      className={css.appTile}
+                      role="button"
+                      tabIndex={0}
+                      onClick={browse}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); browse() } }}
+                    >
+                      <div className={css.appTileHead}>
+                        <span className={css.appTileIcon} aria-hidden="true">🔗</span>
+                        <div className={css.appTileCopy}>
+                          <strong>授权云文档与能力中心</strong>
+                          <small>前往企业能力中心启用应用，或授权本人飞书 / 腾讯文档。</small>
+                        </div>
+                      </div>
+                    </li>
+                    <li
+                      className={`${css.appTile} ${css.appTileFeatured}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={browse}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); browse() } }}
+                    >
+                      <div className={css.appTileHead}>
+                        <span className={css.appTileIcon} aria-hidden="true">🧩</span>
+                        <div className={css.appTileCopy}>
+                          <strong>发现与申请岗位应用</strong>
+                          <small>在应用商店浏览公司已上架能力，或向管理员发起业务系统接入申请。</small>
+                        </div>
+                      </div>
+                    </li>
+                  </ul>
+                </div>}
         </WidgetShell>
 
       case 'sys:quota':

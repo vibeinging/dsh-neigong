@@ -505,3 +505,27 @@ it('shows merged pie slice hint and table row_actions/truncation hint on Home Be
   await page.findByText('已合并其余 3 项，点开应用查看完整分布')
   await page.findByText('已显示前 5/7 条 · 含 1 项行操作，点开应用执行')
 })
+
+it('shows zero-blank onboarding cards when apps are empty and routes actions cleanly', async () => {
+  localStorage.clear()
+  const browse = vi.fn()
+  const page = render(<EmployeeWorkbench
+    owner="emp-empty"
+    username="王新人"
+    apps={[]}
+    appsLoading={false}
+    appsFailed={false}
+    read={async () => ({ me: { owner: 'emp-empty' }, activity: null, authored: null })}
+    refreshApps={vi.fn()}
+    launch={vi.fn(async () => '')}
+    browse={browse}
+  />)
+
+  expect(await page.findByText('本机文件就地分析')).toBeTruthy()
+  expect(page.getByText('授权云文档与能力中心')).toBeTruthy()
+  expect(page.getByText('发现与申请岗位应用')).toBeTruthy()
+
+  fireEvent.click(page.getByText('授权云文档与能力中心'))
+  fireEvent.click(page.getByText('发现与申请岗位应用'))
+  expect(browse).toHaveBeenCalledTimes(2)
+})
