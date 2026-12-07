@@ -13,6 +13,7 @@
   <a href="README.en.md">English</a> ·
   <a href="https://vibeinging.github.io/dsh-neigong/">项目官网</a> ·
   <a href="https://neigong.mediaprogram.cn">在线体验站</a> ·
+  <a href="https://market.neigong.mediaprogram.cn">严选市场</a> ·
   <a href="https://github.com/vibeinging/dsh-neigong/releases/latest">桌面端下载 (Mac / Win)</a> ·
   <a href="#桌面客户端样板间员工打开就能用">样板间实景</a> ·
   <a href="#接入原理6-个老接口如何-3-分钟长出-ai-工作台">接入原理</a> ·
@@ -27,6 +28,7 @@
   <a href="agent/README.zh.md"><img src="https://img.shields.io/badge/Client-Desktop%20%2F%20Web%20%2F%20CLI-2B302E?style=flat-square&labelColor=171A19" alt="Client: Desktop / Web / CLI" height="20" /></a>
   <a href="platform/deploy/README.md"><img src="https://img.shields.io/badge/Deploy-Single%20Binary%20%2F%20Air--Gapped-10A37F?style=flat-square&labelColor=171A19" alt="Deploy: Single Binary & Air-Gapped" height="20" /></a>
   <a href="https://neigong.mediaprogram.cn"><img src="https://img.shields.io/badge/Live%20Demo-NocoDB%20%2B%20Gitea%201.22-0EA5E9?style=flat-square&labelColor=171A19" alt="Live Demo: NocoDB + Gitea 1.22" height="20" /></a>
+  <a href="https://market.neigong.mediaprogram.cn"><img src="https://img.shields.io/badge/Curated%20Market-42%20Plugins%20%C2%B7%20Read--Only%20%2Fnpm%2F-10A37F?style=flat-square&labelColor=171A19" alt="Curated Market: 42 Plugins · Read-Only /npm/" height="20" /></a>
 </p>
 
 <br />
@@ -45,9 +47,10 @@
   <tr>
     <td width="33%" valign="top">
       <strong>👀 10 秒在线体验（免注册）</strong><br /><br />
-      直接打开 <a href="https://neigong.mediaprogram.cn"><strong>线上体验站</strong></a>：<br />
+      直接打开 <a href="https://neigong.mediaprogram.cn"><strong>线上体验站</strong></a> 与 <a href="https://market.neigong.mediaprogram.cn"><strong>严选市场</strong></a>：<br />
       · 一键免密进入完整企业管理后台与 <code>⌘J</code> AI 助手<br />
-      · 零改源码直连真实 <strong>NocoDB 采购多维库</strong> 与 <strong>Gitea 1.22 代码库</strong>
+      · 零改源码直连真实 <strong>NocoDB 采购多维库</strong> 与 <strong>Gitea 1.22 代码库</strong><br />
+      · 体验端已绑定官方严选市场，支持多源 npm 策略预览
     </td>
     <td width="33%" valign="top">
       <strong>💻 桌面端实景体验（6 大工作台）</strong><br /><br />
@@ -57,7 +60,9 @@
     </td>
     <td width="33%" valign="top">
       <strong>🚀 30 秒内网私有部署</strong><br /><br />
-      一行命令拉起 Docker Compose 或运行单文件 Go 二进制，默认零遥测、零外连：<br />
+      一行命令拉起 Docker Compose 或运行单文件 Go 二进制，默认零遥测、零外呼：<br />
+      · 支持「1 个系统自带读写源 + 多个外部只读源」<br />
+      · 可选一键追加 <a href="https://market.neigong.mediaprogram.cn">内功台严选市场</a>，或纯离线使用<br />
       <a href="#1-启动服务端管理后台与-mcp-网关">查看 Docker / 二进制 / 纯离线部署命令 →</a>
     </td>
   </tr>
@@ -155,7 +160,7 @@
 | **数据与写库安全** | 每套系统单独补权限与审批链路 | 常见共用高权凭据，数据出内网、写库难控 | **数据不出内网 · 密钥 0 落地**：`body_lock` + `ee_jwt` 硬锁部门边界，**写操作默认挂起经真人确认才落库** |
 | **端侧本机融合** | 需另行开发维护桌面客户端 | 纯浏览器沙箱，碰不到员工本机表格与合同 | **推理在端侧**：直读本机 Excel / PDF / 源码 / 纪要，与企业系统实时数据融合并驱动右侧业务看板 |
 | **新场景上线效率** | 需求排期长、跨环境升级脆弱 | 单一对话框，员工仍需回老系统手工录单 | **对话装配 `.ent-app.json` 微应用**（Agent + 实时看板 + 写前确认卡），3 分钟审核热推全员桌面 |
-| **行业装机与安检** | 无统一生态，内网运维成本高 | 社区野插件鱼龙混杂，供应链隐患难控 | **4 套行业装机包** + `neigong-market` **L2/L3 静态安检、`.tar` 纯离线摆渡与账号费用预算控制** |
+| **行业装机与安检** | 无统一生态，内网运维成本高 | 社区野插件鱼龙混杂，供应链隐患难控 | **4 套行业装机包 + 42 个安检验真插件** + `neigong-market`（[在线严选市场](https://market.neigong.mediaprogram.cn)）**L1/L2/L3 分级、系统自带读写源 + 多外部只读源、`.tar` 纯离线摆渡与账号费用预算控制** |
 
 ---
 
@@ -201,14 +206,14 @@ flowchart LR
     subgraph Upstream["企业存量系统与外部生态"]
         ERP["传统系统接口<br/>ERP · 费控 · CRM · NocoDB · Gitea<br/>(REST / OpenAPI / MCP)"]
         LLM["大模型上游<br/>私有化部署 / 商业 API<br/>(OpenAI 兼容)"]
-        MKT["neigong-market 严选 & DSH 生态<br/>4 套行业装机包 · L2/L3 分级<br/>DSH 官方包 · 自定义私服索引"]
+        MKT["neigong-market 严选市场 (可选只读源)<br/>42 精选插件 · 4 行业包 · /npm/<br/>一键对接私有部署 · 零外呼离线摆渡"]
         IDP["组织身份与国内 IM<br/>飞书 · 钉钉 · 企业微信（0 公网端口）<br/>LDAP · OIDC · SCIM 2.0"]
     end
 
     subgraph Server["内功台服务端 platform/（单 Go 二进制 + PostgreSQL）"]
         MCP["企业连接与 MCP 网关 /mcp<br/>SM3/SHA256 签名 · 命名凭据托管<br/>body_lock 锁权 · ee_jwt · 写前确认锁"]
         GW["统一模型网关 /v1<br/>多上游故障转移 · Token & 费用硬上限"]
-        HUB["应用商城与内置 npm 私服<br/>.ent-app.json 预检升级 · L2/L3 扫描<br/>审核队列 · /index/dsh-index.json"]
+        HUB["应用商城与多源 npm 私服<br/>系统自带读写源 + 多外部只读源<br/>.ent-app.json 预检 · L2/L3 扫描 · 审核队列"]
         AIA["AI 管理助手 ⌘J & 全链路审计<br/>对话运维 · 人工确认卡 · 只增不改日志<br/>多级部门 RBAC · 模拟任职预演"]
     end
 
@@ -244,7 +249,7 @@ flowchart LR
 | | **4. 零公网端口 IM 长连接** | 飞书长连接、钉钉 Stream、企业微信智能机器人全部内网主动外连 WebSocket，防火墙零入站口 |
 | **流程与成本安全**<br>*(写前确认 · 算力可控)* | **5. 读写分离 + 写前人工二次确认** | 查数自动提效；提报销、起草请购、改代码、建工单等写操作默认挂起，真人点击确认卡才落库 |
 | | **6. 上架审核 + 模拟目标任职预演** | 部门微应用走审核队列并按部门/项目组/角色精确分发；发布前一键模拟任意岗位可见范围 |
-| | **7. 插件供应链 L2/L3 静态安检** | 自动拦截恶意脚本、硬编码密钥与未鉴权路由，支持 `.tar` 纯离线依赖闭包摆渡审核 |
+| | **7. 插件供应链 L1/L2/L3 静态安检与多源隔离** | 严选 **42 个 SHA-256 锁定插件**（含服务端内嵌 L3 `@dsh-neigong/legacy-probe` 与 MIT 开源加固 `@dsh-neigong/remote-ssh`）；系统自带读写源与多外部只读源隔离，命中 403 吊销不穿透，支持 `.tar` 纯离线摆渡 |
 | | **8. 只增不改审计 + Token/费用双限额** | 对话、MCP 调用、写确认 SHA-256 与热离职拦截全程不可篡改；支持账号级 Token 与人民币费用硬上限 |
 
 <img src="docs/assets/stage-connections.png" alt="企业连接与 MCP 协议网关：OpenAPI / MCP 转译、国密 SM3 托管与 body_lock 锁权" width="100%" />
@@ -256,7 +261,7 @@ flowchart LR
 管理后台围绕 **组织与按岗分发**、**严选市场与供应链安检**、**连接 / 控费 / 全链路审计** 提供一体化治理面板（内置受控 `⌘J` AI 管理助手）：
 
 - **应用治理与模拟任职**：审批部门自建微应用、按组织/角色精细放权，上线前一键模拟目标员工真实可见视图。
-- **内功台严选市场（[`neigong-market/`](neigong-market/README.md)）**：针对社区公共目录 7,424+ 包中良莠不齐的现状，官方精选 **4 套行业一键装机包（23 个真实插件）**，逐包标注 `L2 严选通过` / `L3 高权需审批` 与纯内网可用性，配合 [`audit-build.mjs`](neigong-market/scripts/audit-build.mjs) 锁定 SHA-256 并支持 `.tar` 纯离线摆渡。
+- **内功台严选市场（[在线严选市场](https://market.neigong.mediaprogram.cn) · [`neigong-market/`](neigong-market/README.md)）**：针对社区公共目录 7,424+ 包鱼龙混杂的现状，严选 **42 个安检验真插件**（2 个 L3 官方内嵌包 `@dsh-neigong/legacy-probe` 与 MIT 开源加固的 `@dsh-neigong/remote-ssh`、7 个 `@deepseek-ai/*` 原厂包、33 个社区严选 L2 包）+ **4 套行业装机包 / 5 套微应用模板 / 6 套企业技能**。私有部署端内置 **1 个系统自带读写源**（托管内部发布，永不外泄）并支持配置**多个外部只读源**（如 `market.neigong.mediaprogram.cn/npm`、企业 Nexus、Artifactory、`npmmirror`），从严选市场点击「一键对接到私有部署」仅会追加为外部只读源，互不覆盖；也随时支持零外呼 `.tar` 离线摆渡。
 
 <table>
   <tr>
@@ -265,8 +270,8 @@ flowchart LR
       <img src="docs/assets/stage-governance.png" alt="应用商城权限治理、模拟目标任职可见范围预演与 ⌘J AI 管理助手" width="100%" />
     </td>
     <td width="50%" valign="top">
-      <strong>严选市场（4 套行业装机包 · L2/L3 静态安检）</strong><br /><br />
-      <img src="docs/assets/stage-dsh-market.png" alt="内功台严选市场：按行业一键装机包、L2/L3 静态安检与纯离线摆渡" width="100%" />
+      <strong>严选市场（42 精选插件 · 4 行业包 · 多源只读对接）</strong><br /><br />
+      <img src="docs/assets/stage-dsh-market.png" alt="内功台严选市场：42 个精选安检插件、4 套行业装机包、多外部只读源对接与纯离线摆渡" width="100%" />
     </td>
   </tr>
 </table>
@@ -409,7 +414,7 @@ curl -sSL http://<server>/setup.sh | sh
 | --- | --- | --- | --- |
 | [platform/](platform/README.md) | 企业级 AI 控制平面（单二进制 + 内嵌管理台） | Go 1.27、React 19、Tailwind 4、PostgreSQL | [DSH Neigong (Apache-2.0+)](platform/LICENSE) |
 | [agent/](agent/README.zh.md) | 员工端桌面 / Web / CLI Agent（端侧推理执行） | TypeScript、Node ≥ 24.9、Electron、Python SDK | [MIT（上游）](agent/LICENSE) / [DSH Neigong](LICENSE) |
-| [neigong-market/](neigong-market/README.md) | 内功台严选插件市场（4 套行业装机包 + 安检脚本） | Format-1 `index.json`、`packs.json`、SHA-256 报告 | [DSH Neigong (Apache-2.0+)](LICENSE) |
+| [neigong-market/](neigong-market/README.md) | 内功台严选市场（42 严选插件 · 4 行业包 · [在线站点](https://market.neigong.mediaprogram.cn)） | 只读 `/npm/` 协议、Format-1 `index.json`、SHA-256 报告 | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [integrations/](integrations/README.md) | 真实老系统保权验证中心（Redmine 6 · Gitea 1.22） | Docker Compose + 一键端到端保权脚本（`verify.mjs`） | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [压测与红队实测报告](docs/reports/2026-12-03_real-scenario-stress-test.md) | 6 大真实老系统与并发红队实测全记录 | 动态签名、RS256 `ee_jwt`、30 路并发与 `legacy-probe` | — |
 | [website/index.html](website/index.html) | 项目官网（3D 交互展台 + 8 集视频 · [在线访问](https://vibeinging.github.io/dsh-neigong/)） | 纯静态零外链 HTML/CSS/JS | [DSH Neigong (Apache-2.0+)](LICENSE) |

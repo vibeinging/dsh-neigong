@@ -13,6 +13,7 @@
   <strong>English</strong> ·
   <a href="https://vibeinging.github.io/dsh-neigong/">Live Website</a> ·
   <a href="https://neigong.mediaprogram.cn">Live Sandbox</a> ·
+  <a href="https://market.neigong.mediaprogram.cn">Curated Market</a> ·
   <a href="https://github.com/vibeinging/dsh-neigong/releases/latest">Desktop App (Mac / Win)</a> ·
   <a href="#desktop-client-showroom-ready-from-minute-one">Desktop Showroom</a> ·
   <a href="#how-it-works-6-legacy-apis-to-a-live-ai-workbench-in-3-minutes">How It Works</a> ·
@@ -27,6 +28,7 @@
   <a href="agent/README.md"><img src="https://img.shields.io/badge/Client-Desktop%20%2F%20Web%20%2F%20CLI-2B302E?style=flat-square&labelColor=171A19" alt="Client: Desktop / Web / CLI" height="20" /></a>
   <a href="platform/deploy/README.md"><img src="https://img.shields.io/badge/Deploy-Single%20Binary%20%2F%20Air--Gapped-10A37F?style=flat-square&labelColor=171A19" alt="Deploy: Single Binary & Air-Gapped" height="20" /></a>
   <a href="https://neigong.mediaprogram.cn"><img src="https://img.shields.io/badge/Live%20Demo-NocoDB%20%2B%20Gitea%201.22-0EA5E9?style=flat-square&labelColor=171A19" alt="Live Demo: NocoDB + Gitea 1.22" height="20" /></a>
+  <a href="https://market.neigong.mediaprogram.cn"><img src="https://img.shields.io/badge/Curated%20Market-42%20Plugins%20%C2%B7%20Read--Only%20%2Fnpm%2F-10A37F?style=flat-square&labelColor=171A19" alt="Curated Market: 42 Plugins · Read-Only /npm/" height="20" /></a>
 </p>
 
 <br />
@@ -45,9 +47,10 @@
   <tr>
     <td width="33%" valign="top">
       <strong>👀 10-Second Live Sandbox (No Sign-Up)</strong><br /><br />
-      Open the <a href="https://neigong.mediaprogram.cn"><strong>Public Sandbox</strong></a>:<br />
+      Open the <a href="https://neigong.mediaprogram.cn"><strong>Public Sandbox</strong></a> &amp; <a href="https://market.neigong.mediaprogram.cn"><strong>Curated Market</strong></a>:<br />
       · One-click access to the full Admin Console &amp; <code>⌘J</code> AI assistant<br />
-      · Live unmodified <strong>NocoDB Procurement DB</strong> &amp; <strong>Gitea 1.22</strong> repositories
+      · Live unmodified <strong>NocoDB Procurement DB</strong> &amp; <strong>Gitea 1.22</strong> repositories<br />
+      · Pre-bound to the official market with multi-source npm routing
     </td>
     <td width="33%" valign="top">
       <strong>💻 Full Desktop Showroom (6 Workbenches)</strong><br /><br />
@@ -57,7 +60,9 @@
     </td>
     <td width="33%" valign="top">
       <strong>🚀 Self-Host in 30 Seconds</strong><br /><br />
-      Launch via 1-line Docker Compose or single Go binary—zero telemetry and zero cloud lock-in:<br />
+      Launch via 1-line Docker Compose or single Go binary—zero telemetry &amp; zero outbound calls by default:<br />
+      · Supports <strong>1 built-in read-write registry + N external read-only sources</strong><br />
+      · Optionally connect <a href="https://market.neigong.mediaprogram.cn">neigong-market</a> in 1 click or stay air-gapped<br />
       <a href="#1-start-the-control-plane-admin-console--mcp-gateway">Jump to Docker / Binary / Air-Gap Commands →</a>
     </td>
   </tr>
@@ -155,7 +160,7 @@ Rather than a bare chat window, the DSH Neigong Desktop Client ships a **customi
 | **Data & Write Safety** | Bespoke RBAC & approval plumbing per system | Shared workspace keys, data leaves intranet | **Intranet-only · Zero client secrets**: `body_lock` + `ee_jwt` enforce org scope; **writes pause for human sign-off** |
 | **Local File Fusion** | Requires building & maintaining a desktop app | Browser-only; cannot read local sheets or PDFs | **Local-first execution**: reads local Excel / PDF / code / notes alongside live ERP / CRM panels |
 | **Department Apps** | Slow backlog & fragile cross-env upgrades | Plain chat box; staff still re-type into old UIs | **Skill-assembled `.ent-app.json` micro-apps** (Agent + Live Panels + Confirm Card) pushed in 3 minutes |
-| **Industry Governance** | No unified ecosystem; heavy intranet ops | Unvetted public plugin sprawl & security risks | **4 industry starter packs** + `neigong-market` **L2/L3 static scan, `.tar` offline ferry & per-user spend caps** |
+| **Industry Governance** | No unified ecosystem; heavy intranet ops | Unvetted public plugin sprawl & security risks | **4 industry packs + 42 verified plugins** (`neigong-market` at [market.neigong.mediaprogram.cn](https://market.neigong.mediaprogram.cn)): **L1/L2/L3 tiers, 1 built-in RW + multi external RO registries, `.tar` offline ferry & spend caps** |
 
 ---
 
@@ -201,14 +206,14 @@ flowchart LR
     subgraph Upstream["Legacy Systems & External Ecosystem"]
         ERP["Traditional Business APIs<br/>ERP · Expense · CRM · NocoDB · Gitea<br/>(REST / OpenAPI / MCP)"]
         LLM["Model Providers<br/>Self-Hosted / Commercial<br/>(OpenAI-Compatible)"]
-        MKT["neigong-market Curated & DSH Ecosystem<br/>4 Industry Packs · L2/L3 Tiers<br/>Official Bundles · Custom Index"]
+        MKT["neigong-market Curated Market (Optional RO)<br/>42 Verified Plugins · 4 Packs · /npm/<br/>1-Click Private Connect · Zero-Call-Home Ferry"]
         IDP["Identity & Outbound IM<br/>Feishu · DingTalk · WeCom (0 Public Ports)<br/>LDAP · OIDC · SCIM 2.0"]
     end
 
     subgraph Server["DSH Neigong Control Plane platform/ (Single Go Binary + PostgreSQL)"]
         MCP["Enterprise Connections & MCP Gateway /mcp<br/>SM3/SHA256 Signing · Named Credentials<br/>body_lock Scope · ee_jwt · Write Lock"]
         GW["Unified Model Gateway /v1<br/>Multi-Upstream Failover · Token & Spend Caps"]
-        HUB["App Marketplace & Private npm Registry<br/>.ent-app.json Preflight & Upgrade · L2/L3 Scan<br/>Review Queue · /index/dsh-index.json"]
+        HUB["App Marketplace & Multi-Source npm Registry<br/>1 Built-In Read-Write + Multi External Read-Only<br/>.ent-app.json Preflight · L2/L3 Scan · Review Queue"]
         AIA["AI Admin Assistant ⌘J & Audit<br/>Chat Ops · Approval Cards · Append-Only Logs<br/>Multi-Tier Org RBAC · Role Preview"]
     end
 
@@ -242,7 +247,7 @@ flowchart LR
 | | **4. Zero-Inbound-Port IM Connectors** | Feishu WebSocket, DingTalk Stream & WeCom Bot dial outbound only—no public firewall holes required |
 | **Workflow & Cost Control**<br>*(Write-Gated · Budgeted)* | **5. Read/Write Split + Human Write Lock** | Reads flow automatically; expenses, POs, code edits & tickets pause for explicit human approval |
 | | **6. Review Queue + Role Preview** | Department micro-apps pass approval with org/project/role scoping and one-click "preview as target role" |
-| | **7. L2/L3 Plugin Supply-Chain Scan** | Static scan catches install scripts, hardcoded secrets & unauth routes; supports `.tar` air-gapped ferries |
+| | **7. L1/L2/L3 Supply-Chain Scan & Multi-Source Isolation** | Curates **42 SHA-256-locked plugins** (including server-embedded L3 `@dsh-neigong/legacy-probe` & MIT-hardened `@dsh-neigong/remote-ssh`); built-in read-write scope isolation, fail-closed 403 revocations & `.tar` air-gapped ferries |
 | | **8. Append-Only Audit + Token & Cost Caps** | Immutable logs for chats, MCP writes & revocations plus hard per-user token and yuan spend ceilings |
 
 <img src="docs/assets/stage-connections.png" alt="Enterprise Connections & MCP Gateway: OpenAPI/MCP wrap, SM3 signing, and body_lock scope enforcement" width="100%" />
@@ -252,7 +257,7 @@ flowchart LR
 ## Control Plane: Built to Stay Governed After Rollout
 
 - **App Governance & Role Preview**: Review department apps, scope visibility by org/project/role, preview exact employee visibility, and operate safely via the governed `⌘J` AI Admin Assistant.
-- **Curated Enterprise Market ([`neigong-market/`](neigong-market/README.md))**: Curates **4 one-click industry starter packs (23 verified plugins)** out of 7,424+ uneven public packages, tagged with `L2 Curated` / `L3 Elevated` and air-gap readiness, SHA-256 locked via [`audit-build.mjs`](neigong-market/scripts/audit-build.mjs).
+- **Curated Enterprise Market ([Online Market](https://market.neigong.mediaprogram.cn) · [`neigong-market/`](neigong-market/README.md))**: Curates **42 verified plugins** (2 embedded L3 official packages `@dsh-neigong/legacy-probe` & MIT-hardened `@dsh-neigong/remote-ssh`, 7 official `@deepseek-ai/*` packages, and 33 audited L2 community plugins) + **4 industry packs / 5 app templates / 6 skills**. Each private deployment includes **1 built-in read-write registry** (internal scopes, never proxied out) plus **multiple configurable external read-only sources** (`market.neigong.mediaprogram.cn/npm`, Nexus, Artifactory, `npmmirror`)—one-click market binding appends without overwriting existing upstreams, and `.tar` offline ferry stays always available.
 
 <table>
   <tr>
@@ -261,8 +266,8 @@ flowchart LR
       <img src="docs/assets/stage-governance.png" alt="App marketplace governance, role preview, and AI Admin Assistant" width="100%" />
     </td>
     <td width="50%" valign="top">
-      <strong>Curated Market (4 Industry Packs · L2/L3 Scan)</strong><br /><br />
-      <img src="docs/assets/stage-dsh-market.png" alt="Curated neigong-market industry packs, L2/L3 static scan, and offline ferry" width="100%" />
+      <strong>Curated Market (42 Verified Plugins · 4 Packs · Multi-Source)</strong><br /><br />
+      <img src="docs/assets/stage-dsh-market.png" alt="Curated neigong-market: 42 verified plugins, 4 industry packs, multi external read-only sources and offline ferry" width="100%" />
     </td>
   </tr>
 </table>
@@ -405,7 +410,7 @@ Automatically configures device-code login, model gateway, MCP connections, and 
 | --- | --- | --- | --- |
 | [platform/](platform/README.md) | Enterprise AI control plane (single binary + embedded admin UI) | Go 1.27, React 19, Tailwind 4, PostgreSQL | [DSH Neigong (Apache-2.0+)](platform/LICENSE) |
 | [agent/](agent/README.md) | Employee desktop / web / CLI agent (local reasoning & tools) | TypeScript, Node ≥ 24.9, Electron, Python SDK | [MIT (upstream)](agent/LICENSE) / [DSH Neigong](LICENSE) |
-| [neigong-market/](neigong-market/README.md) | Curated enterprise plugin market (4 industry packs + auditor) | Format-1 `index.json`, `packs.json`, SHA-256 report | [DSH Neigong (Apache-2.0+)](LICENSE) |
+| [neigong-market/](neigong-market/README.md) | Curated enterprise market (42 verified plugins · 4 packs · [Live Site](https://market.neigong.mediaprogram.cn)) | Read-only `/npm/`, Format-1 `index.json`, SHA-256 report | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [integrations/](integrations/README.md) | Verified legacy system integrations (Redmine 6 · Gitea 1.22) | Docker Compose + reproducible E2E suites (`verify.mjs`) | [DSH Neigong (Apache-2.0+)](LICENSE) |
 | [Stress & Red-Team Report](docs/reports/2026-12-03_real-scenario-stress-test.md) | 6 real legacy scenarios & high-intensity red-team dossier | Dynamic signing, RS256 `ee_jwt`, 30-way quota & `legacy-probe` | — |
 | [website/index.html](website/index.html) | Interactive 3D website + 8 videos (ZH/EN · [Live Site](https://vibeinging.github.io/dsh-neigong/)) | Self-contained static HTML/CSS/JS | [DSH Neigong (Apache-2.0+)](LICENSE) |

@@ -3346,6 +3346,7 @@
         <a href="#security" class="nav-link" data-nav="security" data-i18n="navSecurity">安全体系</a>
         <a href="#product" class="nav-link" data-nav="product" data-i18n="navProduct">产品实景</a>
         <a href="#deploy" class="nav-link" data-nav="deploy" data-i18n="navDeploy">内网部署</a>
+        <a href="https://market.neigong.mediaprogram.cn" target="_blank" rel="noopener" class="nav-link" data-i18n="navMarket">严选市场 ↗</a>
       </nav>
 
       <div class="header-actions">
@@ -3371,6 +3372,7 @@
 
           <div class="hero-ctas">
             <a href="https://neigong.mediaprogram.cn" target="_blank" rel="noopener" class="btn-primary" data-i18n="heroDemo">立即在线体验 ↗</a>
+            <a href="https://market.neigong.mediaprogram.cn" target="_blank" rel="noopener" class="btn-secondary" data-i18n="heroMarket">逛严选市场 ↗</a>
             <a href="#deploy" class="btn-secondary" data-i18n="heroPrimary">下载桌面客户端</a>
             <a href="#scenarios" class="btn-secondary" data-i18n="heroSecondary">选场景看视频</a>
           </div>
@@ -4167,10 +4169,10 @@
 
               <div class="sec-item">
                 <div class="sec-item-top">
-                  <span class="sec-item-title"><span class="sec-item-dot" aria-hidden="true"></span><span data-i18n="secF3Title">插件供应链 L2 / L3 静态安检</span></span>
+                  <span class="sec-item-title"><span class="sec-item-dot" aria-hidden="true"></span><span data-i18n="secF3Title">插件供应链 L1/L2/L3 安检与多源隔离</span></span>
                   <button type="button" class="sec-proof-btn" data-sec-prod="market" data-i18n="secF3Btn">查看严选安检 →</button>
                 </div>
-                <p class="sec-item-desc" data-i18n="secF3Desc">官方 L3 严选包随服务端内嵌支持纯离线装入，社区 L2 行业包与自研技能入库前自动执行恶意命令、密钥与权限静态扫描，并支持 DMZ .tar 离线摆渡审核。</p>
+                <p class="sec-item-desc" data-i18n="secF3Desc">严选 42 个 SHA-256 锁定插件（含服务端内嵌 L3 老系统勘测与加固 SSH），支持系统自带读写源与多外部只读源按序回源（403 吊销不穿透）及 DMZ .tar 离线摆渡。</p>
               </div>
 
               <div class="sec-item">
@@ -4242,9 +4244,9 @@
                     </span>
                     <span class="ci-name" data-i18n="prodModMarketName">行业严选与供应链安检</span>
                   </div>
-                  <span class="ci-dur" data-i18n="prodModMarketDur">4 行业包</span>
+                  <span class="ci-dur" data-i18n="prodModMarketDur">42 插件 · 4 包</span>
                 </div>
-                <div class="ci-pain" data-i18n="prodModMarketDesc">neigong-market 一键装机，L2/L3 静态安检与离线 .tar 摆渡</div>
+                <div class="ci-pain" data-i18n="prodModMarketDesc">market.neigong.mediaprogram.cn 一键对接，系统读写源 + 多外部只读源与离线 .tar 摆渡</div>
               </button>
 
               <button type="button" class="company-item" data-prod-mod="gov" aria-pressed="false">
@@ -4352,6 +4354,36 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           <div class="terminal-head">
             <span class="terminal-title">
               <div class="mac-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <span data-i18n="marketCardTitle">严选插件市场（可选外部只读源 · 默认零外呼，一键追加对接）</span>
+            </span>
+            <div class="terminal-actions">
+              <button type="button" class="copy-btn" data-copy-target="market-npm-code" data-i18n="copyCmd">复制</button>
+              <a href="https://market.neigong.mediaprogram.cn" target="_blank" rel="noopener" class="copy-btn" style="color:#2fd4a8;border-color:rgba(47,212,168,0.35);" data-i18n="marketCardOpen">访问严选市场 ↗</a>
+            </div>
+          </div>
+          <div class="terminal-body">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:12px;">
+              <div style="border:1px solid rgba(47,212,168,0.28);background:rgba(16,163,127,0.08);border-radius:10px;padding:10px 12px;">
+                <div style="font-size:12px;font-weight:600;color:#2fd4a8;" data-i18n="marketSrcRwTitle">1. 系统自带读写源（私有端内置）</div>
+                <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;" data-i18n="marketSrcRwDesc">托管 @company 等内部作用域发布与安装，可读可写、永不外泄。</div>
+              </div>
+              <div style="border:1px solid var(--border-subtle);background:rgba(255,255,255,0.03);border-radius:10px;padding:10px 12px;">
+                <div style="font-size:12px;font-weight:600;color:var(--text-primary);" data-i18n="marketSrcRoTitle">2. 外部只读源（可配置多个并行共存）</div>
+                <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;" data-i18n="marketSrcRoDesc">严选市场「对接到私有部署」仅追加本源为外部只读源，与企业 Nexus / npmmirror 共存不覆盖。</div>
+              </div>
+            </div>
+            <pre class="code-pre" id="market-npm-code">https://market.neigong.mediaprogram.cn/npm/</pre>
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px;">
+              <p class="terminal-note" style="margin:0;" data-i18n="marketCardNote">收录 42 个安检验真插件 · 4 套行业装机包 · 5 套模板 · 6 套技能；强内网亦可不绑定，直接下载 .tar 离线摆渡。</p>
+              <a href="https://neigong.mediaprogram.cn/admin/registry" target="_blank" rel="noopener" class="copy-btn" data-i18n="marketCardDemoRegistry">查看体验站多源配置 ↗</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="terminal-card" style="margin-top:20px;">
+          <div class="terminal-head">
+            <span class="terminal-title">
+              <div class="mac-dots" aria-hidden="true"><span></span><span></span><span></span></div>
               <span data-i18n="desktopDlTitle">桌面客户端下载（macOS / Windows · 预置体验版 + 纯净企业标准版）</span>
             </span>
             <a href="https://github.com/vibeinging/dsh-neigong/releases/latest" target="_blank" rel="noopener" class="copy-btn" data-i18n="desktopDlAll">全部 6 个安装包 ↗</a>
@@ -4423,6 +4455,7 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
         </div>
 
         <div class="community-links">
+          <a class="community-pill" href="https://market.neigong.mediaprogram.cn" target="_blank" rel="noopener" data-i18n="commMarket">内功台严选市场（42 精选插件）→</a>
           <a class="community-pill" href="https://github.com/vibeinging/dsh-neigong/discussions" target="_blank" rel="noopener" data-i18n="commDisc">GitHub Discussions 讨论区 →</a>
           <a class="community-pill" href="https://github.com/vibeinging/dsh-neigong/issues" target="_blank" rel="noopener" data-i18n="commIssues">GitHub Issues 反馈 →</a>
         </div>
@@ -4447,7 +4480,7 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
       </div>
 
       <div class="footer-meta" data-i18n="footerMeta">
-        <a href="https://github.com/vibeinging/dsh-neigong" target="_blank" rel="noopener">GitHub 源码</a> · 采用 <a href="https://github.com/vibeinging/dsh-neigong/blob/main/LICENSE" target="_blank" rel="noopener">DSH Neigong Open Source License</a>（Apache-2.0 + 商业附加条款：企业内部自用免费，禁换皮转售与对外商用托管）；上游致谢
+        <a href="https://github.com/vibeinging/dsh-neigong" target="_blank" rel="noopener">GitHub 源码</a> · <a href="https://market.neigong.mediaprogram.cn" target="_blank" rel="noopener">严选市场</a> · 采用 <a href="https://github.com/vibeinging/dsh-neigong/blob/main/LICENSE" target="_blank" rel="noopener">DSH Neigong Open Source License</a>（Apache-2.0 + 商业附加条款：企业内部自用免费，禁换皮转售与对外商用托管）；上游致谢
         <a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener">DSH</a>（MIT）与
         <a href="https://github.com/hikariming/dsh-ee" target="_blank" rel="noopener">dsh-ee</a>（Apache-2.0）。
       </div>
@@ -4490,10 +4523,12 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           navSecurity: '安全体系',
           navProduct: '产品实景',
           navDeploy: '内网部署',
+          navMarket: '严选市场 ↗',
           navStart: '开始部署',
           heroTitle: '企业私有化 AI 智能体系统，<br>接得进所有传统系统，搭得出各部门新应用',
           heroSub: '开源内网部署，省去几十万外包开发：一边快速接入企业现有 ERP、费控、CRM，让传统系统原地拥有 AI 能力；一边通过对话与严选行业包，几分钟上线核票、比价、内容审片、代码排障等新场景；数据与密钥不出内网，权限与算力全可控。',
           heroDemo: '立即在线体验 ↗',
+          heroMarket: '逛严选市场 ↗',
           heroPrimary: '下载桌面客户端',
           heroSecondary: '选场景看视频',
           whyEyebrow: 'WHY NEIGONG · 为什么叫内功台',
@@ -4636,9 +4671,9 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           secF2Title: '应用上架审核 + 模拟任职预演',
           secF2Btn: '查看审核队列 →',
           secF2Desc: '部门自建应用须进入审批队列并精确限定部门/角色共享范围；发版前可一键「模拟目标任职」预演员工实际可见边界。',
-          secF3Title: '插件供应链 L2 / L3 静态安检',
+          secF3Title: '插件供应链 L1/L2/L3 安检与多源隔离',
           secF3Btn: '查看严选安检 →',
-          secF3Desc: '官方 L3 严选包随服务端内嵌支持纯离线装入，社区 L2 行业包与自研技能入库前自动执行恶意命令、密钥与权限静态扫描，并支持 DMZ .tar 离线摆渡审核。',
+          secF3Desc: '严选 42 个 SHA-256 锁定插件（含服务端内嵌 L3 老系统勘测与加固 SSH），支持系统自带读写源与多外部只读源按序回源（403 吊销不穿透）及 DMZ .tar 离线摆渡。',
           secF4Title: '数据库级只增不改审计 + 算力控费',
           secF4Btn: '查看审计日志 →',
           secF4Desc: 'PostgreSQL 引擎级触发器强制只增不改：管理操作、后台 AI 助手对话、传统系统调用与写单确认全程留痕（员工端本地对话不出电脑），配合账号级 Token 与人民币费用双限额管控，做到出事可查、成本可控。',
@@ -4653,8 +4688,8 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           prodModAppsDur: '3 视图',
           prodModAppsDesc: '审核上架、模拟目标任职预演，员工端只出现获批能力',
           prodModMarketName: '行业严选与供应链安检',
-          prodModMarketDur: '4 行业包',
-          prodModMarketDesc: 'neigong-market 一键装机，L2/L3 静态安检与离线 .tar 摆渡',
+          prodModMarketDur: '42 插件 · 4 包',
+          prodModMarketDesc: 'market.neigong.mediaprogram.cn 一键对接，系统读写源 + 多外部只读源与离线 .tar 摆渡',
           prodModGovName: '连接、算力控费与审计',
           prodModGovDur: '5 视图',
           prodModGovDesc: '模型 Token 月报、只增不改审计、接口零密钥托管与零公网 IM',
@@ -4672,6 +4707,14 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           termServerBinaryNote: '单文件 Go 二进制内嵌管理台、接入插件与 L3 官方扩展，零运行时依赖；需连接已有 PostgreSQL 数据库。',
           termClientTitle: '员工端（本地工作台一条命令接入）',
           termClientNote: '将 <server> 替换为企业内网地址（Windows PowerShell 执行 irm http://<server>/setup.ps1 | iex），自动完成设备码绑定与私服索引配置，零密钥落地。',
+          marketCardTitle: '严选插件市场（可选外部只读源 · 默认零外呼，一键追加对接）',
+          marketCardOpen: '访问严选市场 ↗',
+          marketSrcRwTitle: '1. 系统自带读写源（私有端内置）',
+          marketSrcRwDesc: '托管 @company 等内部作用域发布与安装，可读可写、永不外泄。',
+          marketSrcRoTitle: '2. 外部只读源（可配置多个并行共存）',
+          marketSrcRoDesc: '严选市场「对接到私有部署」仅追加本源为外部只读源，与企业 Nexus / npmmirror 共存不覆盖。',
+          marketCardNote: '收录 42 个安检验真插件 · 4 套行业装机包 · 5 套模板 · 6 套技能；强内网亦可不绑定，直接下载 .tar 离线摆渡。',
+          marketCardDemoRegistry: '查看体验站多源配置 ↗',
           desktopDlTitle: '桌面客户端下载（macOS / Windows · 预置体验版 + 纯净企业标准版）',
           desktopDlAll: '全部 6 个安装包 ↗',
           desktopDlDemoLabel: '✨ 预置体验版（内置体验站地址 · 飞书群公告获取体验口令，自动开通独立账号）',
@@ -4695,9 +4738,10 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           commWechatTitle: '添加作者微信反馈交流',
           commWechatDesc: '欢迎提交产品建议、Bug 反馈，或备注「内功台」沟通私有化部署、老系统定制接入与商业授权。',
           commZoomHint: '悬停或点击放大扫码 ↗',
+          commMarket: '内功台严选市场（42 精选插件）→',
           commDisc: 'GitHub Discussions 讨论区 →',
           commIssues: 'GitHub Issues 反馈 →',
-          footerMeta: '<a href="https://github.com/vibeinging/dsh-neigong" target="_blank" rel="noopener">GitHub 源码</a> · 采用 <a href="https://github.com/vibeinging/dsh-neigong/blob/main/LICENSE" target="_blank" rel="noopener">DSH Neigong Open Source License</a>（Apache-2.0 + 商业附加条款：企业内部自用免费，禁换皮转售与对外商用托管）；上游致谢 <a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener">DSH</a>（MIT）与 <a href="https://github.com/hikariming/dsh-ee" target="_blank" rel="noopener">dsh-ee</a>（Apache-2.0）。'
+          footerMeta: '<a href="https://github.com/vibeinging/dsh-neigong" target="_blank" rel="noopener">GitHub 源码</a> · <a href="https://market.neigong.mediaprogram.cn" target="_blank" rel="noopener">严选市场</a> · 采用 <a href="https://github.com/vibeinging/dsh-neigong/blob/main/LICENSE" target="_blank" rel="noopener">DSH Neigong Open Source License</a>（Apache-2.0 + 商业附加条款：企业内部自用免费，禁换皮转售与对外商用托管）；上游致谢 <a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener">DSH</a>（MIT）与 <a href="https://github.com/hikariming/dsh-ee" target="_blank" rel="noopener">dsh-ee</a>（Apache-2.0）。'
         },
         en: {
           brandName: 'DSH Neigong',
@@ -4707,10 +4751,12 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           navSecurity: 'Security',
           navProduct: 'Product',
           navDeploy: 'Self-Host',
+          navMarket: 'Curated Market ↗',
           navStart: 'Deploy',
           heroTitle: 'Enterprise Private AI Agent System.<br>Connect existing systems. Build any new AI app.',
           heroSub: 'Open-source &amp; self-hosted, without costly custom dev: connect existing ERP, Finance &amp; CRM to add AI capabilities in place, and launch new workflows for audit, procurement, video &amp; R&amp;D in minutes—keeping data, secrets, permissions &amp; spend inside your intranet.',
           heroDemo: 'Tour Live Sandbox ↗',
+          heroMarket: 'Curated Market ↗',
           heroPrimary: 'Download Desktop App',
           heroSecondary: 'Watch Scenario Demos',
           whyEyebrow: 'WHY NEIGONG · INTERNAL STRENGTH',
@@ -4853,9 +4899,9 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           secF2Title: 'App Review Queue & Role Simulation',
           secF2Btn: 'Review Queue →',
           secF2Desc: 'Department apps require admin approval with strict org/role audience scopes—preview exact visibility via Simulated Role before release.',
-          secF3Title: 'L2 / L3 Supply-Chain Static Scan',
+          secF3Title: 'L1/L2/L3 Supply-Chain Scan & Multi-Source Isolation',
           secF3Btn: 'Market Scan →',
-          secF3Desc: 'Official L3 curated packages ship embedded for offline install; community L2 packs and custom skills pass automated secret, lifecycle-script & permission scans with DMZ .tar ferry.',
+          secF3Desc: 'Curates 42 SHA-256-locked plugins (including embedded L3 Legacy Probe & hardened SSH), with built-in read-write scope isolation, fail-closed 403 revocations across multiple external read-only sources, and DMZ .tar offline ferry.',
           secF4Title: 'DB-Enforced Append-Only Audit & Token Control',
           secF4Btn: 'Audit Logs →',
           secF4Desc: 'PostgreSQL triggers block UPDATE/DELETE/TRUNCATE on audit logs: admin actions, console AI chats, legacy API calls & write sign-offs stay immutable (employee desktop chats stay local), paired with hard per-user token and yuan spend ceilings.',
@@ -4870,8 +4916,8 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           prodModAppsDur: '3 Views',
           prodModAppsDesc: 'Review queues, simulated role preview & scoped staff Capability Center',
           prodModMarketName: 'Curated Industry Market',
-          prodModMarketDur: '4 Packs',
-          prodModMarketDesc: 'neigong-market starter packs, L2/L3 static scan & offline .tar ferry',
+          prodModMarketDur: '42 Plugins · 4 Packs',
+          prodModMarketDesc: '1-click bind to market.neigong.mediaprogram.cn: built-in RW + multi external RO sources & .tar ferry',
           prodModGovName: 'Connectors, Spend & Audit',
           prodModGovDur: '5 Views',
           prodModGovDesc: 'Token budgets, append-only audit, zero-secret APIs & outbound IM',
@@ -4889,6 +4935,14 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           termServerBinaryNote: 'Single Go binary embeds the web UI, connect plugin, and L3 official pack with zero runtime dependencies; connects to your existing PostgreSQL.',
           termClientTitle: 'Employee Client (One-Line Onboarding)',
           termClientNote: 'Replace <server> with your intranet URL (Windows PowerShell: irm http://<server>/setup.ps1 | iex). Syncs workbenches with zero secrets on employee laptops.',
+          marketCardTitle: 'Curated Plugin Market (Optional External Read-Only · Zero Call-Home by Default)',
+          marketCardOpen: 'Visit Curated Market ↗',
+          marketSrcRwTitle: '1. Built-In Read-Write Source (Private Host)',
+          marketSrcRwDesc: 'Hosts internal scopes (@company/*) for staff publish & install—read-write, never proxied out.',
+          marketSrcRoTitle: '2. External Read-Only Sources (Multiple Coexist)',
+          marketSrcRoDesc: '1-click connect appends this market as an external read-only source alongside Nexus / npmmirror without overwriting.',
+          marketCardNote: '42 verified plugins · 4 industry packs · 5 templates · 6 skills; air-gapped teams can skip binding and download .tar ferries directly.',
+          marketCardDemoRegistry: 'Inspect Multi-Source Demo ↗',
           desktopDlTitle: 'Desktop App Downloads (macOS / Windows · Trial-Code Demo + Clean Enterprise)',
           desktopDlAll: 'All 6 Installers ↗',
           desktopDlDemoLabel: '✨ Live Demo Edition (Pre-pointed to Sandbox · Auto-start via Feishu Group Passcode)',
@@ -4912,9 +4966,10 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
           commWechatTitle: 'WeChat (Feedback & Enterprise)',
           commWechatDesc: 'Share product feedback, bug reports, or add with note "Neigong" for self-hosting support, enterprise POCs, and commercial licensing.',
           commZoomHint: 'Hover or click to enlarge ↗',
+          commMarket: 'Curated Plugin Market (42 Verified Plugins) →',
           commDisc: 'GitHub Discussions →',
           commIssues: 'GitHub Issues →',
-          footerMeta: '<a href="https://github.com/vibeinging/dsh-neigong" target="_blank" rel="noopener">GitHub Repo</a> · Licensed under the <a href="https://github.com/vibeinging/dsh-neigong/blob/main/LICENSE" target="_blank" rel="noopener">DSH Neigong Open Source License</a> (Apache-2.0 with Additional Conditions: free for internal enterprise use; commercial SaaS &amp; white-label resale require a Commercial License). Thanks to <a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener">DSH</a> (MIT) &amp; <a href="https://github.com/hikariming/dsh-ee" target="_blank" rel="noopener">dsh-ee</a> (Apache-2.0).'
+          footerMeta: '<a href="https://github.com/vibeinging/dsh-neigong" target="_blank" rel="noopener">GitHub Repo</a> · <a href="https://market.neigong.mediaprogram.cn" target="_blank" rel="noopener">Curated Market</a> · Licensed under the <a href="https://github.com/vibeinging/dsh-neigong/blob/main/LICENSE" target="_blank" rel="noopener">DSH Neigong Open Source License</a> (Apache-2.0 with Additional Conditions: free for internal enterprise use; commercial SaaS &amp; white-label resale require a Commercial License). Thanks to <a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener">DSH</a> (MIT) &amp; <a href="https://github.com/hikariming/dsh-ee" target="_blank" rel="noopener">dsh-ee</a> (Apache-2.0).'
         }
       };
 
@@ -5136,7 +5191,7 @@ cd dsh-neigong-deploy &amp;&amp; ./install.sh pg</pre>
         apps: { mod: 'apps', zh: '应用商城管理 · 模拟任职', en: 'App Marketplace · Role Preview' },
         review: { mod: 'apps', zh: '部门应用审核 · 共享范围', en: 'Review Queue · Audience Scope' },
         cap: { mod: 'apps', zh: '员工能力中心 · 获批目录', en: 'Employee Capability Center' },
-        market: { mod: 'market', zh: '内功台严选市场（neigong-market · L2/L3 静态安检）', en: 'Neigong Curated Market (neigong-market · L2/L3)' },
+        market: { mod: 'market', zh: '内功台严选市场（42 插件 · 4 行业包 · 多外部只读源对接）', en: 'Neigong Curated Market (42 Plugins · 4 Packs · Multi-Source)' },
         usage: { mod: 'gov', zh: '模型用量 · Token 月报', en: 'Model Usage · Monthly Report' },
         audit: { mod: 'gov', zh: '全程审计 · 只增不改', en: 'Audit Logs · Append-Only' },
         conn: { mod: 'gov', zh: '企业连接 · MCP 网关', en: 'Connections · MCP Gateway' },
