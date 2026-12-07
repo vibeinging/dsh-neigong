@@ -931,14 +931,22 @@ export interface Scope {
 // 微应用在 Agent 终端右侧栏里的业务工作台，结构见 docs/workbench-panels.md；服务端负责完整校验
 export interface WorkbenchAction {
   label: string;
-  prompt: string;
+  prompt?: string;
   /** 表单提交到应用自带的表：直接插入一行，不经过 AI */
   table?: string;
+  /** 行按钮：直接改这一行的字段 */
+  set?: Record<string, unknown>;
+  /** 行按钮：删除这一行 */
+  delete?: boolean;
+  confirm?: string;
+  tone?: string;
 }
 
 export interface WorkbenchWidget {
   type: "metric" | "table" | "chart" | "checklist" | "form" | "actions" | "markdown" | "heading" | "board";
   title?: string;
+  width?: "full" | "wide" | "half" | "third" | "quarter";
+  home?: boolean;
   text?: string;
   /** 写 table 是应用自带的表，和 connection / tool 二选一 */
   source?: { connection?: string; tool?: string; table?: string; args?: Record<string, unknown> };
@@ -1158,6 +1166,8 @@ export interface ConnExtension {
   version: string;
   digest: string;
   manifest: string;
+  kind?: string;
+  service_url?: string;
   /** 管理员统一设置的参数值（fill: admin） */
   admin?: Record<string, unknown>;
 }

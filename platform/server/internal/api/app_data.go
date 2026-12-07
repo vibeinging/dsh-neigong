@@ -1120,7 +1120,11 @@ func appWorkbenchForAgent(slug string, wb *appWorkbench, u *store.User) *appWork
 			_ = json.Unmarshal(src.Args, &args)
 			args["app"], args["table"] = slug, src.Table
 			raw, _ := json.Marshal(args)
-			out.Panes[pi].Widgets[wi].Source = &wbSource{Connection: appConn, Tool: "rows", Args: raw, Table: src.Table}
+			w := &out.Panes[pi].Widgets[wi]
+			w.Source = &wbSource{Connection: appConn, Tool: "rows", Args: raw, Table: src.Table}
+			if w.Rows == "" && (w.Type == "table" || w.Type == "chart" || w.Type == "checklist") {
+				w.Rows = "items"
+			}
 		}
 	}
 	return &out

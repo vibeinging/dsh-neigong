@@ -72,6 +72,12 @@ func (a *connAuth) headerOf() string {
 		return ""
 	case a.Type == "header":
 		return http.CanonicalHeaderKey(a.Header)
+	case a.Type == "signature":
+		h := "X-Auth-Code"
+		if a.Sign != nil && strings.TrimSpace(a.Sign.SignHeader) != "" {
+			h = a.Sign.SignHeader
+		}
+		return http.CanonicalHeaderKey(h)
 	}
 	return "Authorization"
 }
@@ -167,6 +173,9 @@ func (s *Server) userAuthHeader(ctx context.Context, a *store.Asset, sp *assetSp
 		}
 		value = tok
 	case userAuthSecret:
+		if v.user == nil {
+			return nil, errNeedCredential
+		}
 		enc, err := s.store.UserCredential(ctx, v.user.ID, a.ID)
 		if err != nil {
 			return nil, err
@@ -194,6 +203,9 @@ func (s *Server) userAuthHeader(ctx context.Context, a *store.Asset, sp *assetSp
 	// 服务扩展：员工在源系统的凭据和管理员的配置另放请求头
 	switch u.Extra {
 	case userAuthSecret:
+		if v.user == nil {
+			return nil, errNeedCredential
+		}
 		enc, err := s.store.UserCredential(ctx, v.user.ID, a.ID)
 		if err != nil {
 			return nil, err

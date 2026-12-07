@@ -9,7 +9,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -105,23 +107,49 @@ func (s *Server) connHeader(ctx context.Context, assetID int64, sp *assetSpec, o
 
 func (s *Server) connHTTP(sp *assetSpec) *http.Client {
 	t := defaultConnTimeout
-	if sp.TimeoutSec > 0 {
+	if sp != nil && sp.TimeoutSec > 0 {
 		t = time.Duration(sp.TimeoutSec) * time.Second
 	}
 	base := s.upstream
-	return &http.Client{Transport: base.Transport, Timeout: t, CheckRedirect: sameHostRedirect}
+	return &http.Client{Transport: base.Transport, Timeout: t, CheckRedirect: redirectPolicy(sp)}
 }
 
-// sameHostRedirect 不跟随跳到别的主机的重定向。Go 只会在跨域时去掉 Authorization，
+// sameHostRedirect 不跟随跳到别的主机或从 HTTPS 降级到 HTTP 的重定向。Go 只会在跨域时去掉 Authorization，
 // 自定义请求头（X-API-Key、放员工身份的头）会原样带过去；上游一个重定向就能把凭据送到别处。
 func sameHostRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 5 {
 		return errors.New("重定向次数太多")
 	}
-	if req.URL.Host != via[0].URL.Host {
+	if strings.EqualFold(via[0].URL.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https") {
+		return errors.New("上游试图把 HTTPS 请求重定向到非 HTTPS 地址，为了不泄露凭据，已停止")
+	}
+	if !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
 		return fmt.Errorf("上游把请求重定向到了另一个地址（%s），为了不把凭据带过去，已停止", req.URL.Host)
 	}
 	return nil
+}
+
+func redirectPolicy(sp *assetSpec) func(*http.Request, []*http.Request) error {
+	if sp == nil || sp.Extension == nil {
+		return sameHostRedirect
+	}
+	return func(req *http.Request, via []*http.Request) error {
+		if err := sameHostRedirect(req, via); err != nil {
+			return err
+		}
+		target := (&url.URL{Scheme: req.URL.Scheme, Host: req.URL.Host, Path: req.URL.Path}).String()
+		var allowed []string
+		if sp.URL != "" {
+			allowed = append(allowed, sp.URL)
+		}
+		if m, err := sp.Extension.manifest(); err == nil {
+			allowed = append(allowed, m.Servers...)
+		}
+		if len(allowed) > 0 && !slices.ContainsFunc(allowed, func(s string) bool { return extension.UnderServer(target, s) }) {
+			return fmt.Errorf("上游把请求重定向到了允许路径范围之外的地址（%s），已停止", req.URL.Path)
+		}
+		return nil
+	}
 }
 
 // connCaller 是这一次调用的发起人。放在 context 里交给上游客户端：带员工身份的连接每人缓存一个客户端，
@@ -302,7 +330,11 @@ func (s *Server) syncConnectionTools(ctx context.Context, id int64, v viewer, ba
 func (s *Server) callConnectionTool(ctx context.Context, a *store.Asset, t *store.ConnectionTool, v viewer, base string, args json.RawMessage) json.RawMessage {
 	start := time.Now()
 	result, mode, ext, err := s.doConnectionCall(ctx, a, t, v, base, args)
-	call := store.ConnectionCall{AssetID: a.ID, Tool: t.Name, UserID: v.user.ID, OK: err == nil, LatencyMS: int(time.Since(start).Milliseconds()), AuthMode: mode, Extension: ext}
+	var uid int64
+	if v.user != nil {
+		uid = v.user.ID
+	}
+	call := store.ConnectionCall{AssetID: a.ID, Tool: t.Name, UserID: uid, OK: err == nil, LatencyMS: int(time.Since(start).Milliseconds()), AuthMode: mode, Extension: ext}
 	// 记下这次用的是哪一份命名共享凭据（空是原连接默认的那一份）
 	if lv, metaErr := s.store.LiveAssetVersion(ctx, a.ID); metaErr == nil {
 		call.SharedName = sharedNameOf(parseSpec(lv.Spec))
@@ -510,6 +542,17 @@ func (s *Server) doConnectionCall(ctx context.Context, a *store.Asset, t *store.
 				return mapped, mode, ext, nil
 			}
 		}
+		if sp.Extension != nil {
+			if m, err := sp.Extension.manifest(); err == nil {
+				if mt := m.Tool(t.Name); mt != nil && len(mt.Keep) > 0 {
+					if filtered, ferr := filterMCPResult(res, mt.Keep); ferr != nil {
+						return nil, mode, ext, ferr
+					} else {
+						res = filtered
+					}
+				}
+			}
+		}
 		return limitMCPResult(res, connResultLimit), mode, ext, nil
 	case "openapi":
 		var op openapi.Operation
@@ -547,6 +590,9 @@ func (s *Server) doConnectionCall(ctx context.Context, a *store.Asset, t *store.
 		if err := applyBodyLockWithUser(sp, v, uv, m, op); err != nil {
 			return nil, mode, ext, err
 		}
+		if sp.Inject != nil && len(sp.Inject.QueryLock) > 0 {
+			appendLockedQueryParams(&op, m, sp.Inject.QueryLock)
+		}
 		h, err := s.connHeader(ctx, a.ID, sp, nil)
 		if err != nil {
 			return nil, mode, ext, err
@@ -569,6 +615,9 @@ func (s *Server) doConnectionCall(ctx context.Context, a *store.Asset, t *store.
 			return nil, mode, ext, err
 		}
 		if status < 400 && len(keep) > 0 {
+			if len(body) > 4<<20 {
+				return nil, mode, ext, errors.New("响应超过 4 MiB 上限，为防止绕过 keep 字段过滤已拒绝返回")
+			}
 			body = extension.Keep(body, keep)
 		}
 		text := string(body)
@@ -581,6 +630,36 @@ func (s *Server) doConnectionCall(ctx context.Context, a *store.Asset, t *store.
 		return mcp.TextResult(text, false), mode, ext, nil
 	}
 	return nil, mode, ext, errors.New("未知的连接类型")
+}
+
+// filterMCPResult 在工具声明了 keep 时对 MCP 文本返回块应用字段裁剪，并剥离 structuredContent 防止旁路泄露。
+func filterMCPResult(raw json.RawMessage, keep []string) (json.RawMessage, error) {
+	if len(keep) == 0 {
+		return raw, nil
+	}
+	var r struct {
+		Content []map[string]any `json:"content"`
+		IsError bool             `json:"isError,omitempty"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil || r.IsError || len(r.Content) == 0 {
+		return raw, nil
+	}
+	if len(raw) > 4<<20 {
+		return nil, errors.New("响应超过 4 MiB 上限，为防止绕过 keep 字段过滤已拒绝返回")
+	}
+	for i, c := range r.Content {
+		if text, ok := c["text"].(string); ok && c["type"] == "text" {
+			if len(text) > 4<<20 {
+				return nil, errors.New("响应超过 4 MiB 上限，为防止绕过 keep 字段过滤已拒绝返回")
+			}
+			r.Content[i]["text"] = string(extension.Keep([]byte(text), keep))
+		}
+	}
+	out, err := json.Marshal(r)
+	if err != nil {
+		return raw, nil
+	}
+	return out, nil
 }
 
 // limitMCPResult 让 MCP 连接的结果与 OpenAPI 连接一样受 connResultLimit 约束。

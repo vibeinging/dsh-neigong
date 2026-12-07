@@ -1,15 +1,43 @@
-// 应用自带数据（M13）：作者在编辑器里插入示例数据表并保存 → 员工在应用详情里填一行、只看到自己的 →
-// 作者看到全部并能导出 CSV；员工能删自己的行。
-import { ADMIN_PW, BASE, api, assert, assertEq, login, newPage, shot, step, tag } from "../lib.mjs";
+// 应用自带数据（M13）：作者在应用编辑页插入示例数据表并提交 → 员工经设备令牌 /mcp 写一行、只看到自己的 →
+// 作者在详情页看到全部并能导出 CSV；员工能删自己的行（两步确认）。
+import { ADMIN_PW, BASE, api, assert, assertEq, employeeDeviceLogin, login, newPage, shot, step, tag } from "../lib.mjs";
+
+let rpcId = 0;
+async function mcpTool(token, name, args) {
+  const r = await fetch(`${BASE}/mcp`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method: "tools/call", params: { name, arguments: args } }),
+  });
+  assertEq(r.status, 200, `/mcp ${name}`);
+  const b = await r.json();
+  const text = b.result?.content?.[0]?.text || "";
+  return { isError: !!b.result?.isError, text, json: () => JSON.parse(text) };
+}
 
 export default async function (t) {
   const admin = await newPage(t);
   await login(admin, "admin", ADMIN_PW);
   const slug = `outing-${tag}`;
+  const dept = await api(admin, "POST", "/api/admin/org/departments", { name: `团建研发部-${tag}` });
+  assertEq(dept.status, 201, "建部门");
+  const me = (await api(admin, "GET", "/api/auth/me")).data;
+  assertEq((await api(admin, "PUT", `/api/admin/org/users/${me.id}/appointments`, {
+    appointments: [{ department_id: dept.data.id, is_primary: true, can_review: true }],
+  })).status, 200, "任命管理员为部门审核人");
 
-  // ---- 作者：编辑器里插入示例数据表 ----
-  await admin.goto(`${BASE}/assets/new?kind=app`);
-  // 按钮在 Field 的 <label> 里，可访问名称是整段标签文字，所以按文字找
+  // ---- 作者：新建占位应用并在编辑页插入示例数据表 ----
+  const seeded = await api(admin, "POST", "/api/hub", {
+    kind: "app",
+    slug,
+    delivery: "auto",
+    owner_department_id: dept.data.id,
+    spec: { title: `团建报名 ${tag}`, description: "e2e", persona: "你是报名助手。" },
+  });
+  assertEq(seeded.status, 201, "预建应用");
+  const id = seeded.data.asset.id;
+
+  await admin.goto(`${BASE}/assets/${id}/edit`);
   const sample = admin.locator("button", { hasText: "插入示例（团建报名）" });
   await sample.waitFor();
   await sample.click();
@@ -19,39 +47,44 @@ export default async function (t) {
   await shot(admin, "app-data-editor");
   step("编辑器的「数据表」一栏能插入示例（团建报名）");
 
-  // 用接口保存（编辑器其余字段由别的测试覆盖）
-  const created = await api(admin, "POST", "/api/hub", {
-    kind: "app", slug, delivery: "auto",
+  const updated = await api(admin, "POST", `/api/hub/${id}/versions`, {
     spec: {
-      title: `团建报名 ${tag}`, description: "e2e", persona: "你是报名助手。", tables,
+      title: `团建报名 ${tag}`,
+      description: "e2e",
+      persona: "你是报名助手。",
+      tables,
       workbench: { panes: [{ id: "main", type: "panel", title: "报名", widgets: [{ type: "form", title: "报名", submit: { label: "报名", table: "signups" } }] }] },
     },
   });
-  assertEq(created.status, 201, "保存带数据表的应用");
-  const id = created.data.asset.id;
+  assertEq(updated.status, 201, "保存带数据表的应用版本");
+  assertEq((await api(admin, "POST", `/api/hub/${id}/submit`, { version: updated.data.version })).status, 200, "提交应用数据版本");
+  assertEq((await api(admin, "POST", `/api/org/app-reviews/${id}`, {
+    version: updated.data.version, approve: true, note: "e2e ok", department_rules: [{ department_id: dept.data.id }],
+  })).status, 200, "批准应用上架");
 
-  // ---- 员工：在应用详情里填一行 ----
+  // ---- 员工：通过设备登录拿接入令牌，经 /mcp app__write 填一行（姓名自动填成本人）----
   const user = `appdata-${tag}`;
   const u = await api(admin, "POST", "/api/admin/users", { username: user, password: "employee-password-1", display_name: "小王", department: "研发部" });
   assertEq(u.status, 201, "建员工");
-  const emp = await newPage(t);
-  await login(emp, user, "employee-password-1");
-  await emp.goto(`${BASE}/assets/${id}`);
-  const card = emp.locator("section", { hasText: "这个应用自带的数据表" });
-  await card.getByText("还没有数据").waitFor();
-  await card.locator("select").first().selectOption("周六下午");
-  await card.getByRole("button", { name: "新增一行" }).click();
-  await card.getByRole("cell", { name: "周六下午" }).waitFor();
-  await card.getByRole("cell", { name: "小王" }).first().waitFor();
-  // 有「姓名」这种自动填写的字段时，不再单独显示「填写人」一列
-  await shot(emp, "app-data-employee");
-  step("员工在应用详情的「数据」里填一行：姓名自动填成本人");
+  assertEq((await api(admin, "PUT", `/api/admin/org/users/${u.data.id}/appointments`, {
+    appointments: [{ department_id: dept.data.id, is_primary: true }],
+  })).status, 200, "任命员工主岗");
+  const { token } = await employeeDeviceLogin(user, "employee-password-1", `appdata-${tag}`);
+
+  const ins = await mcpTool(token, "app__write", { action: "insert", app: slug, table: "signups", rows: [{ session: "周六下午" }] });
+  assertEq(ins.isError, false, "员工插入一行：" + ins.text);
+  const myRowsBefore = (await mcpTool(token, "app__rows", { app: slug, table: "signups" })).json();
+  assertEq(myRowsBefore.total, 1, "员工看到自己新建的 1 行");
+  assertEq(myRowsBefore.items[0].session, "周六下午", "场次匹配");
+  assertEq(myRowsBefore.items[0].who, "小王", "姓名自动填成本人");
+  const myRowId = myRowsBefore.items[0].id;
+  step("员工经 /mcp 填一行：姓名自动填成本人");
 
   // 管理员也报一行；员工仍只看到自己的
   assertEq((await api(admin, "POST", `/api/apps/${slug}/data/signups`, { row: { session: "周六上午" } })).status, 201, "管理员报名");
-  await emp.reload();
-  await card.getByRole("cell", { name: "周六下午" }).waitFor();
-  assert(!(await card.getByRole("cell", { name: "周六上午" }).count()), "员工不应看到别人的报名");
+  const myRowsAfter = (await mcpTool(token, "app__rows", { app: slug, table: "signups" })).json();
+  assertEq(myRowsAfter.total, 1, "各自填写的表：员工只看到自己的行");
+  assert(!myRowsAfter.items.some((r) => r.session === "周六上午"), "员工不应看到别人的报名");
   step("各自填写的表：员工只看到自己的行");
 
   // ---- 作者看全部、导出 CSV ----
@@ -65,10 +98,14 @@ export default async function (t) {
   await shot(admin, "app-data-admin");
   step("作者看到全部行，导出 CSV 带表头和填写人");
 
-  // ---- 员工删自己的行 ----
-  await card.getByRole("button", { name: "删除" }).click();
-  await emp.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
-  await card.getByText("还没有数据").waitFor();
+  // ---- 员工删自己的行（预览 + 确认）----
+  const previewDel = await mcpTool(token, "app__write", { action: "delete", app: slug, table: "signups", ids: [myRowId] });
+  const confirmCode = previewDel.json().confirm;
+  assert(confirmCode, "删除应先返回确认码：" + previewDel.text);
+  const execDel = await mcpTool(token, "app__write", { action: "delete", app: slug, table: "signups", ids: [myRowId], confirm: confirmCode });
+  assertEq(execDel.isError, false, "确认删行：" + execDel.text);
+  const emptyRows = (await mcpTool(token, "app__rows", { app: slug, table: "signups" })).json();
+  assertEq(emptyRows.total, 0, "删除后员工不再看到该行");
   step("员工删掉自己的行（保留 30 天）");
 
   await api(admin, "DELETE", `/api/hub/${id}`);

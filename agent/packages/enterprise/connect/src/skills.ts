@@ -46,8 +46,8 @@ export interface SkillsHandle {
   readApps: () => Promise<CatalogApp[]>
   /** 范围内、自选、还没启用的微应用；旧服务端没有这一项，返回空数组 */
   readAvailableApps: () => Promise<CatalogApp[]>
-  /** 立刻重新拉目录（登录之后用），有变化就通知宿主刷新技能列表。 */
-  refreshNow: () => Promise<void>
+  /** 立刻重新拉目录（登录或订阅变更后用），有变化就通知宿主刷新技能列表。force=true 时跳过复用正在进行的旧请求。 */
+  refreshNow: (force?: boolean) => Promise<void>
   pluginWarnings: () => readonly string[]
 }
 
@@ -58,7 +58,7 @@ export async function registerSkills(ctx: DshContext, config: PluginConfig, http
   let pending: Promise<Snapshot | undefined> | undefined
   let invalidate: () => void = () => {}
   let required = new RequiredPlugins()
-  const refresh = async (): Promise<Snapshot | undefined> => {
+  const refresh = async (force = false): Promise<Snapshot | undefined> => {
     const scope = await http.scope()
     if (scope.key !== active) {
       active = scope.key
@@ -68,8 +68,11 @@ export async function registerSkills(ctx: DshContext, config: PluginConfig, http
       invalidate()
     }
     if (!scope.token) return undefined
-    if (pending) return pending
-    const previous = cached
+    if (pending) {
+      if (!force) return pending
+      await pending.catch(() => undefined)
+    }
+    const previous = force ? undefined : cached
     const read = async () => {
       let next: Snapshot | undefined
       try {
@@ -166,7 +169,7 @@ export async function registerSkills(ctx: DshContext, config: PluginConfig, http
     readBrand: async () => (await refresh())?.catalog.brand ?? { enabled: true, name: config.org, logo_url: '', revision: '' },
     readApps: async () => (await directory()).apps,
     readAvailableApps: async () => (await directory()).available,
-    refreshNow: async () => { await refresh() },
+    refreshNow: async (force = false) => { await refresh(force) },
   }
 }
 

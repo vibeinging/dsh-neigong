@@ -117,8 +117,8 @@ export declare function fillPrompt(prompt: string, data: {
 }): string;
 /** 表单提交前的检查；返回第一条错误，没有错误返回空字符串。 */
 export declare function checkForm(fields: WorkbenchField[], values: Record<string, any>): string;
-/** 表格的行：rows 路径指向的数组；最多显示 50 行。 */
-export declare function tableRows(result: any, rows?: string): {
+/** 表格的行：rows 路径指向的数组；默认最多显示 50 行。 */
+export declare function tableRows(result: any, rows?: string, limit?: number): {
     rows: any[];
     total: number;
 };
@@ -178,8 +178,8 @@ export interface PanelHandlers {
     checked?: (index: number) => string[];
     toggleCheck?: (index: number, id: string) => void;
     /** 表格：展开了哪一行的详情卡 */
-    expandedRow?: (index: number) => number | undefined;
-    toggleRow?: (index: number, row: number) => void;
+    expandedRow?: (index: number) => number | string | undefined;
+    toggleRow?: (index: number, row: number | string) => void;
     /** 表格：行内实时搜索过滤词 */
     tableFilter?: (index: number) => string;
     setTableFilter?: (index: number, query: string) => void;

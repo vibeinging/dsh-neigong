@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"strings"
 )
@@ -48,17 +49,21 @@ func foldSSE(r io.Reader, terminal string, limit int64) ([]byte, error) {
 		}
 		name, dataLines = "", nil
 	}
+loop:
 	for !done && scanner.Scan() {
 		line := scanner.Text()
 		switch {
 		case line == "":
 			flush()
 			if done || len(events) >= maxSSEEvents {
-				break
+				break loop
 			}
 		case strings.HasPrefix(line, "event:"):
 			if name != "" || len(dataLines) > 0 {
 				flush()
+				if done || len(events) >= maxSSEEvents {
+					break loop
+				}
 			}
 			name = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
 		case strings.HasPrefix(line, "data:"):
@@ -70,7 +75,10 @@ func foldSSE(r io.Reader, terminal string, limit int64) ([]byte, error) {
 			// id: / retry: / 注释（:xxx）等忽略
 		}
 	}
-	if !done {
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("读取 SSE 流失败：%w", err)
+	}
+	if !done && len(events) < maxSSEEvents {
 		flush() // 流结束时未收尾的最后一个事件
 	}
 	out, err := json.Marshal(map[string]any{

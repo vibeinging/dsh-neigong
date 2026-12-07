@@ -47,7 +47,12 @@ export const panelCss = [
   '@container (max-width:260px){.ent-grid>.ent-w-metric.ent-w-third{grid-column:span 12}}',
   '@container (min-width:580px){.ent-grid>.ent-w-quarter{grid-column:span 3}.ent-grid>.ent-w-third{grid-column:span 4}.ent-grid>.ent-w-half{grid-column:span 6}.ent-grid>.ent-w-wide{grid-column:span 8}.ent-grid>.ent-w-full{grid-column:span 12}.ent-grid>[data-widget="table"].ent-w-half{grid-column:span 12}.ent-grid{gap:14px}}',
   '@container (min-width:920px){.ent-grid>[data-widget="table"].ent-w-half{grid-column:span 6}}',
+  '.ent-row-actions-inline{display:inline-flex;gap:6px}',
+  '.ent-row-actions-col{display:inline-flex;gap:6px}',
+  '.ent-row-actions-hint{display:inline-flex}',
+  '.ent-row-actions-drawer{display:flex;flex-wrap:wrap;gap:6px;padding-top:4px;border-top:1px solid var(--ee-border)}',
   '@container (max-width:720px){.ent-row-actions-col{display:none}}',
+  '@container (min-width:721px){.ent-row-actions-hint,.ent-row-actions-drawer{display:none}}',
   '.ent-card{transition:border-color .16s ease,box-shadow .16s ease}',
   '.ent-card:hover{border-color:color-mix(in srgb,var(--ee-accent) 32%,var(--ee-border))}',
   '.ent-card .ent-metric-refresh{opacity:.3;transition:opacity .15s ease;padding-inline:4px!important;min-width:22px!important;height:22px!important}',
@@ -185,21 +190,28 @@ export function tableView(h: H, index: number, widget: WorkbenchWidget, state: W
   let body: any = note
   let count: any = null
   if (!note) {
-    const { rows: rawRows, total } = tableRows((state as any).value, widget.rows)
+    const { rows: allRows, total } = tableRows((state as any).value, widget.rows, Infinity)
+    const indexedRows = allRows.map((row, origIndex) => {
+      const rowKey = row && typeof row === 'object' && row.id != null && row.id !== ''
+        ? `id:${String(row.id)}`
+        : `idx:${origIndex}`
+      return { row, origIndex, rowKey }
+    })
     const kw = filterQuery.trim().toLowerCase()
-    const rows = kw
-      ? rawRows.filter((row) => {
+    const matched = kw
+      ? indexedRows.filter(({ row }) => {
           const fields = [...columns, ...detail]
           return fields.some(f => String(getPath(row, f.field) ?? '').toLowerCase().includes(kw))
         })
-      : rawRows
+      : indexedRows
+    const shown = matched.slice(0, 50)
     const expandable = detail.length > 0 || actions.length > 0
     const span = columns.length + (actions.length ? 1 : 0) + (expandable ? 1 : 0)
-    if (rawRows.length) {
-      const label = kw ? `${rows.length}/${total} 条` : `${total} 条`
+    if (allRows.length) {
+      const label = kw ? `${matched.length}/${total} 条` : `${total} 条`
       count = h('span', { style: { fontSize: 11, fontWeight: 550, fontVariantNumeric: 'tabular-nums', padding: '1px 7px', borderRadius: 999, background: 'var(--ee-soft)', color: 'var(--ee-muted)' } }, label)
     }
-    const searchBox = rawRows.length > 4 && handlers.setTableFilter
+    const searchBox = (allRows.length > 4 || Boolean(filterQuery)) && handlers.setTableFilter
       ? h('input', {
           type: 'search',
           className: 'ent-table-search',
@@ -209,22 +221,22 @@ export function tableView(h: H, index: number, widget: WorkbenchWidget, state: W
           onChange: (event: { currentTarget: { value: string } }) => handlers.setTableFilter?.(index, event.currentTarget.value),
         })
       : null
-    const tableContent = rawRows.length === 0
+    const tableContent = allRows.length === 0
       ? emptyView(h, index, widget, handlers)
-      : rows.length === 0
+      : shown.length === 0
         ? h('div', { style: { ...muted, padding: '16px 12px', textAlign: 'center' } }, `没有匹配「${filterQuery.trim()}」的记录`)
         : h('div', { style: { overflowX: 'auto', margin: '0 -16px', borderTop: '1px solid var(--ee-border)' } },
             h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12.5 } },
               h('thead', null, h('tr', null,
                 expandable ? h('th', { key: 'toggle', style: { ...th, width: 18, paddingLeft: 14, paddingRight: 0 } }) : null,
                 ...columns.map((column, c) => h('th', { key: c, style: { ...th, paddingLeft: c === 0 && !expandable ? 16 : 10, textAlign: column.format === 'money' || column.format === 'number' || column.format === 'compact' ? 'right' : 'left' } }, column.title)),
-                actions.length ? h('th', { key: 'actions', className: expandable ? 'ent-row-actions-col' : undefined, style: { ...th, paddingRight: 16, textAlign: 'right' } }, '操作') : null)),
-              h('tbody', null, ...rows.flatMap((row, r) => {
-                const expanded = open === r
-                const line = h('tr', { key: r, className: 'ent-row', style: { cursor: expandable ? 'pointer' : 'default', background: expanded ? 'var(--ee-soft)' : undefined }, onClick: expandable ? () => handlers.toggleRow?.(index, r) : undefined },
+                actions.length ? h('th', { key: 'actions', style: { ...th, paddingRight: 16, textAlign: 'right' } }, '操作') : null)),
+              h('tbody', null, ...shown.flatMap(({ row, rowKey }, r) => {
+                const expanded = typeof open === 'number' ? open === r : open === rowKey
+                const line = h('tr', { key: rowKey, className: 'ent-row', style: { cursor: expandable ? 'pointer' : 'default', background: expanded ? 'var(--ee-soft)' : undefined }, onClick: expandable ? () => handlers.toggleRow?.(index, rowKey) : undefined },
                   expandable ? h('td', { key: 'toggle', style: { ...td, padding: '9px 0 9px 14px', color: 'var(--ee-muted)' } }, h(Button, {
                     size: 'sm', className: 'ent-icon', 'aria-expanded': expanded, 'aria-label': expanded ? '收起详情' : '展开详情',
-                    onClick: (event: any) => { event.stopPropagation(); handlers.toggleRow?.(index, r) },
+                    onClick: (event: any) => { event.stopPropagation(); handlers.toggleRow?.(index, rowKey) },
                     icon: h(expanded ? IconChevronDownOutlineRegular : IconChevronRightOutlineRegular, { size: 13, 'aria-hidden': true }),
                   })) : null,
                   ...columns.map((column, c) => {
@@ -232,28 +244,29 @@ export function tableView(h: H, index: number, widget: WorkbenchWidget, state: W
                     const numeric = column.format === 'money' || column.format === 'number' || column.format === 'compact'
                     return h('td', { key: c, style: { ...td, paddingLeft: c === 0 && !expandable ? 16 : 10, fontWeight: c === 0 ? 550 : 400, textAlign: numeric ? 'right' : 'left' }, title: String(formatValue(value, column.format === 'status' ? undefined : column.format) ?? '') }, cell(h, value, column.format))
                   }),
-                  actions.length ? h('td', { key: 'actions', className: expandable ? 'ent-row-actions-col' : undefined, style: { ...td, paddingRight: 16, textAlign: 'right', maxWidth: 'none' }, onClick: (event: any) => event?.stopPropagation?.() },
-                    h('span', { style: { display: 'inline-flex', gap: 6 } },
+                  actions.length ? h('td', { key: 'actions', style: { ...td, paddingRight: 16, textAlign: 'right', maxWidth: 'none' }, onClick: (event: any) => event?.stopPropagation?.() },
+                    h('span', { className: expandable ? 'ent-row-actions-col' : 'ent-row-actions-inline' },
                       ...actions.map((action, a) => {
-                        const key = `${index}:row:${r}:${a}`
+                        const key = `${index}:row:${rowKey}:${a}`
                         return actionButton(h, handlers, key, action, () => handlers.send(key, action, { row }))
-                      }))) : null)
+                      })),
+                    expandable ? h('span', { className: 'ent-row-actions-hint' }, button(h, expanded ? '收起 ▴' : '操作 ▾', () => handlers.toggleRow?.(index, rowKey), false, 'hint')) : null) : null)
                 if (!expanded) return [line]
                 const allDetail = detail.length > 0 ? detail : columns
-                return [line, h('tr', { key: `${r}:detail` }, h('td', { colSpan: span, style: { padding: '12px 16px 14px 36px', borderBottom: '1px solid var(--ee-border)', background: 'var(--ee-soft)' } },
+                return [line, h('tr', { key: `${rowKey}:detail` }, h('td', { colSpan: span, style: { padding: '12px 16px 14px 36px', borderBottom: '1px solid var(--ee-border)', background: 'var(--ee-soft)' } },
                   h('div', { style: { display: 'grid', gap: 10, animation: 'ent-in .2s ease-out' } },
                     h('dl', { 'data-detail': r, style: { margin: 0, display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)', gap: '6px 16px', fontSize: 12.5 } },
                       ...allDetail.flatMap((field, f) => [
                         h('dt', { key: `t${f}`, style: { color: 'var(--ee-muted)' } }, field.title),
                         h('dd', { key: `d${f}`, style: { margin: 0, overflowWrap: 'anywhere' } }, cell(h, getPath(row, field.field), field.format)),
                       ])),
-                    actions.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 4, borderTop: '1px solid var(--ee-border)' } },
+                    actions.length ? h('div', { className: 'ent-row-actions-drawer' },
                       ...actions.map((action, a) => {
-                        const key = `${index}:row:${r}:${a}`
+                        const key = `${index}:row:${rowKey}:${a}`
                         return actionButton(h, handlers, key, action, () => handlers.send(key, action, { row }))
                       })) : null)))]
               }))),
-            !kw && total > rows.length ? h('div', { style: { ...muted, padding: '8px 16px 0' } }, `共 ${total} 行，只显示前 ${rows.length} 行`) : null)
+            matched.length > shown.length ? h('div', { style: { ...muted, padding: '8px 16px 0' } }, `共 ${matched.length} 行，只显示前 ${shown.length} 行`) : null)
     body = searchBox ? h('div', null, searchBox, tableContent) : tableContent
   }
   return h('section', { className: 'ent-card', style: { ...card, paddingBottom: note || !count ? 14 : 8 } }, header(h, widget, () => handlers.refresh(index), count), body)
@@ -265,7 +278,7 @@ export function chartView(h: H, index: number, widget: WorkbenchWidget, state: W
   let body: any = note
   if (!note) {
     const data = chartSeries((state as any).value, widget)
-    body = data.labels.length === 0 ? emptyView(h, index, widget, handlers) : widget.chart === 'pie' ? pieChart(h, data) : xyChart(h, widget.chart === 'bar' ? 'bar' : 'line', data)
+    body = data.labels.length === 0 ? emptyView(h, index, widget, handlers) : widget.chart === 'pie' ? pieChart(h, index, widget, handlers, data) : xyChart(h, widget.chart === 'bar' ? 'bar' : 'line', data)
   }
   return h('section', { className: 'ent-card', style: card }, header(h, widget, () => handlers.refresh(index)), body)
 }
@@ -287,34 +300,42 @@ function niceMax(max: number) {
 }
 
 function xyChart(h: H, kind: 'line' | 'bar', data: ChartData) {
-  const W = 480, H = 192, left = 40, bottom = 24, top = 18, right = 8
-  const max = niceMax(Math.max(0, ...data.series.flatMap(s => s.values)))
+  const W = 480, H = 192, left = 44, bottom = 24, top = 18, right = 8
+  const rawMax = Math.max(0, ...data.series.flatMap(s => s.values))
+  const max = data.series[0]?.format === 'percent' && rawMax <= 1 && rawMax > 0
+    ? Math.max(0.01, Math.ceil(rawMax * 20) / 20)
+    : niceMax(rawMax)
   const n = data.labels.length
   const plotW = W - left - right, plotH = H - top - bottom
   const y = (v: number) => top + plotH - (Math.max(0, v) / max) * plotH
   const slot = plotW / Math.max(n, 1)
   const xMid = (i: number) => left + slot * i + slot / 2
-  const fmt = (v: number) => formatValue(v, data.series[0]?.format === 'money' || data.series[0]?.format === 'compact' ? 'compact' : 'number')
+  const fmtFor = (v: number, format?: string) => {
+    if (format === 'percent') return formatValue(v, 'percent')
+    if (format === 'money' || format === 'compact') return formatValue(v, 'compact')
+    return formatValue(v, 'number')
+  }
+  const axisFmt = (v: number) => fmtFor(v, data.series[0]?.format)
   const grid = [0, 0.5, 1].map(f => h('g', { key: `g${f}` },
     h('line', { x1: left, x2: W - right, y1: y(max * f), y2: y(max * f), stroke: 'currentColor', strokeOpacity: f === 0 ? 0.28 : 0.09, strokeDasharray: f === 0 ? undefined : '3 3' }),
-    h('text', { x: left - 6, y: y(max * f) + 3.5, textAnchor: 'end', fontSize: 10, fill: 'currentColor', fillOpacity: 0.58 }, fmt(max * f))))
+    h('text', { x: left - 6, y: y(max * f) + 3.5, textAnchor: 'end', fontSize: 10, fill: 'currentColor', fillOpacity: 0.58 }, axisFmt(max * f))))
   const showBarVals = kind === 'bar' && n <= 8 && data.series.length <= 2
   const marks = data.series.flatMap((s, si) => {
     const color = seriesColors[si % seriesColors.length]
     if (kind === 'bar') {
       const groupW = slot * 0.68
-      const gap = data.series.length > 1 ? 3 : 0
-      const barW = Math.max((groupW - gap * (data.series.length - 1)) / data.series.length, 4)
+      const gap = data.series.length > 1 ? Math.min(3, groupW * 0.15) : 0
+      const barW = Math.max(1.5, (groupW - gap * (data.series.length - 1)) / data.series.length)
       return s.values.flatMap((v, i) => {
         const bx = left + slot * i + (slot - groupW) / 2 + (barW + gap) * si
         const by = y(v)
         const bh = Math.max(top + plotH - by, 2)
-        const rect = h('rect', { key: `b${si}-${i}`, className: 'ent-bar', x: bx, y: by, width: barW, height: bh, rx: 4, fill: color, fillOpacity: 0.92 },
+        const rect = h('rect', { key: `b${si}-${i}`, className: 'ent-bar', x: bx, y: by, width: barW, height: bh, rx: Math.min(4, barW / 2), fill: color, fillOpacity: 0.92 },
           h('title', null, `${data.labels[i]} · ${s.title}：${formatValue(v, s.format)}`))
         if (!showBarVals) return [rect]
         return [
           rect,
-          h('text', { key: `bv${si}-${i}`, x: bx + barW / 2, y: Math.max(by - 4, 10), textAnchor: 'middle', fontSize: 9.5, fontWeight: 600, fill: 'currentColor', fillOpacity: 0.72 }, fmt(v)),
+          h('text', { key: `bv${si}-${i}`, x: bx + barW / 2, y: Math.max(by - 4, 10), textAnchor: 'middle', fontSize: 9.5, fontWeight: 600, fill: 'currentColor', fillOpacity: 0.72 }, fmtFor(v, s.format)),
         ]
       })
     }
@@ -341,14 +362,18 @@ function xyChart(h: H, kind: 'line' | 'bar', data: ChartData) {
     data.series.length > 1 ? legend(h, data.series.map((s, i) => ({ label: s.title, color: seriesColors[i % seriesColors.length] }))) : null)
 }
 
-function pieChart(h: H, data: ChartData) {
+function pieChart(h: H, index: number, widget: WorkbenchWidget, handlers: PanelHandlers, data: ChartData) {
   const series = data.series[0]
   const values = series?.values.map(v => Math.max(0, v)) ?? []
   const total = values.reduce((a, b) => a + b, 0)
-  if (!total) return h('div', { 'data-state': 'empty', style: muted }, '暂无数据')
+  if (!total) return emptyView(h, index, widget, handlers)
   const R = 54, C = 60
   const palette = (i: number) => seriesColors[i % seriesColors.length]
-  const shade = (i: number) => (i < seriesColors.length ? palette(i) : `color-mix(in srgb, ${palette(i)} ${100 - 25 * Math.floor(i / seriesColors.length)}%, transparent)`)
+  const shade = (i: number) => {
+    const tier = Math.floor(i / seriesColors.length) % 3
+    if (tier === 0) return palette(i)
+    return `color-mix(in srgb, ${palette(i)} ${100 - 25 * tier}%, transparent)`
+  }
   let angle = -Math.PI / 2
   const slices = values.map((v, i) => {
     const sweep = (v / total) * Math.PI * 2
@@ -357,10 +382,10 @@ function pieChart(h: H, data: ChartData) {
     const tip = `${data.labels[i]}：${formatValue(v, series.format)}（${Math.round((v / total) * 100)}%）`
     if (sweep >= Math.PI * 2 - 1e-6) return h('circle', { key: i, cx: C, cy: C, r: R, fill: shade(i) }, h('title', null, tip))
     const p = (a: number) => `${(C + R * Math.cos(a)).toFixed(2)} ${(C + R * Math.sin(a)).toFixed(2)}`
-    return h('path', { key: i, d: `M ${C} ${C} L ${p(a0)} A ${R} ${R} 0 ${sweep > Math.PI ? 1 : 0} 1 ${p(angle)} Z`, fill: shade(i), stroke: 'var(--background, transparent)', strokeWidth: 1 }, h('title', null, tip))
+    return h('path', { key: i, d: `M ${C} ${C} L ${p(a0)} A ${R} ${R} 0 ${sweep > Math.PI ? 1 : 0} 1 ${p(angle)} Z`, fill: shade(i), stroke: 'var(--dsw-alias-settings-card-fill, transparent)', strokeWidth: 1 }, h('title', null, tip))
   })
   return h('div', { style: { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' } },
-    h('svg', { viewBox: '0 0 120 120', width: 120, height: 120, role: 'img', 'aria-label': series.title }, ...slices, h('circle', { cx: C, cy: C, r: 26, fill: 'var(--background, Canvas)' })),
+    h('svg', { viewBox: '0 0 120 120', width: 120, height: 120, role: 'img', 'aria-label': series.title }, ...slices, h('circle', { cx: C, cy: C, r: 26, fill: 'var(--dsw-alias-settings-card-fill, Canvas)' })),
     h('div', { style: { flex: 1, minWidth: 120 } }, legend(h, data.labels.map((label, i) => ({ label, color: shade(i), value: `${Math.round((values[i] / total) * 100)}%` })))))
 }
 

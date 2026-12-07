@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing/fstest"
+
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/openapi"
 )
 
 // 这里是装进 dsh-neigong 之后、调用时要用的那部分：把清单叠加到接口文档生成的工具上
@@ -155,6 +157,64 @@ func (m *Manifest) AdminParams() []AdminParam {
 		}
 	}
 	return out
+}
+
+// EnrichAdminParams 当清单里没有写 fill: admin 参数的 type 或 enum 时，从接口文档对应工具的 InputSchema 补齐，
+// 让安装表单渲染出正确的输入框和下拉项。
+func EnrichAdminParams(params []AdminParam, spec *openapi.Spec) {
+	if spec == nil || len(params) == 0 {
+		return
+	}
+	byTool := make(map[string]json.RawMessage, len(spec.Tools))
+	for _, st := range spec.Tools {
+		byTool[st.Name] = st.InputSchema
+	}
+	findProp := func(schemaRaw json.RawMessage, key string) map[string]any {
+		if len(schemaRaw) == 0 {
+			return nil
+		}
+		var top map[string]any
+		if json.Unmarshal(schemaRaw, &top) != nil {
+			return nil
+		}
+		props, _ := top["properties"].(map[string]any)
+		if props == nil {
+			return nil
+		}
+		if p, ok := props[key].(map[string]any); ok {
+			return p
+		}
+		if body, ok := props["body"].(map[string]any); ok {
+			if bprops, ok := body["properties"].(map[string]any); ok {
+				if p, ok := bprops[key].(map[string]any); ok {
+					return p
+				}
+			}
+		}
+		return nil
+	}
+	for i := range params {
+		if params[i].Type != "" && len(params[i].Enum) > 0 {
+			continue
+		}
+		for _, tname := range params[i].Tools {
+			prop := findProp(byTool[tname], params[i].Key)
+			if prop == nil {
+				continue
+			}
+			if params[i].Type == "" {
+				if typ, ok := prop["type"].(string); ok && typ != "" {
+					params[i].Type = typ
+				}
+			}
+			if len(params[i].Enum) == 0 {
+				if enum, ok := prop["enum"].([]any); ok && len(enum) > 0 {
+					params[i].Enum = enum
+				}
+			}
+			break
+		}
+	}
 }
 
 // CheckValue 核对管理员给这个参数填的值：类型要和清单写的一致，有可选值的只能从里面选。
@@ -329,9 +389,68 @@ func (t *Tool) Fix(args map[string]any, admin map[string]json.RawMessage) error 
 	return nil
 }
 
-// Keep 只保留返回结果里的这些字段。写第一层的字段名：结果是对象就筛它的字段，是数组就筛每一项。
-// 「字段.子字段」再往里一层：那个字段是对象就筛它的子字段，是数组就筛它每一项的子字段——
-// {"items": [...], "total": 1} 这样包了一层的列表，写 items.id、items.title、total。
+type keepNode struct {
+	whole bool
+	order []string
+	sub   map[string]*keepNode
+}
+
+func buildKeepTree(keep []string) *keepNode {
+	root := &keepNode{}
+	for _, k := range keep {
+		parts := strings.Split(k, ".")
+		if slices.Contains(parts, "") {
+			continue
+		}
+		cur := root
+		for _, part := range parts {
+			if cur.sub == nil {
+				cur.sub = map[string]*keepNode{}
+			}
+			child, ok := cur.sub[part]
+			if !ok {
+				child = &keepNode{}
+				cur.sub[part] = child
+				cur.order = append(cur.order, part)
+			}
+			cur = child
+		}
+		cur.whole = true
+	}
+	return root
+}
+
+func applyKeepNode(x any, node *keepNode) any {
+	switch y := x.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(node.order))
+		for _, k := range node.order {
+			val, ok := y[k]
+			if !ok {
+				continue
+			}
+			child := node.sub[k]
+			if child.whole {
+				out[k] = val // 整个字段留了，不再筛里面
+			} else {
+				out[k] = applyKeepNode(val, child)
+			}
+		}
+		return out
+	case []any:
+		for i, item := range y {
+			if m, ok := item.(map[string]any); ok {
+				y[i] = applyKeepNode(m, node)
+			}
+		}
+		return y
+	default:
+		return x
+	}
+}
+
+// Keep 只保留返回结果里的这些字段。支持第一层字段名（如 id）和任意深度的点分路径（如 items.id、data.records.title）：
+// 某个字段是对象就筛它的字段，是数组就筛每一项；如果同时写了父字段（如 items），整块保留不再往下筛。
 // 不是 JSON 或结构对不上时原样返回（宁可多给，也不丢掉模型需要的内容）。
 func Keep(body []byte, keep []string) []byte {
 	if len(keep) == 0 {
@@ -343,58 +462,10 @@ func Keep(body []byte, keep []string) []byte {
 	if dec.Decode(&v) != nil {
 		return body
 	}
-	var whole, parents []string
-	sub := map[string][]string{}
-	for _, k := range keep {
-		parent, child, dotted := strings.Cut(k, ".")
-		switch {
-		case !dotted:
-			whole = append(whole, k)
-		case parent != "" && child != "" && !strings.Contains(child, "."):
-			if sub[parent] == nil {
-				parents = append(parents, parent)
-			}
-			sub[parent] = append(sub[parent], child)
-		}
-	}
-	pick := func(m map[string]any, fields []string) map[string]any {
-		out := make(map[string]any, len(fields))
-		for _, k := range fields {
-			if val, ok := m[k]; ok {
-				out[k] = val
-			}
-		}
-		return out
-	}
-	// each 对一个对象、或数组里的每个对象做同一件事；别的值原样留着
-	each := func(x any, f func(map[string]any) map[string]any) any {
-		switch y := x.(type) {
-		case map[string]any:
-			return f(y)
-		case []any:
-			for i, item := range y {
-				if m, ok := item.(map[string]any); ok {
-					y[i] = f(m)
-				}
-			}
-		}
-		return x
-	}
-	top := func(m map[string]any) map[string]any {
-		out := pick(m, whole)
-		for _, parent := range parents {
-			if _, kept := out[parent]; kept {
-				continue // 整个字段都留了，不用再筛里面
-			}
-			if x, ok := m[parent]; ok {
-				out[parent] = each(x, func(o map[string]any) map[string]any { return pick(o, sub[parent]) })
-			}
-		}
-		return out
-	}
+	tree := buildKeepTree(keep)
 	switch v.(type) {
 	case []any, map[string]any:
-		v = each(v, top)
+		v = applyKeepNode(v, tree)
 	default:
 		return body
 	}

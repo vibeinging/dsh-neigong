@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/extension"
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/openapi"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/store"
 )
 
@@ -121,6 +123,14 @@ func validateExtension(sp *assetSpec) string {
 	return ""
 }
 
+func cleanExtPath(p string) string {
+	p = strings.TrimSpace(strings.ReplaceAll(p, "\\", "/"))
+	if p == "" {
+		return ""
+	}
+	return path.Clean(p)
+}
+
 // applyExtension 把清单叠加到接口文档生成的工具上。只读以清单为准：没标 readOnly 的一律当写操作，
 // 默认不启用；GET 接口标了 readOnly 才算只读（和 `extension check` 的判断是同一份代码）。
 func applyExtension(sp *assetSpec, tools []*store.ConnectionTool) error {
@@ -128,7 +138,11 @@ func applyExtension(sp *assetSpec, tools []*store.ConnectionTool) error {
 	if err != nil {
 		return err
 	}
-	res := extension.CheckFiles(map[string][]byte{extension.ManifestFile: []byte(sp.Extension.Manifest), m.OpenAPI: []byte(sp.OpenAPI)})
+	files := map[string][]byte{extension.ManifestFile: []byte(sp.Extension.Manifest)}
+	if p := cleanExtPath(m.OpenAPI); p != "" {
+		files[p] = []byte(sp.OpenAPI)
+	}
+	res := extension.CheckFiles(files)
 	ro := map[string]bool{}
 	for _, ti := range res.Tools {
 		ro[ti.Name] = ti.ReadOnly
@@ -396,6 +410,11 @@ func (s *Server) planExtension(ctx context.Context, files map[string][]byte, ser
 	if p.AdminParams = m.AdminParams(); p.AdminParams == nil {
 		p.AdminParams = []extension.AdminParam{}
 	}
+	if len(res.OpenAPIDoc) > 0 {
+		if spec, err := openapi.Parse(res.OpenAPIDoc); err == nil {
+			extension.EnrichAdminParams(p.AdminParams, spec)
+		}
+	}
 	if _, name, ok := strings.Cut(m.ID, "/"); ok {
 		p.Slug = name
 	}
@@ -441,13 +460,15 @@ func (s *Server) planExtension(ctx context.Context, files map[string][]byte, ser
 		p.Sensitive = append(p.Sensitive, "版本号没变（"+m.Version+"），但清单或接口文档的内容变了")
 	}
 	oldFiles := map[string][]byte{extension.ManifestFile: []byte(osp.Extension.Manifest)}
-	if om.OpenAPI != "" {
-		oldFiles[om.OpenAPI] = []byte(osp.OpenAPI)
+	if op := cleanExtPath(om.OpenAPI); op != "" {
+		oldFiles[op] = []byte(osp.OpenAPI)
 	}
 	oldRes := extension.CheckFiles(oldFiles)
 	oldRO := map[string]bool{}
+	oldTools := map[string]extension.ToolInfo{}
 	for _, t := range oldRes.Tools {
 		oldRO[t.Name] = t.ReadOnly
+		oldTools[t.Name] = t
 	}
 	for _, t := range res.Tools {
 		was, existed := oldRO[t.Name]
@@ -458,6 +479,30 @@ func (s *Server) planExtension(ctx context.Context, files map[string][]byte, ser
 			p.Changes = append(p.Changes, "新增写操作工具 "+t.Name+"（装好后默认不启用）")
 		case was && !t.ReadOnly:
 			p.Changes = append(p.Changes, "工具 "+t.Name+" 从只读变成了写操作（装好后先停用，确认后再打开）")
+		case existed && !was && t.ReadOnly:
+			msg := "工具 " + t.Name + " 从写操作改成了只读（调用时不再弹写操作确认）"
+			p.Changes = append(p.Changes, msg)
+			p.Sensitive = append(p.Sensitive, msg)
+		}
+		if prev, ok := oldTools[t.Name]; ok {
+			nowFixed := map[string]string{}
+			for _, fp := range t.Fixed {
+				nowFixed[fp.Name] = fp.Fill
+			}
+			for _, fp := range prev.Fixed {
+				if curFill, ok := nowFixed[fp.Name]; !ok || curFill != fp.Fill {
+					msg := fmt.Sprintf("工具 %s 的固定参数 %s（%s）约束被移除或放宽", t.Name, fp.Name, fp.Fill)
+					p.Changes = append(p.Changes, msg)
+					p.Sensitive = append(p.Sensitive, msg)
+				}
+			}
+			for _, kf := range prev.Keep {
+				if !slices.Contains(t.Keep, kf) {
+					msg := fmt.Sprintf("工具 %s 不再过滤返回字段 %s", t.Name, kf)
+					p.Changes = append(p.Changes, msg)
+					p.Sensitive = append(p.Sensitive, msg)
+				}
+			}
 		}
 		delete(oldRO, t.Name)
 	}
@@ -579,7 +624,11 @@ func (s *Server) handleExtInstall(w http.ResponseWriter, r *http.Request) {
 		sp.Extension.OAuthClient = client
 	}
 	if m.Kind == extension.KindService {
-		if msg := s.prepareServiceInstall(r, m, sp, osp, svc, &req); msg != "" {
+		var oldID int64
+		if p.Existing != nil {
+			oldID = p.Existing.ID
+		}
+		if msg := s.prepareServiceInstall(r, m, sp, osp, oldID, svc, &req); msg != "" {
 			writeErr(w, http.StatusBadRequest, msg)
 			return
 		}
@@ -587,7 +636,7 @@ func (s *Server) handleExtInstall(w http.ResponseWriter, r *http.Request) {
 	if sp.URL == "" && p.Existing != nil {
 		sp.URL = p.Existing.URL
 	}
-	if sp.URL == "" && len(m.Servers) == 1 {
+	if sp.URL == "" && len(m.Servers) > 0 {
 		sp.URL = m.Servers[0]
 	}
 	if m.Kind == extension.KindService {
@@ -596,8 +645,10 @@ func (s *Server) handleExtInstall(w http.ResponseWriter, r *http.Request) {
 		sp.Auth, sp.UserAuth = extCredential(m.Credential, req.Auth)
 	}
 	if p.Existing != nil {
-		// 升级：沿用原来的共享凭据放法（清单没规定时）、超时和使用说明
+		// 升级：沿用原来的共享凭据放法（清单没规定时）、超时、使用说明、注入约束与身份映射
 		if osp != nil {
+			sp.Inject = osp.Inject
+			sp.IdentityMap = osp.IdentityMap
 			if m.Kind == extension.KindService {
 				if sp.Auth.Type != "none" {
 					sp.Auth.SharedName = sharedNameOf(osp)
@@ -607,7 +658,8 @@ func (s *Server) handleExtInstall(w http.ResponseWriter, r *http.Request) {
 					sp.Extension.Admin = osp.Extension.Admin
 				}
 			} else {
-				if m.Credential == nil || (m.Credential.Mode == extension.CredShared && m.Credential.Header == "" && req.Auth == nil) {
+				sharedNeedAuth := m.Credential != nil && m.Credential.Mode == extension.CredShared && osp.Auth != nil && osp.Auth.Type == "none"
+				if (m.Credential == nil || (m.Credential.Mode == extension.CredShared && m.Credential.Header == "" && req.Auth == nil)) && !sharedNeedAuth && osp.Auth != nil {
 					sp.Auth = osp.Auth
 				}
 				// 升级不改变管理员选的那一份命名共享凭据

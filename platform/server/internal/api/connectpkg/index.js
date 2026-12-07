@@ -3,7 +3,7 @@ import os from "node:os";
 import { createHash, createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
 import fs, { constants } from "node:fs";
 import { execFile, spawn } from "node:child_process";
-import { access, mkdir, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -126,7 +126,7 @@ var AppBindings = class {
 };
 //#endregion
 //#region lib/types/app-sessions.js
-function registerAppSessions(ctx, directory) {
+function registerAppSessions(ctx, directory, http) {
 	const root = path.join(dshHome(), "dsh-ent");
 	const records = path.join(root, "app-sessions");
 	const bindings = (owner) => {
@@ -138,9 +138,22 @@ function registerAppSessions(ctx, directory) {
 		try {
 			return JSON.parse(fs.readFileSync(path.join(records, id), "utf8"));
 		} catch (error) {
-			if (error.code !== "ENOENT") throw error;
+			if (error.code === "ENOENT") return void 0;
+			if (error instanceof SyntaxError) return void 0;
+			throw error;
 		}
 	}
+	const fetchAppContent = async (name) => {
+		if (!http) return "";
+		try {
+			const response = await http.fetch(`/api/agent/skills/${encodeURIComponent(name)}`, {}, 15e3);
+			if (!response.ok) return "";
+			const body = await response.json();
+			return typeof body?.content === "string" ? body.content : "";
+		} catch {
+			return "";
+		}
+	};
 	const changed = () => /* @__PURE__ */ new Error("企业账号已切换，请重新打开应用");
 	const matches = (owner, name, id) => {
 		const saved = record(id);
@@ -164,38 +177,92 @@ function registerAppSessions(ctx, directory) {
 		if (saved && saved.owner !== (await directory()).owner) throw changed();
 		return next();
 	});
+	const prompt = ctx.get("systemPrompt");
+	if (prompt && typeof prompt.section === "function") ctx.effect(() => prompt.section({
+		name: "dsh-ent:app",
+		order: 1e4,
+		interpolate: false,
+		text: ({ agent }) => agent ? record(agent.id)?.content ?? "" : ""
+	}));
 	return {
 		bindings,
 		matches,
+		binding: (id) => record(id),
 		isAppSession: (id) => !!record(id) || legacy.has(id),
 		ownerOf: (id) => record(id)?.owner ?? "",
+		label: (id) => {
+			const saved = record(id);
+			if (!saved?.title) return null;
+			return {
+				name: saved.name,
+				title: saved.title,
+				version: saved.version ?? 1,
+				owner: saved.owner,
+				dedicated: false
+			};
+		},
 		async open({ owner, name, workspaceId, resumeId }) {
 			const current = await directory();
 			if (owner !== current.owner) throw changed();
-			if (!current.apps.some((app) => app.name === name && app.launch !== "dedicated")) throw new Error("当前账号没有这个应用");
+			const app = current.apps.find((item) => item.name === name && item.launch !== "dedicated");
+			if (!app) throw new Error("当前账号没有这个应用");
 			const store = bindings(owner);
-			if (resumeId && store.list()[name]?.sessionId === resumeId && matches(owner, name, resumeId)) return resumeId;
+			if (resumeId && store.list()[name]?.sessionId === resumeId && matches(owner, name, resumeId)) {
+				const saved = record(resumeId);
+				if (saved && saved.version === app.version) {
+					if (!saved.content || !saved.title || saved.asset_id !== app.asset_id || JSON.stringify(saved.document_sources ?? null) !== JSON.stringify(app.document_sources ?? null)) {
+						const content = saved.content || await fetchAppContent(name);
+						const updated = {
+							owner,
+							name,
+							title: saved.title || app.title,
+							version: app.version,
+							...app.asset_id ? { asset_id: app.asset_id } : {},
+							...app.document_sources?.length ? { document_sources: app.document_sources } : {},
+							...content ? { content } : {}
+						};
+						const file = path.join(records, resumeId);
+						const tmp = `${file}.${process.pid}.tmp`;
+						fs.writeFileSync(tmp, JSON.stringify(updated), { mode: 384 });
+						fs.renameSync(tmp, file);
+					}
+					return resumeId;
+				}
+			}
 			const sessions = ctx.get("sessionController");
 			if (!sessions) throw new Error("请升级 Agent 后打开企业应用");
+			const content = await fetchAppContent(name);
 			const id = `session-${randomUUID()}`;
+			const payload = {
+				owner,
+				name,
+				title: app.title,
+				version: app.version,
+				...app.asset_id ? { asset_id: app.asset_id } : {},
+				...app.document_sources?.length ? { document_sources: app.document_sources } : {},
+				...content ? { content } : {}
+			};
 			fs.mkdirSync(records, {
 				recursive: true,
 				mode: 448
 			});
-			fs.writeFileSync(path.join(records, id), JSON.stringify({
-				owner,
-				name
-			}), {
+			const file = path.join(records, id);
+			fs.writeFileSync(file, JSON.stringify(payload), {
 				mode: 384,
 				flag: "wx"
 			});
-			if ((await sessions.create({
-				sessionId: id,
-				workspaceId
-			})).sessionId !== id) throw new Error("宿主未能创建独立的应用会话");
-			if (owner !== (await directory()).owner) throw changed();
-			store.bind(name, id);
-			return id;
+			try {
+				if ((await sessions.create({
+					sessionId: id,
+					workspaceId
+				})).sessionId !== id) throw new Error("宿主未能创建独立的应用会话");
+				if (owner !== (await directory()).owner) throw changed();
+				store.bind(name, id);
+				return id;
+			} catch (error) {
+				fs.rmSync(file, { force: true });
+				throw error;
+			}
 		}
 	};
 }
@@ -468,10 +535,14 @@ var TokenManager = class {
 	}
 	recoverRefreshLock(file) {
 		try {
-			if (Date.now() - fs.statSync(file).mtimeMs <= REFRESH_LOCK_STALE_MS) return;
+			const stat = fs.statSync(file);
+			if (Date.now() - stat.mtimeMs <= REFRESH_LOCK_STALE_MS) return;
 			const record = fs.readFileSync(file, "utf8");
 			const pid = Number(record.split("\n", 1)[0]);
-			if (!Number.isSafeInteger(pid) || pid < 1 || pid > 2147483647) return;
+			if (record.trim().length === 0 || !Number.isSafeInteger(pid) || pid < 1 || pid > 2147483647) {
+				if (fs.statSync(file).mtimeMs === stat.mtimeMs) fs.rmSync(file, { force: true });
+				return;
+			}
 			try {
 				process.kill(pid, 0);
 				return;
@@ -1440,7 +1511,35 @@ function registerExpertSessions(ctx, config, http, meetings) {
 		}
 	};
 	ctx.on("api-session/reserved", (id) => {
-		if (read(id)) return true;
+		try {
+			if (read(id)) return true;
+		} catch {
+			return true;
+		}
+	});
+	ctx.on("api-session/filter-visible", async (ids, hidden) => {
+		const owned = [];
+		for (const id of ids) {
+			let expert;
+			try {
+				expert = read(id);
+			} catch {
+				continue;
+			}
+			if (expert) owned.push({
+				id,
+				owner: accountKey(expert.base, expert.user_id, "")
+			});
+		}
+		if (!owned.length) return;
+		const scope = await http.scope().catch(() => void 0);
+		let currentOwner = "";
+		if (scope?.token) {
+			const res = await http.fetch("/api/agent/whoami", void 0, 5e3, scope).catch(() => void 0);
+			const me = res?.ok ? await res.json().catch(() => void 0) : void 0;
+			if (me?.user_id) currentOwner = accountKey(scope.base, me.user_id, "");
+		}
+		for (const row of owned) if (!currentOwner || row.owner !== currentOwner) hidden.add(row.id);
 	});
 	async function checkAccess(id, signal) {
 		const expert = read(id);
@@ -1669,7 +1768,7 @@ async function registerSkills(ctx, config, http) {
 	let pending;
 	let invalidate = () => {};
 	let required = new RequiredPlugins();
-	const refresh = async () => {
+	const refresh = async (force = false) => {
 		const scope = await http.scope();
 		if (scope.key !== active) {
 			active = scope.key;
@@ -1679,8 +1778,11 @@ async function registerSkills(ctx, config, http) {
 			invalidate();
 		}
 		if (!scope.token) return void 0;
-		if (pending) return pending;
-		const previous = cached;
+		if (pending) {
+			if (!force) return pending;
+			await pending.catch(() => void 0);
+		}
+		const previous = force ? void 0 : cached;
 		const read = async () => {
 			let next;
 			try {
@@ -1808,8 +1910,8 @@ async function registerSkills(ctx, config, http) {
 		},
 		readApps: async () => (await directory()).apps,
 		readAvailableApps: async () => (await directory()).available,
-		refreshNow: async () => {
-			await refresh();
+		refreshNow: async (force = false) => {
+			await refresh(force);
 		}
 	};
 }
@@ -1956,6 +2058,9 @@ var McpBridge = class {
 	signatures = /* @__PURE__ */ new Map();
 	session = "";
 	controller;
+	syncEpoch = 0;
+	initialSyncSettled = false;
+	initialSyncWaiters = [];
 	/** 结束长连接的退避等待，马上重连（刚登录时用）。 */
 	wakeUp;
 	/** Agent 终端中的工具全名 -> 服务端工具名 */
@@ -2130,7 +2235,31 @@ var McpBridge = class {
 			this.readOnly.delete(tool.name);
 		});
 	}
+	clearRegisteredTools() {
+		for (const dispose of this.disposers.values()) dispose();
+		this.disposers.clear();
+		this.status.tools = 0;
+	}
+	settleInitialSync() {
+		if (this.initialSyncSettled) return;
+		this.initialSyncSettled = true;
+		const waiters = this.initialSyncWaiters.splice(0);
+		for (const fn of waiters) fn();
+	}
+	async waitInitialSync(timeoutMs = 5e3) {
+		if (this.initialSyncSettled) return;
+		await new Promise((resolve) => {
+			const done = () => {
+				clearTimeout(timer);
+				resolve();
+			};
+			const timer = setTimeout(done, timeoutMs);
+			timer.unref?.();
+			this.initialSyncWaiters.push(done);
+		});
+	}
 	async sync() {
+		const epoch = ++this.syncEpoch;
 		let result;
 		try {
 			if (!this.session) await this.rpc("initialize", {
@@ -2143,9 +2272,17 @@ var McpBridge = class {
 			});
 			result = await this.rpc("tools/list");
 		} catch (error) {
-			this.status.error = error instanceof Error ? error.message : String(error);
+			if (epoch === this.syncEpoch) {
+				this.status.error = error instanceof Error ? error.message : String(error);
+				if (/HTTP 401\b|unauthorized|未登录|没有企业令牌/i.test(this.status.error)) {
+					this.session = "";
+					this.clearRegisteredTools();
+				}
+				this.settleInitialSync();
+			}
 			throw error;
 		}
+		if (epoch !== this.syncEpoch) return;
 		this.status.error = "";
 		this.status.lastSyncAt = Date.now();
 		this.status.tools = (result.tools ?? []).length;
@@ -2158,6 +2295,7 @@ var McpBridge = class {
 			}
 		}
 		for (const [name, tool] of next) if (!this.disposers.has(name)) this.register(tool);
+		this.settleInitialSync();
 	}
 	async start() {
 		this.controller = new AbortController();
@@ -2211,18 +2349,197 @@ var McpBridge = class {
 	wake() {
 		this.wakeUp?.();
 	}
-	/** 换了 dsh-neigong 地址：断开旧的长连接和会话，连到新地址重新同步；已注册的工具留着，由同步增删。 */
+	/** 换了 dsh-neigong 地址或退出登录：断开旧的长连接、会话与已注册工具，连到新地址重新同步。 */
 	async restart() {
 		this.controller?.abort();
 		this.session = "";
+		this.syncEpoch++;
+		this.clearRegisteredTools();
+		this.initialSyncSettled = false;
 		await this.start();
 	}
 	stop() {
 		this.controller?.abort();
-		for (const dispose of this.disposers.values()) dispose();
-		this.disposers.clear();
+		this.syncEpoch++;
+		this.clearRegisteredTools();
+		this.settleInitialSync();
 	}
 };
+//#endregion
+//#region lib/types/document-source.js
+const documentNames = {
+	"feishu-docs": "飞书文档",
+	"tencent-docs": "腾讯文档"
+};
+({
+	...meetingNames,
+	...documentNames
+});
+const DEFAULT_PAGE_BYTES = 96 * 1024;
+const MIN_PAGE_BYTES = 1024;
+const MAX_PAGE_BYTES = 128 * 1024;
+const SAFE_SUB_ID = /^[A-Za-z0-9_-]{1,64}$/;
+function safeSubId(value) {
+	return value && SAFE_SUB_ID.test(value) ? value : void 0;
+}
+function documentLink(input) {
+	if (typeof input !== "string" || input.length > 4096) return;
+	let url;
+	try {
+		url = new URL(input.trim());
+	} catch {
+		return;
+	}
+	if (url.protocol !== "https:" || url.username || url.password || url.port) return;
+	if (url.hostname === "docs.qq.com") {
+		const docMatch = /^\/(?:doc|aio)\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname);
+		if (docMatch) return {
+			source: "tencent-docs",
+			kind: "doc",
+			token: docMatch[1],
+			url: url.origin + url.pathname
+		};
+		const sheetMatch = /^\/sheet\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname);
+		if (sheetMatch) {
+			const subId = safeSubId(url.searchParams.get("tab"));
+			return {
+				source: "tencent-docs",
+				kind: "sheet",
+				token: sheetMatch[1],
+				url: url.origin + url.pathname,
+				...subId ? { subId } : {}
+			};
+		}
+		const smartMatch = /^\/smartsheet\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname);
+		if (smartMatch) {
+			const subId = safeSubId(url.searchParams.get("tab"));
+			return {
+				source: "tencent-docs",
+				kind: "smartsheet",
+				token: smartMatch[1],
+				url: url.origin + url.pathname,
+				...subId ? { subId } : {}
+			};
+		}
+		const slideMatch = /^\/slide\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname);
+		if (slideMatch) return {
+			source: "tencent-docs",
+			kind: "slide",
+			token: slideMatch[1],
+			url: url.origin + url.pathname
+		};
+		return;
+	}
+	if ([
+		"feishu.cn",
+		"larksuite.com",
+		"larkoffice.com"
+	].some((host) => url.hostname === host || url.hostname.endsWith("." + host))) {
+		const docMatch = /^\/(?:docx|docs)\/([A-Za-z0-9]+)\/?$/.exec(url.pathname);
+		if (docMatch) return {
+			source: "feishu-docs",
+			kind: "doc",
+			token: docMatch[1],
+			url: url.origin + url.pathname
+		};
+		const wikiMatch = /^\/wiki\/([A-Za-z0-9]+)\/?$/.exec(url.pathname);
+		if (wikiMatch) return {
+			source: "feishu-docs",
+			kind: "wiki",
+			token: wikiMatch[1],
+			url: url.origin + url.pathname + url.hash
+		};
+		const sheetMatch = /^\/sheets\/([A-Za-z0-9]+)\/?$/.exec(url.pathname);
+		if (sheetMatch) {
+			const subId = safeSubId(url.searchParams.get("sheet"));
+			return {
+				source: "feishu-docs",
+				kind: "sheet",
+				token: sheetMatch[1],
+				url: url.origin + url.pathname,
+				...subId ? { subId } : {}
+			};
+		}
+		const baseMatch = /^\/base\/([A-Za-z0-9]+)\/?$/.exec(url.pathname);
+		if (baseMatch) {
+			const subId = safeSubId(url.searchParams.get("table"));
+			return {
+				source: "feishu-docs",
+				kind: "bitable",
+				token: baseMatch[1],
+				url: url.origin + url.pathname,
+				...subId ? { subId } : {}
+			};
+		}
+	}
+}
+function paginateDocumentText(value, opts) {
+	const empty = opts?.emptyMessage ?? "文档未返回正文，请确认链接指向有内容的文字文档。";
+	if (typeof value !== "string" || !value.trim()) throw new Error(empty);
+	const trimmed = value.trim();
+	const rawMax = typeof opts?.maxBytes === "number" && Number.isFinite(opts.maxBytes) ? Math.floor(opts.maxBytes) : DEFAULT_PAGE_BYTES;
+	const maxBytes = Math.min(MAX_PAGE_BYTES, Math.max(MIN_PAGE_BYTES, rawMax));
+	const rawOffset = typeof opts?.offset === "number" && Number.isFinite(opts.offset) && opts.offset > 0 ? Math.floor(opts.offset) : 0;
+	const buf = Buffer.from(trimmed, "utf8");
+	const total = buf.length;
+	if (total <= maxBytes && rawOffset === 0) return trimmed;
+	if (rawOffset >= total) throw new Error(`文档读取偏移量超出范围（请求 offset=${rawOffset}，文档总长度 ${total} 字节）。`);
+	let start = rawOffset;
+	while (start < total && (buf[start] & 192) === 128) start++;
+	if (start >= total) throw new Error(`文档读取偏移量超出范围（请求 offset=${rawOffset}，文档总长度 ${total} 字节）。`);
+	let end = Math.min(start + maxBytes, total);
+	if (end < total) {
+		while (end > start && (buf[end] & 192) === 128) end--;
+		if (end === start) {
+			end = Math.min(start + 1, total);
+			while (end < total && (buf[end] & 192) === 128) end++;
+		} else {
+			const lookbackFloor = Math.max(start + 1, end - 1024);
+			for (let idx = end - 1; idx >= lookbackFloor; idx--) if (buf[idx] === 10) {
+				end = idx + 1;
+				break;
+			}
+		}
+	}
+	return `${buf.subarray(start, end).toString("utf8")}\n\n[文档分段：字节 ${start}..${end} / 共 ${total} 字节${end < total ? `；继续读取请传 offset=${end}` : "；已到文档末尾"}]`;
+}
+function extractMarkdownOutline(text) {
+	const lines = text.split(/\r?\n/);
+	const items = [];
+	let byteOffset = 0;
+	let inFence = false;
+	for (const line of lines) {
+		const trimmed = line.trim();
+		if (/^(`{3,}|~{3,})/.test(trimmed)) inFence = !inFence;
+		if (!inFence) {
+			const match = /^(#{1,6})\s+(.+?)\s*#*$/.exec(trimmed);
+			if (match) items.push(`- [H${match[1].length} @ offset=${byteOffset}] ${match[2]}`);
+		}
+		byteOffset += Buffer.byteLength(line, "utf8") + 1;
+	}
+	if (!items.length) return "文档未包含 Markdown 标题大纲，请使用 full/offset 分段读取或 keyword 检索。";
+	return items.join("\n");
+}
+function filterMarkdownByKeyword(text, keyword) {
+	const terms = keyword.split("|").map((item) => item.trim().toLowerCase()).filter(Boolean);
+	if (!terms.length) throw new Error("请提供需要检索的关键词。");
+	const lines = text.split(/\r?\n/);
+	const matched = /* @__PURE__ */ new Set();
+	for (let i = 0; i < lines.length; i++) {
+		const lower = lines[i].toLowerCase();
+		if (terms.some((term) => lower.includes(term))) for (let j = Math.max(0, i - 2); j <= Math.min(lines.length - 1, i + 2); j++) matched.add(j);
+	}
+	if (!matched.size) return `未在文档中找到包含「${keyword}」的内容。`;
+	const sorted = [...matched].sort((a, b) => a - b);
+	const out = [];
+	let prev = -2;
+	for (const idx of sorted) {
+		if (idx > prev + 1 && out.length > 0) out.push("---");
+		out.push(`${idx + 1}: ${lines[idx]}`);
+		prev = idx;
+	}
+	return paginateDocumentText(out.join("\n"), { emptyMessage: `未在文档中找到包含「${keyword}」的内容。` });
+}
 //#endregion
 //#region lib/types/approval.js
 /** 把调用参数里最能说明「对谁做什么」的几项拼成一小段，放进审批框。 */
@@ -2267,13 +2584,44 @@ function describeArgs(args, zh = true) {
 	if (!parts.length) return "";
 	return zh ? `（${parts.join("，")}）` : ` (${parts.join(", ")})`;
 }
+function truncatePreview(value, max = 160) {
+	const clean = (typeof value === "string" ? value : value !== void 0 ? JSON.stringify(value) : "").replace(/\s+/g, " ").trim();
+	return clean.length > max ? `${clean.slice(0, max)}…` : clean;
+}
+function documentApproval(name, args) {
+	if (![
+		"create_shared_document",
+		"update_shared_document",
+		"comment_shared_document"
+	].includes(name)) return void 0;
+	const link = typeof args?.url === "string" ? documentLink(args.url) : void 0;
+	const source = args?.source && Object.hasOwn(documentNames, args.source) ? args.source : link?.source;
+	const vendorZh = source ? documentNames[source] : "云文档";
+	const vendorEn = source === "feishu-docs" ? "Feishu Docs" : source === "tencent-docs" ? "Tencent Docs" : "Cloud Docs";
+	const details = [];
+	if (typeof args?.title === "string" && args.title) details.push(`标题: ${args.title}`);
+	if (typeof args?.url === "string" && args.url) details.push(`链接: ${args.url}`);
+	if (typeof args?.mode === "string" && args.mode) details.push(`方式: ${args.mode}`);
+	if (typeof args?.table === "string" && args.table) details.push(`子表: ${args.table}`);
+	if (typeof args?.range === "string" && args.range) details.push(`范围: ${args.range}`);
+	if (args?.content !== void 0) details.push(`内容预览: ${truncatePreview(args.content)}`);
+	else if (args?.fields !== void 0) details.push(`字段预览: ${truncatePreview(args.fields)}`);
+	else if (args?.values !== void 0) details.push(`数据预览: ${truncatePreview(args.values)}`);
+	return {
+		effect: "write",
+		zh: name === "create_shared_document" ? `新建${vendorZh}` : name === "update_shared_document" ? `更新${vendorZh}` : `在${vendorZh}添加批注`,
+		en: name === "create_shared_document" ? `create ${vendorEn}` : name === "update_shared_document" ? `update ${vendorEn}` : `comment on ${vendorEn}`,
+		preview: details.join("\n")
+	};
+}
 /**
 * 写操作和危险操作先让用户批准。只是第一道：危险操作的第二道在服务端（确认码），
 * 换一个不认这个钩子的客户端也不会误执行。
 */
 function registerApproval(ctx, bridge) {
 	ctx.on("tools/pre-execute", async (exec, next) => {
-		const need = bridge.approval(String(exec.name), exec.arguments);
+		const toolName = String(exec.name);
+		const need = bridge.approval(toolName, exec.arguments) ?? documentApproval(toolName, exec.arguments);
 		if (!need) return next();
 		const preview = need.preview ? `\n${need.preview}` : "";
 		return {
@@ -6067,6 +6415,7 @@ async function readWidgetData(apps, tools, request) {
 	const widget = findWidget(apps, request);
 	if (!widget?.source) return { error: "目录里没有这个组件" };
 	const name = `${widget.source.connection}__${widget.source.tool}`;
+	if (!tools.hasTool(name) && tools.waitReady) await tools.waitReady().catch(() => void 0);
 	if (!tools.hasTool(name)) return { forbidden: true };
 	if (!tools.isReadOnlyTool(name)) return { error: "这个数据源不是只读工具，面板不能用它取数" };
 	try {
@@ -6082,7 +6431,10 @@ async function insertFormRow(apps, tools, request) {
 	if (!table) return { error: "这个表单没有配置提交到表" };
 	const allowed = new Set((widget.fields ?? []).map((field) => field.name));
 	const row = {};
-	for (const [key, value] of Object.entries(request.values ?? {})) if (allowed.has(key) && value !== "" && value !== void 0) row[key] = value;
+	for (const [key, rawValue] of Object.entries(request.values ?? {})) {
+		const value = typeof rawValue === "string" ? rawValue.trim() : rawValue;
+		if (allowed.has(key) && value !== "" && value !== void 0) row[key] = value;
+	}
 	try {
 		toolValue(await tools.callTool("app__write", {
 			action: "insert",
@@ -6104,13 +6456,14 @@ async function writeTableRow(apps, tools, request) {
 	const action = widget?.type === "table" && Number.isInteger(request?.action) ? widget.row_actions?.[request.action] : void 0;
 	const write = action ? rowWriteOf(action) : void 0;
 	const table = widget?.source?.table;
+	const targetApp = typeof widget?.source?.args?.app === "string" && widget.source.args.app ? widget.source.args.app : request.app;
 	if (!action || !write || !table || action.table !== table) return { error: "这个按钮不能改表" };
 	if (!Number.isInteger(request.id) || request.id <= 0) return { error: "这一行没有编号" };
 	try {
 		if (write === "set") {
 			toolValue(await tools.callTool("app__write", {
 				action: "update",
-				app: request.app,
+				app: targetApp,
 				table,
 				id: request.id,
 				row: action.set
@@ -6119,7 +6472,7 @@ async function writeTableRow(apps, tools, request) {
 		}
 		const args = {
 			action: "delete",
-			app: request.app,
+			app: targetApp,
 			table,
 			ids: [request.id]
 		};
@@ -6359,53 +6712,42 @@ function registerWorkbenchTool(ctx, deps) {
 	});
 }
 //#endregion
-//#region lib/types/document-source.js
-const documentNames = {
-	"feishu-docs": "飞书文档",
-	"tencent-docs": "腾讯文档"
-};
-({
-	...meetingNames,
-	...documentNames
-});
-function documentLink(input) {
-	if (typeof input !== "string" || input.length > 4096) return;
-	let url;
-	try {
-		url = new URL(input);
-	} catch {
-		return;
-	}
-	if (url.protocol !== "https:" || url.username || url.password || url.port) return;
-	if (url.hostname === "docs.qq.com") {
-		const match = /^\/(?:doc|aio)\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname);
-		if (match) return {
-			source: "tencent-docs",
-			token: match[1],
-			url: url.origin + url.pathname
-		};
-	}
-	if (["feishu.cn", "larksuite.com"].some((host) => url.hostname === host || url.hostname.endsWith("." + host))) {
-		const match = /^\/(?:docx|wiki)\/([A-Za-z0-9]+)\/?$/.exec(url.pathname);
-		if (match) return {
-			source: "feishu-docs",
-			token: match[1],
-			url: url.origin + url.pathname + url.hash
-		};
-	}
-}
-function taskLinks(text) {
-	return (text.match(/https:\/\/[^\s<>"'，。；、）)\]】]+/gu) ?? []).map((url) => url.replace(/[.,;!?]+$/, ""));
-}
-function documentText(value) {
-	if (typeof value !== "string" || !value.trim()) throw new Error("文档未返回正文，请确认链接指向有内容的文字文档。");
-	if (new TextEncoder().encode(value).length > 128 * 1024) throw new Error("文档超过单次读取上限，请提供需要处理的章节。");
-	return value.trim();
-}
-//#endregion
 //#region lib/types/meeting-cli.js
 const exec = promisify(execFile);
 const meetingScopes = ["minutes:minutes.basic:read", "minutes:minutes.artifacts:read"];
+const feishuDocReadScopes = [
+	"docx:document:readonly",
+	"docx:document",
+	"docx:document:create",
+	"docx:document:write_only",
+	"docs:document.content:read"
+];
+const feishuDocWriteScopes = [
+	"docx:document",
+	"docx:document:create",
+	"docx:document:write_only"
+];
+const feishuDocRequestScopes = [
+	"docx:document:readonly",
+	"docx:document:create",
+	"docx:document:write_only",
+	"wiki:wiki:readonly",
+	"wiki:node:read",
+	"search:docs:read",
+	"sheets:spreadsheet:read",
+	"sheets:spreadsheet.meta:read",
+	"sheets:spreadsheet:create",
+	"sheets:spreadsheet:write_only",
+	"base:app:read",
+	"base:table:read",
+	"base:field:read",
+	"base:record:read",
+	"base:record:create",
+	"base:record:update",
+	"drive:drive.metadata:readonly",
+	"docs:document.comment:read",
+	"docs:document.comment:create"
+];
 const maxBytes = 128 * 1024;
 async function cliFile(directory, source) {
 	const windows = process.platform === "win32";
@@ -6427,6 +6769,15 @@ var MeetingCLI = class {
 	}
 	dispose() {
 		for (const job of this.waiting.values()) job.cancel();
+	}
+	cancel(owner, purpose) {
+		const source = purpose === "feishu-docs" ? "feishu" : purpose;
+		const key = owner + "/" + source;
+		const pending = this.waiting.get(key);
+		if (pending) {
+			pending.cancel();
+			this.waiting.delete(key);
+		}
 	}
 	async command(owner, source) {
 		if (!/^[0-9a-f]{64}$/.test(owner)) throw new Error("企业账号无效");
@@ -6479,7 +6830,7 @@ var MeetingCLI = class {
 	}
 	async connection(owner, purpose, connect = false, signal) {
 		const source = purpose === "feishu-docs" ? "feishu" : purpose;
-		const scopes = purpose === "feishu-docs" ? ["docx:document:readonly"] : meetingScopes;
+		const scopes = purpose === "feishu-docs" ? feishuDocRequestScopes : meetingScopes;
 		const key = owner + "/" + source;
 		const existing = this.waiting.get(key);
 		if (existing) return existing.link;
@@ -6489,6 +6840,7 @@ var MeetingCLI = class {
 		});
 		if (!cmd) return { state: "install" };
 		let state = "authorize";
+		let writable;
 		if (source === "feishu") if (!await access(path.join(cmd.dir, "config.json")).then(() => true, () => false)) state = "setup";
 		else {
 			const { stdout } = await exec(cmd.file, [
@@ -6503,7 +6855,12 @@ var MeetingCLI = class {
 			});
 			const info = JSON.parse(stdout);
 			const user = info.identities?.user;
-			if (info.identity === "user" && scopes.every((scope) => String(user?.scope ?? info.scope ?? "").split(/\s+/).includes(scope))) state = "ready";
+			const granted = new Set(String(user?.scope ?? info.scope ?? "").split(/\s+/).filter(Boolean));
+			const ok = purpose === "feishu-docs" ? feishuDocReadScopes.some((scope) => granted.has(scope)) : meetingScopes.every((scope) => granted.has(scope));
+			if (info.identity === "user" && ok) {
+				state = "ready";
+				if (purpose === "feishu-docs") writable = feishuDocWriteScopes.some((scope) => granted.has(scope));
+			}
 		}
 		else {
 			const { stdout } = await exec(cmd.file, ["auth", "status"], {
@@ -6514,7 +6871,10 @@ var MeetingCLI = class {
 			});
 			if (/^Logged in\s*$/m.test(stdout) && /RefreshToken:\s*valid\b/.test(stdout)) state = "ready";
 		}
-		if (!connect) return { state };
+		if (!connect) return {
+			state,
+			...writable !== void 0 ? { writable } : {}
+		};
 		const raced = this.waiting.get(key);
 		if (raced) return raced.link;
 		const args = source === "tencent" ? [
@@ -6562,7 +6922,11 @@ var MeetingCLI = class {
 					if (!address || !/^https:\/\//.test(address)) continue;
 					try {
 						const url = new URL(address);
-						const domains = source === "feishu" ? ["feishu.cn", "larksuite.com"] : ["meeting.tencent.com", "meeting.qq.com"];
+						const domains = source === "feishu" ? [
+							"feishu.cn",
+							"larksuite.com",
+							"larkoffice.com"
+						] : ["meeting.tencent.com", "meeting.qq.com"];
 						if (url.username || url.password || url.port || !domains.some((domain) => url.hostname === domain || url.hostname.endsWith("." + domain))) continue;
 						clearTimeout(timer);
 						resolve({
@@ -6589,13 +6953,30 @@ var MeetingCLI = class {
 		});
 		return link;
 	}
+	async runFeishu(owner, args, signal, opts) {
+		if (opts?.checkConnection !== false && (await this.connection(owner, "feishu-docs", false, signal)).state !== "ready") throw new Error("请在能力中心的「连接器」里连接飞书文档，再回到本会话继续。");
+		const cmd = await this.command(owner, "feishu");
+		try {
+			const { stdout } = await exec(cmd.file, args, {
+				env: cmd.env,
+				cwd: opts?.cwd ?? cmd.dir,
+				signal,
+				timeout: 6e4,
+				maxBuffer: opts?.maxBuffer ?? 4 << 20
+			});
+			return stdout;
+		} catch (error) {
+			signal.throwIfAborted();
+			const detail = `${error?.stderr ?? ""}\n${error?.stdout ?? ""}\n${error?.message ?? ""}`;
+			if (/99991672|99991679|insufficient.*scope|missing.*scope|scope.*required/i.test(detail)) throw new Error("飞书文档当前授权缺少该操作所需权限，请到能力中心点击飞书文档「重新授权」后重试。");
+			throw error;
+		}
+	}
 	async document(owner, link, signal) {
 		if (link.source !== "feishu-docs") throw new Error("需要飞书文档链接");
-		if ((await this.connection(owner, link.source, false, signal)).state !== "ready") throw new Error("请在能力中心的「连接器」里连接飞书文档，再回到本会话继续。");
-		const cmd = await this.command(owner, "feishu");
 		let content;
 		try {
-			const { stdout } = await exec(cmd.file, [
+			const stdout = await this.runFeishu(owner, [
 				"docs",
 				"+fetch",
 				"--doc",
@@ -6605,21 +6986,17 @@ var MeetingCLI = class {
 				"--doc-format",
 				"markdown",
 				"--json"
-			], {
-				env: cmd.env,
-				cwd: cmd.dir,
-				signal,
-				timeout: 6e4,
-				maxBuffer: 2 << 20
-			});
+			], signal, { maxBuffer: 4 << 20 });
 			const result = JSON.parse(stdout);
 			if (!result.ok || result.identity !== "user") throw new Error();
 			content = result.data?.document?.content;
-		} catch {
+		} catch (error) {
 			signal.throwIfAborted();
+			if (error instanceof Error && error.message.includes("连接飞书文档")) throw error;
+			if (error instanceof Error && error.message.includes("重新授权")) throw error;
 			throw new Error("飞书文档读取失败。请用已连接的飞书账号打开原文，确认有查看权限，并检查知识库页面是否为文字文档。");
 		}
-		return documentText(content);
+		return paginateDocumentText(content);
 	}
 	async transcript(owner, recording, signal) {
 		if ((await this.connection(owner, recording.source, false, signal)).state !== "ready") throw new Error("请点会话顶部的应用名称，连接" + meetingNames[recording.source] + "，回到本会话后继续。");
@@ -6704,10 +7081,546 @@ var MeetingCLI = class {
 	}
 };
 //#endregion
+//#region lib/types/document-provider.js
+var DocumentProviderRegistry = class {
+	providers = /* @__PURE__ */ new Map();
+	register(provider) {
+		this.providers.set(provider.id, provider);
+	}
+	get(source) {
+		const provider = this.providers.get(source);
+		if (!provider) throw new Error(`暂不支持该文档平台：${source}`);
+		return provider;
+	}
+	has(source) {
+		return this.providers.has(source);
+	}
+	list() {
+		return [...this.providers.values()];
+	}
+};
+//#endregion
+//#region lib/types/feishu-documents.js
+const SAFE_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
+const SAFE_RANGE = /^[A-Za-z0-9:!_-]{1,64}$/;
+function parseJsonResult(stdout, fallbackError) {
+	let parsed;
+	try {
+		parsed = JSON.parse(stdout);
+	} catch {
+		throw new Error(fallbackError);
+	}
+	if (parsed && parsed.ok === false) throw new Error(typeof parsed.error === "string" && parsed.error ? parsed.error : fallbackError);
+	if (parsed && typeof parsed.identity === "string" && parsed.identity !== "user") throw new Error(fallbackError);
+	return parsed?.data ?? parsed;
+}
+function stripHighlightTags(raw) {
+	return raw.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").trim();
+}
+function extractCellText(cell) {
+	if (cell === null || cell === void 0) return "";
+	if (typeof cell !== "object" || Array.isArray(cell)) return cell;
+	const obj = cell;
+	if (obj.value !== void 0 && obj.value !== null) return obj.value;
+	if (Array.isArray(obj.rich_text) && obj.rich_text.length > 0) return obj.rich_text.map((part) => part?.link ? `${part.text ?? ""}(${part.link})` : part?.text ?? "").join("");
+	if (typeof obj.formula === "string" && obj.formula) return obj.formula;
+	return "";
+}
+function formatTableValues(values) {
+	if (!values.length) return "（该范围暂无单元格数据）";
+	const rows = values.map((row) => row.map((cell) => {
+		const val = extractCellText(cell);
+		if (val === null || val === void 0 || val === "") return "";
+		if (typeof val === "object") return JSON.stringify(val);
+		return String(val).replace(/[\r\n|]+/g, " ");
+	}));
+	const header = rows[0] ?? [];
+	const width = Math.max(1, ...rows.map((r) => r.length));
+	const pad = (r) => Array.from({ length: width }, (_, i) => r[i] ?? "");
+	return [
+		`| ${pad(header).join(" | ")} |`,
+		`| ${Array.from({ length: width }, () => "---").join(" | ")} |`,
+		...rows.slice(1).map((r) => `| ${pad(r).join(" | ")} |`)
+	].join("\n");
+}
+function parseMarkdownTableRows(content) {
+	const lines = content.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+	const tableLines = lines.filter((l) => l.startsWith("|") && l.endsWith("|"));
+	if (tableLines.length >= 2) {
+		const out = [];
+		for (let i = 0; i < tableLines.length; i++) {
+			const cells = tableLines[i].slice(1, -1).split("|").map((c) => c.trim());
+			if (i === 1 && cells.every((c) => /^:?-{3,}:?$/.test(c))) continue;
+			out.push(cells);
+		}
+		if (out.length) return out;
+	}
+	return lines.map((line) => line.split(/\t|,/).map((c) => c.trim()));
+}
+function tableIdOf(table) {
+	return String(table?.table_id ?? table?.id ?? "");
+}
+function fieldIdOf(field) {
+	return String(field?.field_id ?? field?.id ?? "");
+}
+function fieldNameOf(field) {
+	return String(field?.field_name ?? field?.name ?? "");
+}
+function sheetTitleOf(sheet) {
+	return String(sheet?.sheet_name ?? sheet?.title ?? sheet?.sheet_id ?? "");
+}
+async function withTempFile(filename, contents, fn) {
+	const dir = await mkdtemp(path.join(os.tmpdir(), "ent-feishu-doc-"));
+	const filePath = path.join(dir, filename);
+	try {
+		await writeFile(filePath, contents, {
+			encoding: "utf8",
+			mode: 384
+		});
+		return await fn(filename, dir);
+	} finally {
+		await rm(dir, {
+			recursive: true,
+			force: true
+		});
+	}
+}
+var FeishuDocumentProvider = class {
+	meetings;
+	id = "feishu-docs";
+	label = "飞书文档";
+	constructor(meetings) {
+		this.meetings = meetings;
+	}
+	async connection(owner, action, _check, signal) {
+		if (action === "cancel" || action === "disconnect") {
+			this.meetings.cancel(owner, "feishu-docs");
+			return this.meetings.connection(owner, "feishu-docs", false, signal);
+		}
+		return this.meetings.connection(owner, "feishu-docs", action === "connect", signal);
+	}
+	async ensureReady(owner, signal) {
+		if ((await this.meetings.connection(owner, "feishu-docs", false, signal)).state !== "ready") throw new Error("请在能力中心的「连接器」里连接飞书文档，再回到本会话继续。");
+	}
+	async inspectLink(owner, url, signal) {
+		try {
+			const data = parseJsonResult(await this.meetings.runFeishu(owner, [
+				"drive",
+				"+inspect",
+				"--url",
+				url,
+				"--as",
+				"user",
+				"--json"
+			], signal, { checkConnection: false }), "");
+			const type = String(data?.type ?? data?.obj_type ?? "").toLowerCase();
+			const token = String(data?.token ?? data?.obj_token ?? "");
+			if (!SAFE_TOKEN.test(token)) return void 0;
+			if (type === "sheet") return {
+				kind: "sheet",
+				token,
+				url
+			};
+			if (type === "bitable" || type === "base") return {
+				kind: "bitable",
+				token,
+				url
+			};
+			if (type === "docx" || type === "doc") return {
+				kind: "doc",
+				token,
+				url
+			};
+			if (type === "slides") return {
+				kind: "slide",
+				token,
+				url
+			};
+			if (type === "file") return {
+				kind: "file",
+				token,
+				url
+			};
+		} catch {
+			return;
+		}
+	}
+	async resolveSheetTarget(owner, urlOrToken, isToken, requestedSheet, signal) {
+		const locArgs = isToken ? ["--spreadsheet-token", urlOrToken] : ["--url", urlOrToken];
+		const data = parseJsonResult(await this.meetings.runFeishu(owner, [
+			"sheets",
+			"+workbook-info",
+			...locArgs,
+			"--as",
+			"user",
+			"--json"
+		], signal, { checkConnection: false }), "无法读取飞书电子表格元数据，请检查表格权限。");
+		const sheets = Array.isArray(data?.sheets) ? data.sheets : Array.isArray(data?.workbook?.sheets) ? data.workbook.sheets : [];
+		if (!sheets.length) throw new Error("该飞书电子表格中未找到可用工作表。");
+		let chosen = sheets.find((s) => s.resource_type !== "bitable") ?? sheets[0];
+		if (requestedSheet) {
+			const match = sheets.find((s) => s.sheet_id === requestedSheet || s.sheet_name === requestedSheet || s.title === requestedSheet);
+			if (!match) throw new Error(`未在电子表格中找到工作表「${requestedSheet}」。`);
+			chosen = match;
+		}
+		return {
+			sheets,
+			chosen,
+			locArgs
+		};
+	}
+	async resolveBitableTarget(owner, baseToken, requestedTable, signal) {
+		if (!SAFE_TOKEN.test(baseToken)) throw new Error("飞书多维表格 token 无效。");
+		const data = parseJsonResult(await this.meetings.runFeishu(owner, [
+			"base",
+			"+table-list",
+			"--base-token",
+			baseToken,
+			"--as",
+			"user",
+			"--json"
+		], signal, { checkConnection: false }), "无法读取飞书多维表格结构，请检查权限。");
+		const tables = Array.isArray(data?.tables) ? data.tables : Array.isArray(data?.items) ? data.items : [];
+		if (!tables.length) throw new Error("该飞书多维表格中暂无数据表。");
+		let chosen = tables[0];
+		if (requestedTable) {
+			const match = tables.find((t) => tableIdOf(t) === requestedTable || t.name === requestedTable);
+			if (!match) throw new Error(`未在多维表格中找到数据表「${requestedTable}」。`);
+			chosen = match;
+		}
+		return {
+			tables,
+			chosen
+		};
+	}
+	async search(owner, opts, signal) {
+		await this.ensureReady(owner, signal);
+		const pageSize = String(Math.min(20, Math.max(1, Math.floor(opts.limit ?? 15))));
+		const data = parseJsonResult(await this.meetings.runFeishu(owner, [
+			"docs",
+			"+search",
+			"--query",
+			opts.query,
+			"--page-size",
+			pageSize,
+			"--as",
+			"user",
+			"--json"
+		], signal, { checkConnection: false }), "飞书文档搜索失败，请检查搜索授权或网络。");
+		const items = Array.isArray(data?.results) ? data.results : Array.isArray(data?.docs_entities) ? data.docs_entities : Array.isArray(data?.items) ? data.items : [];
+		if (!items.length) return `未在飞书中找到与「${opts.query}」相关的文档。`;
+		return items.slice(0, Number(pageSize)).map((item, idx) => {
+			const meta = item.result_meta ?? item;
+			const rawTitle = item.title_highlighted || item.title || item.name || meta.title || "未命名文档";
+			const title = stripHighlightTags(String(rawTitle)) || "未命名文档";
+			const type = String(meta.doc_types || meta.docs_type || meta.type || item.entity_type || "");
+			const token = String(meta.token || meta.docs_token || "");
+			const lowerType = type.toLowerCase();
+			const url = meta.url || (token ? `https://www.feishu.cn/${lowerType === "bitable" ? "base" : lowerType === "sheet" ? "sheets" : "docx"}/${token}` : "");
+			const updated = typeof meta.update_time_iso === "string" ? meta.update_time_iso.slice(0, 10) : "";
+			const parts = [`${idx + 1}. **${title}**`];
+			if (type) parts.push(`[${type}]`);
+			if (updated) parts.push(`(${updated})`);
+			if (url) parts.push(`- ${url}`);
+			return parts.join(" ");
+		}).join("\n");
+	}
+	async read(owner, link, opts, signal) {
+		await this.ensureReady(owner, signal);
+		let targetKind = link.kind;
+		let targetToken = link.token;
+		let useToken = false;
+		if (link.kind === "wiki" && (opts.table || opts.scope === "meta")) {
+			const inspected = await this.inspectLink(owner, link.url, signal);
+			if (inspected) {
+				targetKind = inspected.kind;
+				targetToken = inspected.token;
+				useToken = true;
+			}
+		}
+		if (targetKind === "sheet") return this.readSheet(owner, useToken ? targetToken : link.url, useToken, opts.table ?? link.subId, opts, signal);
+		if (targetKind === "bitable") return this.readBitable(owner, targetToken, opts.table ?? link.subId, opts, signal);
+		try {
+			const args = [
+				"docs",
+				"+fetch",
+				"--doc",
+				link.url,
+				"--as",
+				"user",
+				"--doc-format",
+				"markdown",
+				"--json"
+			];
+			if (opts.scope === "outline") args.push("--scope", "outline");
+			else if (opts.scope === "keyword" && opts.keyword) args.push("--scope", "keyword", "--keyword", opts.keyword);
+			else if (opts.scope === "section" && opts.range) args.push("--scope", "section", "--start-block-id", opts.range);
+			else if (opts.scope === "range" && opts.range) {
+				const [startId, endId] = opts.range.split("..");
+				if (startId) args.push("--scope", "range", "--start-block-id", startId);
+				if (endId) args.push("--end-block-id", endId);
+			}
+			const data = parseJsonResult(await this.meetings.runFeishu(owner, args, signal, { checkConnection: false }), "飞书文档读取失败，请检查查看权限。");
+			return paginateDocumentText(data?.document?.content ?? data?.content ?? data?.markdown, {
+				offset: opts.offset,
+				maxBytes: opts.maxBytes
+			});
+		} catch (error) {
+			if (link.kind === "wiki") {
+				const inspected = await this.inspectLink(owner, link.url, signal);
+				if (inspected?.kind === "sheet") return this.readSheet(owner, inspected.token, true, opts.table ?? link.subId, opts, signal);
+				if (inspected?.kind === "bitable") return this.readBitable(owner, inspected.token, opts.table ?? link.subId, opts, signal);
+			}
+			if (error instanceof Error && (error.message.includes("重新授权") || error.message.includes("连接飞书文档") || error.message.includes("偏移量"))) throw error;
+			throw new Error("飞书文档读取失败。请用已连接的飞书账号打开原文，确认有查看权限，并检查知识库页面是否为文字文档。");
+		}
+	}
+	async readSheet(owner, urlOrToken, isToken, requestedSheet, opts, signal) {
+		const { sheets, chosen, locArgs } = await this.resolveSheetTarget(owner, urlOrToken, isToken, requestedSheet, signal);
+		if (opts.scope === "meta") return `飞书电子表格工作表清单：\n${sheets.map((s, idx) => {
+			const rtype = s.resource_type ?? "sheet";
+			const rows = s.grid_properties?.row_count ?? s.row_count ?? "?";
+			const cols = s.grid_properties?.column_count ?? s.column_count ?? "?";
+			const extra = s.bitable_app_token ? `, bitable_token=${s.bitable_app_token}` : "";
+			return `${idx + 1}. ${sheetTitleOf(s)} (sheet_id=${s.sheet_id}, type=${rtype}, rows=${rows}, cols=${cols}${extra})`;
+		}).join("\n")}`;
+		if (chosen.resource_type === "bitable" && chosen.bitable_app_token) return this.readBitable(owner, String(chosen.bitable_app_token), chosen.bitable_table_id ? String(chosen.bitable_table_id) : void 0, opts, signal);
+		const range = opts.range && SAFE_RANGE.test(opts.range) ? opts.range : "A1:Z100";
+		const data = parseJsonResult(await this.meetings.runFeishu(owner, [
+			"sheets",
+			"+cells-get",
+			...locArgs,
+			"--sheet-id",
+			String(chosen.sheet_id),
+			"--range",
+			range,
+			"--include",
+			"value,formula",
+			"--max-chars",
+			"120000",
+			"--as",
+			"user",
+			"--json"
+		], signal, { checkConnection: false }), "读取飞书电子表格单元格失败，请检查查看权限。");
+		const rawValues = Array.isArray(data?.ranges?.[0]?.cells) ? data.ranges[0].cells : Array.isArray(data?.values) ? data.values : Array.isArray(data?.valueRange?.values) ? data.valueRange.values : Array.isArray(data?.cells) ? data.cells : void 0;
+		const actualRange = data?.ranges?.[0]?.actual_range || range;
+		return paginateDocumentText(rawValues ? `工作表：${sheetTitleOf(chosen)}（范围 ${actualRange}）\n\n${formatTableValues(rawValues)}` : typeof data?.markdown === "string" ? data.markdown : JSON.stringify(data, null, 2), {
+			offset: opts.offset,
+			maxBytes: opts.maxBytes
+		});
+	}
+	async readBitable(owner, baseToken, requestedTable, opts, signal) {
+		const { tables, chosen } = await this.resolveBitableTarget(owner, baseToken, requestedTable, signal);
+		const tableId = tableIdOf(chosen);
+		if (opts.scope === "meta") {
+			const fieldsData = parseJsonResult(await this.meetings.runFeishu(owner, [
+				"base",
+				"+field-list",
+				"--base-token",
+				baseToken,
+				"--table-id",
+				tableId,
+				"--as",
+				"user",
+				"--json"
+			], signal, { checkConnection: false }), "读取多维表格字段失败。");
+			const fields = Array.isArray(fieldsData?.fields) ? fieldsData.fields : Array.isArray(fieldsData?.items) ? fieldsData.items : [];
+			const tableSummary = tables.map((t, idx) => `${idx + 1}. ${t.name || tableIdOf(t)} (table_id=${tableIdOf(t)})`).join("\n");
+			const fieldSummary = fields.map((f) => `- ${fieldNameOf(f)} (${f.type ?? f.ui_type ?? "unknown"}, id=${fieldIdOf(f)})`).join("\n");
+			return `数据表清单：\n${tableSummary}\n\n当前表「${chosen.name || tableId}」字段：\n${fieldSummary || "（无字段）"}`;
+		}
+		const limit = Math.min(200, Math.max(1, Math.floor(opts.limit ?? 100)));
+		const recordOffset = Math.max(0, Math.floor(opts.recordOffset ?? 0));
+		const trimmed = (await this.meetings.runFeishu(owner, [
+			"base",
+			"+record-list",
+			"--base-token",
+			baseToken,
+			"--table-id",
+			tableId,
+			"--limit",
+			String(limit),
+			"--offset",
+			String(recordOffset),
+			"--format",
+			"markdown",
+			"--as",
+			"user"
+		], signal, { checkConnection: false })).trim();
+		const body = trimmed.startsWith("{") ? (() => {
+			const data = parseJsonResult(trimmed, "读取飞书多维表格记录失败。");
+			return typeof data?.markdown === "string" ? data.markdown : JSON.stringify(data, null, 2);
+		})() : trimmed;
+		return paginateDocumentText(`数据表：${chosen.name || tableId}\n\n${body}`, {
+			offset: opts.offset,
+			maxBytes: opts.maxBytes,
+			emptyMessage: "飞书多维表格未返回记录。"
+		});
+	}
+	async create(owner, opts, signal) {
+		await this.ensureReady(owner, signal);
+		if (opts.kind === "sheet") {
+			const rows = parseMarkdownTableRows(opts.content);
+			return withTempFile("values.json", JSON.stringify(rows), async (relName, dir) => {
+				const args = [
+					"sheets",
+					"+workbook-create",
+					"--title",
+					opts.title,
+					"--values",
+					"@" + relName,
+					"--as",
+					"user",
+					"--json"
+				];
+				if (opts.parent && SAFE_TOKEN.test(opts.parent)) args.push("--folder-token", opts.parent);
+				const data = parseJsonResult(await this.meetings.runFeishu(owner, args, signal, {
+					cwd: dir,
+					checkConnection: false
+				}), "创建飞书电子表格失败。");
+				const token = data?.spreadsheet?.spreadsheet_token || data?.spreadsheet_token || data?.token;
+				const url = data?.spreadsheet?.url || data?.url || (token ? `https://www.feishu.cn/sheets/${token}` : "");
+				return url ? `已创建飞书电子表格「${opts.title}」：${url}` : JSON.stringify(data);
+			});
+		}
+		return withTempFile("doc.md", opts.content, async (relName, dir) => {
+			const args = [
+				"docs",
+				"+create",
+				"--title",
+				opts.title,
+				"--doc-format",
+				"markdown",
+				"--content",
+				"@" + relName,
+				"--as",
+				"user",
+				"--json"
+			];
+			if (opts.parent && SAFE_TOKEN.test(opts.parent)) args.push("--parent-token", opts.parent);
+			const data = parseJsonResult(await this.meetings.runFeishu(owner, args, signal, {
+				cwd: dir,
+				checkConnection: false
+			}), "创建飞书文档失败。");
+			const token = data?.document?.document_id || data?.document_id || data?.doc_token || data?.token;
+			const url = data?.url || data?.doc_url || data?.document?.url || (token ? `https://www.feishu.cn/docx/${token}` : "");
+			return url ? `已创建飞书文档「${opts.title}」：${url}` : JSON.stringify(data);
+		});
+	}
+	async update(owner, opts, signal) {
+		await this.ensureReady(owner, signal);
+		if (opts.mode === "cells_set") {
+			if (!opts.range || !SAFE_RANGE.test(opts.range)) throw new Error("更新电子表格必须提供合法的 A1 range（例如 A1:C5）。");
+			if (!Array.isArray(opts.values) || !opts.values.length) throw new Error("更新电子表格必须提供二维数组 values。");
+			const { chosen } = await this.resolveSheetTarget(owner, opts.link.url, false, opts.table ?? opts.link.subId, signal);
+			const cells = opts.values.map((row) => row.map((value) => ({ value })));
+			return withTempFile("cells.json", JSON.stringify(cells), async (relName, dir) => {
+				parseJsonResult(await this.meetings.runFeishu(owner, [
+					"sheets",
+					"+cells-set",
+					"--url",
+					opts.link.url,
+					"--sheet-id",
+					String(chosen.sheet_id),
+					"--range",
+					opts.range,
+					"--cells",
+					"@" + relName,
+					"--as",
+					"user",
+					"--json"
+				], signal, {
+					cwd: dir,
+					checkConnection: false
+				}), "更新飞书电子表格失败。");
+				return `已更新飞书电子表格「${sheetTitleOf(chosen)}」范围 ${opts.range}。`;
+			});
+		}
+		if (opts.mode === "record_upsert") {
+			let baseToken = opts.link.token;
+			if (opts.link.kind === "wiki") {
+				const inspected = await this.inspectLink(owner, opts.link.url, signal);
+				if (inspected?.kind === "bitable") baseToken = inspected.token;
+			}
+			const { chosen } = await this.resolveBitableTarget(owner, baseToken, opts.table ?? opts.link.subId, signal);
+			const args = [
+				"base",
+				"+record-upsert",
+				"--base-token",
+				baseToken,
+				"--table-id",
+				tableIdOf(chosen),
+				"--json",
+				JSON.stringify(opts.fields ?? {}),
+				"--format",
+				"json",
+				"--as",
+				"user"
+			];
+			if (opts.recordId && SAFE_TOKEN.test(opts.recordId)) args.push("--record-id", opts.recordId);
+			const data = parseJsonResult(await this.meetings.runFeishu(owner, args, signal, { checkConnection: false }), "写入飞书多维表格记录失败。");
+			const recordId = data?.record?.record_id ?? data?.record_id ?? opts.recordId ?? "";
+			return `已${opts.recordId ? "更新" : "新增"}飞书多维表格记录${recordId ? `（${recordId}）` : ""}。`;
+		}
+		const command = opts.mode === "replace" ? "str_replace" : opts.mode === "overwrite" ? "overwrite" : "append";
+		if (command === "str_replace" && !opts.pattern) throw new Error("替换文档内容时必须提供 pattern 原文片段。");
+		return withTempFile("update.md", opts.content ?? "", async (relName, dir) => {
+			const args = [
+				"docs",
+				"+update",
+				"--doc",
+				opts.link.url,
+				"--command",
+				command,
+				"--doc-format",
+				"markdown",
+				"--content",
+				"@" + relName,
+				"--as",
+				"user",
+				"--json"
+			];
+			if (command === "str_replace" && opts.pattern) args.push("--pattern", opts.pattern);
+			parseJsonResult(await this.meetings.runFeishu(owner, args, signal, {
+				cwd: dir,
+				checkConnection: false
+			}), "更新飞书文档失败，请检查编辑权限。");
+			return `已更新飞书文档（${opts.link.url}）。`;
+		});
+	}
+	async comment(owner, opts, signal) {
+		await this.ensureReady(owner, signal);
+		return withTempFile("comment.json", JSON.stringify([{
+			type: "text",
+			text: opts.content
+		}]), async (relName, dir) => {
+			const args = [
+				"drive",
+				"+add-comment",
+				"--doc",
+				opts.link.url,
+				"--content",
+				"@" + relName,
+				"--as",
+				"user",
+				"--json"
+			];
+			if (opts.quote) args.push("--selection-with-ellipsis", opts.quote);
+			else args.push("--full-comment");
+			parseJsonResult(await this.meetings.runFeishu(owner, args, signal, {
+				cwd: dir,
+				checkConnection: false
+			}), "添加飞书文档评论失败，请检查评论权限。");
+			return `已在飞书文档添加评论（${opts.link.url}）。`;
+		});
+	}
+};
+//#endregion
 //#region lib/types/tencent-document-oauth.js
 const origin = "https://docs.qq.com";
 const tencentDocsEndpoint = "https://docs.qq.com/openapi/mcp";
 const readScope = "docs:read";
+const writeScope = "docs:write";
 const grantLifetime = 5 * 6e4;
 var ExpiredDocumentGrant = class extends Error {
 	constructor() {
@@ -6734,7 +7647,7 @@ async function oauthRequest(url, init, signal) {
 	}
 	return body;
 }
-async function exchange(base, params, signal, previousRefresh) {
+async function exchange(base, params, requestedScopes, signal, previousRefresh, previousScopes) {
 	const value = await oauthRequest(base.tokenEndpoint, {
 		method: "POST",
 		body: new URLSearchParams({
@@ -6743,20 +7656,24 @@ async function exchange(base, params, signal, previousRefresh) {
 			resource: tencentDocsEndpoint
 		})
 	}, signal);
-	if (typeof value.access_token !== "string" || !/^[!-~]+$/.test(value.access_token) || value.token_type?.toLowerCase() !== "bearer" || value.scope !== void 0 && value.scope.trim() !== readScope) throw new Error("腾讯未返回有效的文档只读授权。");
+	const returnedScopes = typeof value.scope === "string" ? value.scope.trim().split(/\s+/).filter(Boolean) : void 0;
+	if (typeof value.access_token !== "string" || !/^[!-~]+$/.test(value.access_token) || value.token_type?.toLowerCase() !== "bearer" || returnedScopes !== void 0 && (!returnedScopes.includes(readScope) || !returnedScopes.every((s) => requestedScopes.includes(s)))) throw new Error("腾讯未返回有效的文档授权。");
+	const scopes = returnedScopes ?? previousScopes ?? requestedScopes;
 	return {
 		...base,
 		accessToken: value.access_token,
 		refreshToken: value.refresh_token || previousRefresh,
-		expiresAt: Number(value.expires_in) > 0 ? Date.now() + Number(value.expires_in) * 1e3 : void 0
+		expiresAt: Number(value.expires_in) > 0 ? Date.now() + Number(value.expires_in) * 1e3 : void 0,
+		scopes
 	};
 }
 function refreshTencentGrant(grant, signal) {
 	if (!grant.refreshToken) throw new ExpiredDocumentGrant();
+	const requested = grant.scopes?.length ? grant.scopes : [readScope];
 	return exchange(grant, {
 		grant_type: "refresh_token",
 		refresh_token: grant.refreshToken
-	}, signal, grant.refreshToken);
+	}, requested, signal, grant.refreshToken, grant.scopes);
 }
 /** The verifier and listener belong to one local employee and expire together. */
 var TencentDocumentOAuth = class {
@@ -6803,7 +7720,10 @@ var TencentDocumentOAuth = class {
 	async listen(owner, controller, check, commit) {
 		const signal = controller.signal;
 		const meta = await oauthRequest("https://docs.qq.com/.well-known/oauth-authorization-server", {}, signal);
-		if (meta.issuer !== origin || !meta.code_challenge_methods_supported?.includes("S256") || !meta.scopes_supported?.includes(readScope)) throw new Error("腾讯文档暂未提供桌面只读授权。");
+		const supported = Array.isArray(meta.scopes_supported) ? meta.scopes_supported : [];
+		if (meta.issuer !== origin || !meta.code_challenge_methods_supported?.includes("S256") || !supported.includes(readScope)) throw new Error("腾讯文档暂未提供桌面只读授权。");
+		const requestedScopes = supported.includes(writeScope) ? [readScope, writeScope] : [readScope];
+		const scope = requestedScopes.join(" ");
 		const auth = new URL(official(meta.authorization_endpoint));
 		const tokenEndpoint = official(meta.token_endpoint);
 		const registration = official(meta.registration_endpoint);
@@ -6827,7 +7747,7 @@ var TencentDocumentOAuth = class {
 				grant_types: ["authorization_code", "refresh_token"],
 				response_types: ["code"],
 				token_endpoint_auth_method: "none",
-				scope: readScope
+				scope
 			})
 		}, signal);
 		if (typeof client.client_id !== "string" || !client.client_id || !client.redirect_uris?.includes(redirectUri)) throw new Error("腾讯文档未接受本机回调地址。");
@@ -6836,7 +7756,7 @@ var TencentDocumentOAuth = class {
 		const flow = randomUUID();
 		const params = {
 			response_type: "code",
-			scope: readScope,
+			scope,
 			resource: tencentDocsEndpoint,
 			redirect_uri: redirectUri,
 			client_id: client.client_id,
@@ -6880,7 +7800,7 @@ var TencentDocumentOAuth = class {
 					code,
 					code_verifier: verifier,
 					redirect_uri: redirectUri
-				}, signal), signal);
+				}, requestedScopes, signal), signal);
 				res.end("腾讯文档已连接。请返回 Ent 继续任务，可以关闭此页。");
 			} catch {
 				if (!signal.aborted) this.notices.set(owner, failure);
@@ -6901,6 +7821,9 @@ var TencentDocumentOAuth = class {
 };
 //#endregion
 //#region lib/types/tencent-documents.js
+const TOOL_CACHE_TTL_MS = 5 * 6e4;
+const WRITE_UPGRADE_MSG = "当前腾讯文档仅授权了只读权限，请在能力中心点击「重新授权」开启新建和写入能力。";
+const DENIED_READ_MSG = "腾讯文档未返回正文，请打开原文向所有者申请查看权限，或检查该账号的文档服务权限。";
 async function request(token, method, params, signal) {
 	const timeout = AbortSignal.timeout(3e4);
 	const response = await fetch(tencentDocsEndpoint, {
@@ -6941,14 +7864,78 @@ async function request(token, method, params, signal) {
 	if (reply.id !== 1 || reply.error || !reply.result) throw new Error("腾讯文档接口返回错误，请检查连接后重试。");
 	return reply.result;
 }
+function canonicalFileId(token) {
+	const decoded = token.startsWith("D") ? Buffer.from(token.slice(1), "base64url").toString("utf8") : "";
+	return /^[a-zA-Z0-9_-]+$/.test(decoded) && Buffer.from(decoded).toString("base64url") === token.slice(1) ? decoded : token;
+}
+function findTool(tools, preferredNames, matcher) {
+	for (const name of preferredNames) {
+		const exact = tools.find((tool) => tool.name === name);
+		if (exact) return exact;
+	}
+	return matcher ? tools.find((tool) => matcher(tool.name)) : void 0;
+}
+function pickSchemaKey(tool, candidates, fallback) {
+	const props = tool.inputSchema?.properties;
+	if (props && typeof props === "object") {
+		for (const key of candidates) if (Object.hasOwn(props, key)) return key;
+	}
+	return fallback;
+}
+function hasSchemaKey(tool, candidates) {
+	const props = tool.inputSchema?.properties;
+	if (!props || typeof props !== "object") return void 0;
+	return candidates.find((key) => Object.hasOwn(props, key));
+}
+function extractResultPayload(result, fallbackError) {
+	const rawText = Array.isArray(result?.content) ? result.content.filter((part) => part?.type === "text").map((part) => String(part.text ?? "")).join("\n").trim() : "";
+	if (result?.isError) throw new Error(rawText || fallbackError);
+	if (result?.structuredContent && typeof result.structuredContent === "object") {
+		const doc = result.structuredContent;
+		if (doc.error || doc.code && doc.code !== 0) throw new Error(typeof doc.error === "string" && doc.error ? doc.error : fallbackError);
+		return {
+			data: doc,
+			text: typeof doc.content === "string" ? doc.content : void 0
+		};
+	}
+	if (!rawText) throw new Error(fallbackError);
+	try {
+		const parsed = JSON.parse(rawText);
+		if (parsed && typeof parsed === "object") {
+			if (parsed.error || parsed.code && parsed.code !== 0) throw new Error(typeof parsed.error === "string" && parsed.error ? parsed.error : fallbackError);
+			return {
+				data: parsed,
+				text: typeof parsed.content === "string" ? parsed.content : void 0
+			};
+		}
+	} catch (err) {
+		if (err instanceof SyntaxError) return { text: rawText };
+		throw err;
+	}
+	return { text: rawText };
+}
+function formatScopedText(raw, opts) {
+	switch (opts.scope) {
+		case "outline": return extractMarkdownOutline(raw);
+		case "keyword": return filterMarkdownByKeyword(raw, opts.keyword ?? "");
+		default: return paginateDocumentText(raw, {
+			offset: opts.offset,
+			maxBytes: opts.maxBytes
+		});
+	}
+}
 var TencentDocuments = class {
 	credentials;
+	id = "tencent-docs";
+	label = "腾讯文档";
 	oauth = new TencentDocumentOAuth();
+	toolCache = /* @__PURE__ */ new Map();
 	constructor(credentials) {
 		this.credentials = credentials;
 	}
 	dispose() {
 		this.oauth.dispose();
+		this.toolCache.clear();
 	}
 	store(owner) {
 		const store = this.credentials();
@@ -6963,15 +7950,17 @@ var TencentDocuments = class {
 		const stored = await store.readRecord(key);
 		if (!stored) throw new ExpiredDocumentGrant();
 		if (stored.kind === "api-key") {
-			const result = await action(stored.key);
+			const result = await action(stored.key, true);
 			const latest = await store.readRecord(key);
 			if (latest?.kind !== "api-key" || latest.key !== stored.key) throw new Error("腾讯文档连接已变更，请重试。");
 			return {
 				result,
-				flow: void 0
+				flow: void 0,
+				writable: true
 			};
 		}
 		let grant = stored.payload;
+		const isWritable = (g) => Boolean(g.scopes?.includes("docs:write"));
 		const renew = async () => {
 			const updated = await store.modifyRecord(key, async (current) => {
 				if (current?.kind !== "grant" || current.payload.id !== grant.id) throw new ExpiredDocumentGrant();
@@ -6987,22 +7976,53 @@ var TencentDocuments = class {
 		if (grant.expiresAt && grant.expiresAt <= Date.now() + 15e3 && (grant.refreshToken || grant.expiresAt <= Date.now())) await renew();
 		let result;
 		try {
-			result = await action("Bearer " + grant.accessToken);
+			result = await action("Bearer " + grant.accessToken, isWritable(grant));
 		} catch (error) {
 			if (!(error instanceof ExpiredDocumentGrant)) throw error;
 			await renew();
-			result = await action("Bearer " + grant.accessToken);
+			result = await action("Bearer " + grant.accessToken, isWritable(grant));
 		}
 		const latest = await store.readRecord(key);
 		if (latest?.kind !== "grant" || latest.payload.id !== grant.id) throw new Error("腾讯文档连接已变更，请重试。");
 		return {
 			result,
-			flow: grant.id
+			flow: grant.id,
+			writable: isWritable(grant)
 		};
+	}
+	async listTools(owner, signal) {
+		const { result } = await this.authorized(owner, async (header) => {
+			const fingerprint = createHash("sha256").update(header).digest("hex").slice(0, 16);
+			const cached = this.toolCache.get(owner);
+			if (cached && cached.fingerprint === fingerprint && cached.expiresAt > Date.now()) return cached.tools;
+			const res = await request(header, "tools/list", {}, signal);
+			const tools = Array.isArray(res?.tools) ? res.tools : [];
+			this.toolCache.set(owner, {
+				fingerprint,
+				expiresAt: Date.now() + TOOL_CACHE_TTL_MS,
+				tools
+			});
+			return tools;
+		}, signal).catch((error) => {
+			if (error instanceof ExpiredDocumentGrant) throw new Error("请在能力中心的「连接器」里连接腾讯文档，再回到本会话继续。");
+			throw error;
+		});
+		return result;
+	}
+	async requireWritable(owner, signal) {
+		await this.authorized(owner, async (_header, writable) => {
+			if (!writable) throw new Error(WRITE_UPGRADE_MSG);
+		}, signal).catch((error) => {
+			if (error instanceof ExpiredDocumentGrant) throw new Error("请在能力中心的「连接器」里连接腾讯文档，再回到本会话继续。");
+			throw error;
+		});
 	}
 	async connection(owner, action, check) {
 		const { key, store } = this.store(owner);
-		if (action === "cancel" || action === "disconnect") this.oauth.cancel(owner);
+		if (action === "cancel" || action === "disconnect") {
+			this.oauth.cancel(owner);
+			this.toolCache.delete(owner);
+		}
 		if (action === "disconnect") {
 			await store.deleteRecord(key);
 			return { state: "authorize" };
@@ -7010,6 +8030,12 @@ var TencentDocuments = class {
 		const verify = async (header, signal) => {
 			const result = await request(header, "tools/list", {}, signal);
 			if (!Array.isArray(result.tools) || !result.tools.some((tool) => tool.name === "get_content")) throw new Error("该腾讯文档账号尚未开通读取正文的能力。");
+			const fingerprint = createHash("sha256").update(header).digest("hex").slice(0, 16);
+			this.toolCache.set(owner, {
+				fingerprint,
+				expiresAt: Date.now() + TOOL_CACHE_TTL_MS,
+				tools: result.tools
+			});
 		};
 		if (action === "connect") return this.oauth.start(owner, check, async (grant, signal) => {
 			await verify("Bearer " + grant.accessToken, signal);
@@ -7026,9 +8052,10 @@ var TencentDocuments = class {
 		if (pending) return pending;
 		const message = this.oauth.notice(owner);
 		try {
-			const { flow } = await this.authorized(owner, verify);
+			const { flow, writable } = await this.authorized(owner, (header) => verify(header));
 			return {
 				state: "ready",
+				writable,
 				...flow ? { flow } : {},
 				...message ? { message } : {}
 			};
@@ -7040,38 +8067,326 @@ var TencentDocuments = class {
 			throw error;
 		}
 	}
-	async read(owner, fileId, signal) {
-		const decoded = fileId.startsWith("D") ? Buffer.from(fileId.slice(1), "base64url").toString("utf8") : "";
-		const canonical = /^[a-zA-Z0-9_-]+$/.test(decoded) && Buffer.from(decoded).toString("base64url") === fileId.slice(1) ? decoded : fileId;
+	async search(owner, opts, signal) {
+		const searchTool = findTool(await this.listTools(owner, signal), [
+			"search_space_file",
+			"search_file",
+			"search_docs"
+		], (name) => /search/i.test(name) && /file|doc|space/i.test(name));
+		if (!searchTool) throw new Error("当前腾讯文档服务暂未开放文件搜索工具，请直接提供文档链接。");
+		const args = { [pickSchemaKey(searchTool, [
+			"keyword",
+			"query",
+			"search_key",
+			"q"
+		], "keyword")]: opts.query };
+		const limitKey = hasSchemaKey(searchTool, [
+			"page_size",
+			"limit",
+			"count",
+			"size"
+		]);
+		if (limitKey && typeof opts.limit === "number") args[limitKey] = Math.min(20, Math.max(1, Math.floor(opts.limit)));
 		const { result } = await this.authorized(owner, (header) => request(header, "tools/call", {
-			name: "get_content",
-			arguments: { file_id: canonical }
+			name: searchTool.name,
+			arguments: args
 		}, signal), signal).catch((error) => {
 			if (error instanceof ExpiredDocumentGrant) throw new Error("请在能力中心的「连接器」里连接腾讯文档，再回到本会话继续。");
 			throw error;
 		});
-		const denied = "腾讯文档未返回正文，请打开原文向所有者申请查看权限，或检查该账号的文档服务权限。";
-		if (result.isError) throw new Error(denied);
-		let doc = result.structuredContent;
-		if (!doc) try {
-			doc = JSON.parse(result.content?.[0]?.text);
-		} catch {
-			throw new Error(denied);
+		const payload = extractResultPayload(result, "腾讯文档搜索失败，请稍后重试。");
+		const items = Array.isArray(payload.data) ? payload.data : Array.isArray(payload.data?.files) ? payload.data.files : Array.isArray(payload.data?.items) ? payload.data.items : Array.isArray(payload.data?.list) ? payload.data.list : void 0;
+		if (items) {
+			if (!items.length) return `未在腾讯文档中找到与「${opts.query}」相关的文档。`;
+			return items.slice(0, opts.limit ?? 15).map((item, idx) => {
+				const title = item.title || item.name || item.file_name || "未命名文档";
+				const type = item.doc_type || item.type || item.file_type || "";
+				const url = item.url || item.share_url || (item.file_id ? `https://docs.qq.com/doc/${item.file_id}` : "");
+				const parts = [`${idx + 1}. **${title}**`];
+				if (type) parts.push(`[${type}]`);
+				if (url) parts.push(`- ${url}`);
+				return parts.join(" ");
+			}).join("\n");
 		}
-		if (!doc || doc.error || doc.code && doc.code !== 0) throw new Error(denied);
-		return documentText(doc.content);
+		return paginateDocumentText(payload.text ?? JSON.stringify(payload.data, null, 2), { emptyMessage: `未在腾讯文档中找到与「${opts.query}」相关的文档。` });
+	}
+	async read(owner, link, opts, signal) {
+		const fileId = canonicalFileId(link.token);
+		if (link.kind === "smartsheet" || link.kind === "sheet" && (opts.scope === "meta" || opts.range || opts.table || link.subId)) {
+			const tools = await this.listTools(owner, signal);
+			if (link.kind === "smartsheet") {
+				const smartTool = opts.scope === "meta" ? findTool(tools, [
+					"smartsheet.list_tables",
+					"smartsheet_list_tables",
+					"smartsheet.list_fields"
+				], (name) => /smartsheet/i.test(name) && /(table|sheet|field)/i.test(name) && /(list|get)/i.test(name)) : findTool(tools, [
+					"smartsheet.list_records",
+					"smartsheet.get_records",
+					"smartsheet.query_records"
+				], (name) => /smartsheet/i.test(name) && /record/i.test(name) && /(list|get|query)/i.test(name));
+				if (smartTool) {
+					const args = { [pickSchemaKey(smartTool, [
+						"file_id",
+						"doc_id",
+						"token"
+					], "file_id")]: fileId };
+					const tableKey = hasSchemaKey(smartTool, [
+						"sheet_id",
+						"table_id",
+						"tab_id"
+					]);
+					if (tableKey && (opts.table || link.subId)) args[tableKey] = opts.table ?? link.subId;
+					const limitKey = hasSchemaKey(smartTool, ["limit", "page_size"]);
+					if (limitKey && typeof opts.limit === "number") args[limitKey] = Math.min(200, Math.max(1, Math.floor(opts.limit)));
+					const { result } = await this.authorized(owner, (header) => request(header, "tools/call", {
+						name: smartTool.name,
+						arguments: args
+					}, signal), signal);
+					const payload = extractResultPayload(result, DENIED_READ_MSG);
+					return formatScopedText(payload.text ?? JSON.stringify(payload.data, null, 2), opts);
+				}
+			}
+			if (link.kind === "sheet") {
+				const sheetTool = opts.scope === "meta" ? findTool(tools, [
+					"get_sheet_info",
+					"sheet_info",
+					"list_sheets"
+				], (name) => /sheet/i.test(name) && /(info|list|meta)/i.test(name) && !/smartsheet/i.test(name)) : findTool(tools, [
+					"get_sheet_range",
+					"read_sheet_range",
+					"get_sheet_content"
+				], (name) => /sheet/i.test(name) && /(range|read|get)/i.test(name) && !/smartsheet|update|create/i.test(name));
+				if (sheetTool) {
+					const args = { [pickSchemaKey(sheetTool, [
+						"file_id",
+						"doc_id",
+						"token"
+					], "file_id")]: fileId };
+					const sheetKey = hasSchemaKey(sheetTool, [
+						"sheet_id",
+						"tab_id",
+						"sheet"
+					]);
+					if (sheetKey && (opts.table || link.subId)) args[sheetKey] = opts.table ?? link.subId;
+					const rangeKey = hasSchemaKey(sheetTool, ["range", "cell_range"]);
+					if (rangeKey && opts.range) args[rangeKey] = opts.range;
+					const { result } = await this.authorized(owner, (header) => request(header, "tools/call", {
+						name: sheetTool.name,
+						arguments: args
+					}, signal), signal);
+					const payload = extractResultPayload(result, DENIED_READ_MSG);
+					return formatScopedText(payload.text ?? JSON.stringify(payload.data, null, 2), opts);
+				}
+			}
+		}
+		const { result } = await this.authorized(owner, (header) => request(header, "tools/call", {
+			name: "get_content",
+			arguments: { file_id: fileId }
+		}, signal), signal).catch((error) => {
+			if (error instanceof ExpiredDocumentGrant) throw new Error("请在能力中心的「连接器」里连接腾讯文档，再回到本会话继续。");
+			throw error;
+		});
+		const payload = extractResultPayload(result, DENIED_READ_MSG);
+		const raw = payload.text ?? payload.data?.content;
+		if (typeof raw !== "string" || !raw.trim()) throw new Error(DENIED_READ_MSG);
+		return formatScopedText(raw, opts);
+	}
+	async create(owner, opts, signal) {
+		await this.requireWritable(owner, signal);
+		const tools = await this.listTools(owner, signal);
+		const createTool = opts.kind === "sheet" ? findTool(tools, [
+			"create_excel_by_markdown",
+			"create_smartsheet_by_markdown",
+			"create_sheet"
+		], (name) => /^create_.*(excel|sheet)/i.test(name)) : findTool(tools, [
+			"create_smartcanvas_by_markdown",
+			"create_word_by_markdown",
+			"create_doc_by_markdown"
+		], (name) => /^create_.*(smartcanvas|word|doc)/i.test(name));
+		if (!createTool) throw new Error("当前腾讯文档开放能力暂未暴露对应的创建工具。");
+		const titleKey = pickSchemaKey(createTool, [
+			"title",
+			"name",
+			"doc_title"
+		], "title");
+		const contentKey = pickSchemaKey(createTool, [
+			"markdown",
+			"content",
+			"md_content",
+			"body"
+		], "markdown");
+		const args = {
+			[titleKey]: opts.title,
+			[contentKey]: opts.content
+		};
+		const parentKey = opts.parent ? hasSchemaKey(createTool, [
+			"parent_id",
+			"folder_id",
+			"parent_token",
+			"space_id"
+		]) : void 0;
+		if (parentKey && opts.parent) args[parentKey] = opts.parent;
+		const { result } = await this.authorized(owner, (header) => request(header, "tools/call", {
+			name: createTool.name,
+			arguments: args
+		}, signal), signal);
+		const payload = extractResultPayload(result, "创建腾讯文档失败，请检查账号权限后重试。");
+		const url = payload.data?.url || payload.data?.share_url || (payload.data?.file_id ? `https://docs.qq.com/doc/${payload.data.file_id}` : "");
+		return url ? `已创建腾讯文档「${opts.title}」：${url}` : payload.text ?? JSON.stringify(payload.data, null, 2);
+	}
+	async update(owner, opts, signal) {
+		await this.requireWritable(owner, signal);
+		const tools = await this.listTools(owner, signal);
+		const fileId = canonicalFileId(opts.link.token);
+		if (opts.mode === "cells_set") {
+			const sheetTool = findTool(tools, ["batch_update_sheet_range", "update_sheet_range"], (name) => /sheet/i.test(name) && /(update|set|append)/i.test(name));
+			if (!sheetTool) throw new Error("当前腾讯文档开放能力暂不支持在线表格单元格写回。");
+			const args = { [pickSchemaKey(sheetTool, [
+				"file_id",
+				"doc_id",
+				"token"
+			], "file_id")]: fileId };
+			const rangeKey = hasSchemaKey(sheetTool, ["range", "cell_range"]) ?? "range";
+			if (opts.range) args[rangeKey] = opts.range;
+			const sheetKey = hasSchemaKey(sheetTool, [
+				"sheet_id",
+				"tab_id",
+				"sheet"
+			]);
+			if (sheetKey && (opts.table || opts.link.subId)) args[sheetKey] = opts.table ?? opts.link.subId;
+			const valuesKey = pickSchemaKey(sheetTool, [
+				"values",
+				"data",
+				"cells"
+			], "values");
+			args[valuesKey] = opts.values ?? [];
+			const { result } = await this.authorized(owner, (header) => request(header, "tools/call", {
+				name: sheetTool.name,
+				arguments: args
+			}, signal), signal);
+			return extractResultPayload(result, "更新腾讯表格失败，请检查编辑权限。").text ?? `已更新腾讯表格数据（${opts.link.url}）。`;
+		}
+		if (opts.mode === "record_upsert") {
+			const recordTool = opts.recordId ? findTool(tools, [
+				"smartsheet.update_record",
+				"smartsheet_update_record",
+				"smartsheet.upsert_record"
+			], (name) => /smartsheet/i.test(name) && /record/i.test(name) && /update|upsert/i.test(name)) : findTool(tools, [
+				"smartsheet.add_record",
+				"smartsheet.create_record",
+				"smartsheet_add_record",
+				"smartsheet.upsert_record"
+			], (name) => /smartsheet/i.test(name) && /record/i.test(name) && /add|create|insert|upsert/i.test(name));
+			if (!recordTool) throw new Error("当前腾讯文档开放能力暂不支持智能表记录写入。");
+			const args = {
+				[pickSchemaKey(recordTool, [
+					"file_id",
+					"doc_id",
+					"token"
+				], "file_id")]: fileId,
+				[pickSchemaKey(recordTool, [
+					"fields",
+					"values",
+					"record",
+					"data"
+				], "fields")]: opts.fields ?? {}
+			};
+			const tableKey = hasSchemaKey(recordTool, [
+				"sheet_id",
+				"table_id",
+				"tab_id"
+			]);
+			if (tableKey && (opts.table || opts.link.subId)) args[tableKey] = opts.table ?? opts.link.subId;
+			if (opts.recordId) args[pickSchemaKey(recordTool, ["record_id", "id"], "record_id")] = opts.recordId;
+			const { result } = await this.authorized(owner, (header) => request(header, "tools/call", {
+				name: recordTool.name,
+				arguments: args
+			}, signal), signal);
+			return extractResultPayload(result, "写入腾讯智能表记录失败，请检查编辑权限。").text ?? `已更新腾讯智能表记录（${opts.link.url}）。`;
+		}
+		const editTool = findTool(tools, [
+			"smartcanvas.append_content",
+			"smartcanvas.update_content",
+			"update_smartcanvas_by_markdown",
+			"update_doc_by_markdown",
+			"append_doc_content"
+		], (name) => /(smartcanvas|doc)/i.test(name) && /(update|append|edit|replace|insert)/i.test(name));
+		if (!editTool) throw new Error("当前腾讯文档开放能力暂不支持原位修改正文，建议改用 create_shared_document 新建修订草稿。");
+		const args = {
+			[pickSchemaKey(editTool, [
+				"file_id",
+				"doc_id",
+				"token"
+			], "file_id")]: fileId,
+			[pickSchemaKey(editTool, [
+				"content",
+				"markdown",
+				"text",
+				"body"
+			], "content")]: opts.content ?? ""
+		};
+		if (opts.pattern) {
+			const patternKey = hasSchemaKey(editTool, [
+				"pattern",
+				"target",
+				"old_text"
+			]);
+			if (patternKey) args[patternKey] = opts.pattern;
+		}
+		const { result } = await this.authorized(owner, (header) => request(header, "tools/call", {
+			name: editTool.name,
+			arguments: args
+		}, signal), signal);
+		return extractResultPayload(result, "更新腾讯文档失败，请检查编辑权限。").text ?? `已更新腾讯文档（${opts.link.url}）。`;
+	}
+	async comment(owner, opts, signal) {
+		await this.requireWritable(owner, signal);
+		const commentTool = findTool(await this.listTools(owner, signal), [
+			"add_comment",
+			"create_comment",
+			"comment.create"
+		], (name) => /comment/i.test(name) && /(add|create|post)/i.test(name));
+		if (!commentTool) throw new Error("当前腾讯文档开放能力暂不支持添加批注，建议改用 create_shared_document 新建评审草稿。");
+		const fileId = canonicalFileId(opts.link.token);
+		const args = {
+			[pickSchemaKey(commentTool, [
+				"file_id",
+				"doc_id",
+				"token"
+			], "file_id")]: fileId,
+			[pickSchemaKey(commentTool, [
+				"content",
+				"text",
+				"comment"
+			], "content")]: opts.content
+		};
+		const quoteKey = opts.quote ? hasSchemaKey(commentTool, [
+			"quote",
+			"selection",
+			"anchor"
+		]) : void 0;
+		if (quoteKey && opts.quote) args[quoteKey] = opts.quote;
+		const { result } = await this.authorized(owner, (header) => request(header, "tools/call", {
+			name: commentTool.name,
+			arguments: args
+		}, signal), signal);
+		return extractResultPayload(result, "添加腾讯文档批注失败，请检查权限。").text ?? `已在腾讯文档添加批注（${opts.link.url}）。`;
 	}
 };
 //#endregion
 //#region lib/types/document-connectors.js
-const digest = (value) => createHash("sha256").update(value).digest("hex");
-function registerDocumentConnectors(ctx, http, meetings, expertFor, isApp, publishedSources) {
-	const home = path.join(dshHome(), "dsh-ent");
+function registerDocumentConnectors(ctx, http, meetings, expertFor, appOrIsApp, publishedSources, onWrite) {
 	const tencent = new TencentDocuments(() => ctx.get("credentials"));
+	const feishu = new FeishuDocumentProvider(meetings);
+	const registry = new DocumentProviderRegistry();
+	registry.register(feishu);
+	registry.register(tencent);
 	ctx.effect(() => () => tencent.dispose());
-	const pending = /* @__PURE__ */ new Map();
-	const sessionDir = (id) => path.join(home, "document-links", digest(id));
-	const eligible = (id) => /^session-[a-f0-9-]{36}$/.test(id) && !isApp(id);
+	const appFor = (id) => {
+		const val = appOrIsApp(id);
+		return val && typeof val === "object" ? val : void 0;
+	};
+	const eligible = (id) => /^session-[a-f0-9-]{36}$/.test(id);
 	async function access(source, signal) {
 		const scope = await http.scope();
 		const res = await http.fetch("/api/agent/connections", { signal }, 1e4, scope);
@@ -7079,96 +8394,425 @@ function registerDocumentConnectors(ctx, http, meetings, expertFor, isApp, publi
 		const list = await res.json();
 		if (!Number.isSafeInteger(list.user_id) || list.user_id < 1 || scope.key !== (await http.scope()).key) throw new Error("企业账号或服务已变化，请刷新后重试。");
 		if (!list.connections.some((row) => row.document_source === source && row.enabled)) throw new Error("当前账号无权使用" + documentNames[source] + "。请到能力中心的连接器目录查看开通状态。");
-		return accountKey(scope.base, list.user_id, "");
-	}
-	ctx.on("session/event", (session, event) => {
-		const id = session.id;
-		if (event.type !== "user/message" || event.data.source?.kind !== "user" || !Array.isArray(event.data.content) || !eligible(id)) return;
-		const urls = /* @__PURE__ */ new Set();
-		for (const part of event.data.content) {
-			if (part.type !== "text" || typeof part.text !== "string") continue;
-			for (const raw of taskLinks(part.text)) {
-				const link = documentLink(raw);
-				if (link) urls.add(link.url);
-			}
-		}
-		if (!urls.size) return;
-		const remember = async () => {
-			const scope = await http.scope();
-			const res = await http.fetch("/api/agent/whoami", {}, 1e4, scope);
-			if (!res.ok) return;
-			const { user_id } = await res.json();
-			if (!Number.isSafeInteger(user_id) || user_id < 1 || scope.key !== (await http.scope()).key) return;
-			const dir = path.join(sessionDir(id), accountKey(scope.base, user_id, ""));
-			fs.mkdirSync(dir, {
-				recursive: true,
-				mode: 448
-			});
-			for (const url of urls) fs.closeSync(fs.openSync(path.join(dir, digest(url)), "a", 384));
+		return {
+			owner: accountKey(scope.base, list.user_id, ""),
+			scope
 		};
-		const jobs = pending.get(id) ?? /* @__PURE__ */ new Set();
-		pending.set(id, jobs);
-		const job = remember().catch(() => {}).finally(() => {
-			jobs.delete(job);
-			if (!jobs.size) pending.delete(id);
-		});
-		jobs.add(job);
-	});
-	if (ctx.tools) ctx.effect(() => ctx.tools.register({
-		name: "read_shared_document",
-		description: "用户在当前会话发送腾讯文档、飞书文档或飞书知识库文字页面链接时，使用本工具读取正文，再按用户的要求回答。",
-		parameters: {
-			type: "object",
-			properties: { url: {
-				type: "string",
-				description: "本会话中用户提供的文档链接"
-			} },
-			required: ["url"],
-			additionalProperties: false
-		},
-		output: {
-			schema: { type: "string" },
-			render: (_args, value) => [{
-				type: "text",
-				text: value
-			}]
-		},
-		execute: async ({ url }, { agent, signal }) => {
-			const id = agent.id, link = documentLink(url);
-			if (!eligible(id) || !link) throw new Error("请在普通或应用会话中提供飞书文档或腾讯文档的文字页面链接。");
-			const expert = expertFor(id);
-			if (expert && !expert.document_sources?.includes(link.source)) throw new Error("此应用未配置该文档连接器。");
-			await Promise.all(pending.get(id) ?? []);
-			const check = async () => {
-				const owner = await access(link.source, signal);
-				if (expert) {
-					const scope = await http.scope();
-					const res = await fetchAppSession(http, expert.name, "document", signal, scope);
-					const data = res.ok ? await res.json() : void 0;
-					if (!data || owner !== accountKey(expert.base, expert.user_id, "") || scope.base !== expert.base || data.user_id !== expert.user_id || data.asset_id !== expert.asset_id || !data.document_sources?.includes(link.source) || scope.key !== (await http.scope()).key) throw new Error("当前账号或应用无权使用该文档连接器。");
-				}
-				return owner;
-			};
-			const owner = await check();
-			const marker = path.join(sessionDir(id), owner, digest(link.url));
-			const legacy = expert && path.join(home, "expert-sessions", id + ".documents", digest(link.url));
-			if (!fs.existsSync(marker) && !(legacy && fs.existsSync(legacy))) throw new Error("请将需要读取的文档链接发到本会话。");
-			const content = link.source === "feishu-docs" ? await meetings.document(owner, link, signal) : await tencent.read(owner, link.token, signal);
-			if (await check() !== owner) throw new Error("企业账号已切换，请重新发送链接。");
-			return content;
+	}
+	async function verifySessionAccess(agentId, source, signal) {
+		if (!eligible(agentId)) throw new Error("请在会话中使用云文档能力。");
+		const { owner, scope } = await access(source, signal);
+		const expert = expertFor(agentId);
+		if (expert) {
+			if (!expert.document_sources?.includes(source)) throw new Error("此应用未配置该文档连接器。");
+			const res = await fetchAppSession(http, expert.name, "document", signal, scope);
+			const data = res.ok ? await res.json() : void 0;
+			if (!data || owner !== accountKey(expert.base, expert.user_id, "") || scope.base !== expert.base || data.user_id !== expert.user_id || data.asset_id !== expert.asset_id || !data.document_sources?.includes(source) || scope.key !== (await http.scope()).key) throw new Error("当前账号或应用无权使用该文档连接器。");
+			return owner;
 		}
-	}, { when: async ({ agent }) => {
-		if (!eligible(agent.id)) return false;
-		const expert = expertFor(agent.id);
-		return (await publishedSources().catch(() => [])).some((source) => Object.hasOwn(documentNames, source) && (!expert || expert.document_sources?.includes(source)));
-	} }));
+		const app = appFor(agentId);
+		if (app) {
+			if (app.owner !== owner) throw new Error("当前账号或应用无权使用该文档连接器。");
+			const res = await fetchAppSession(http, app.name, "document", signal, scope);
+			if (res.ok) {
+				const data = await res.json();
+				if (!Number.isSafeInteger(data.user_id) || accountKey(scope.base, data.user_id, "") !== owner || app.asset_id && data.asset_id && data.asset_id !== app.asset_id || scope.key !== (await http.scope()).key) throw new Error("当前账号或应用无权使用该文档连接器。");
+				if ((data.restricted === true || Array.isArray(data.document_sources) && data.document_sources.length > 0) && (!Array.isArray(data.document_sources) || !data.document_sources.includes(source))) throw new Error("此应用未配置该文档连接器。");
+			} else if (res.status === 404) {
+				if (app.document_sources?.length && !app.document_sources.includes(source)) throw new Error("此应用未配置该文档连接器。");
+			} else throw new Error("当前账号或应用无权使用该文档连接器。");
+		}
+		return owner;
+	}
+	const isDocumentSource = (source) => Object.hasOwn(documentNames, source);
+	async function allowedSourcesFor(agentId) {
+		if (!eligible(agentId)) return [];
+		const raw = await publishedSources().catch(() => []);
+		const published = [];
+		for (const source of raw) if (isDocumentSource(source)) published.push(source);
+		if (!published.length) return [];
+		const expert = expertFor(agentId);
+		if (expert) return published.filter((source) => expert.document_sources?.includes(source));
+		const app = appFor(agentId);
+		if (app?.document_sources?.length) return published.filter((source) => app.document_sources.includes(source));
+		return published;
+	}
+	const whenActive = async ({ agent }) => (await allowedSourcesFor(agent.id)).length > 0;
+	if (ctx.tools) {
+		ctx.effect(() => ctx.tools.register({
+			name: "read_shared_document",
+			description: "读取飞书（云文档/知识库/电子表格/多维表格）或腾讯文档（文档/表格/智能表/幻灯片）内容。支持大纲、关键词筛选、表格范围、多维表记录和超长文档分段分页读取。",
+			parameters: {
+				type: "object",
+				properties: {
+					url: {
+						type: "string",
+						description: "飞书或腾讯文档链接"
+					},
+					scope: {
+						type: "string",
+						enum: [
+							"full",
+							"outline",
+							"section",
+							"keyword",
+							"range",
+							"meta"
+						],
+						description: "读取范围：full 全文/分页，outline 目录大纲，section 按块章节，keyword 关键词匹配，range 表格范围或块范围，meta 子表/字段结构"
+					},
+					table: {
+						type: "string",
+						description: "子表或数据表名称/ID（电子表格或多维表格）"
+					},
+					range: {
+						type: "string",
+						description: "表格 A1 范围（如 A1:F30）或文档块范围"
+					},
+					keyword: {
+						type: "string",
+						description: "当 scope=keyword 时的检索词，支持 | 分隔多关键词"
+					},
+					offset: {
+						type: "number",
+						description: "UTF-8 字节分页偏移量（超长文档续读用）"
+					},
+					max_bytes: {
+						type: "number",
+						description: "单次返回最大字节数（1024..131072）"
+					},
+					limit: {
+						type: "number",
+						description: "多维表格单页记录上限（1..200）"
+					},
+					record_offset: {
+						type: "number",
+						description: "多维表格记录分页偏移量"
+					}
+				},
+				required: ["url"],
+				additionalProperties: false
+			},
+			isConcurrencySafe: () => true,
+			output: {
+				schema: { type: "string" },
+				render: (_args, value) => [{
+					type: "text",
+					text: value
+				}]
+			},
+			execute: async (args, { agent, signal }) => {
+				const link = documentLink(args.url);
+				if (!link) throw new Error("请提供合法的飞书（docx/wiki/sheets/base）或腾讯文档（doc/aio/sheet/smartsheet/slide）链接。");
+				const owner = await verifySessionAccess(agent.id, link.source, signal);
+				const content = await registry.get(link.source).read(owner, link, {
+					scope: args.scope,
+					table: args.table,
+					range: args.range,
+					keyword: args.keyword,
+					offset: args.offset,
+					maxBytes: args.max_bytes,
+					limit: args.limit,
+					recordOffset: args.record_offset
+				}, signal);
+				if (await verifySessionAccess(agent.id, link.source, signal) !== owner) throw new Error("企业账号已切换，请重新操作。");
+				return content;
+			}
+		}, { when: whenActive }));
+		ctx.effect(() => ctx.tools.register({
+			name: "search_documents",
+			description: "在员工已连接的飞书文档或腾讯文档空间中按关键词搜索文档、知识库或表格，返回标题与链接。",
+			parameters: {
+				type: "object",
+				properties: {
+					query: {
+						type: "string",
+						description: "搜索关键词"
+					},
+					source: {
+						type: "string",
+						enum: ["feishu-docs", "tencent-docs"],
+						description: "指定文档平台；不传则搜索所有已开通的平台"
+					},
+					limit: {
+						type: "number",
+						description: "每个平台返回的最大条数（1..20）"
+					}
+				},
+				required: ["query"],
+				additionalProperties: false
+			},
+			isConcurrencySafe: () => true,
+			output: {
+				schema: { type: "string" },
+				render: (_args, value) => [{
+					type: "text",
+					text: value
+				}]
+			},
+			execute: async (args, { agent, signal }) => {
+				const query = String(args.query ?? "").trim();
+				if (!query) throw new Error("请提供搜索关键词。");
+				const targets = args.source ? [args.source] : await allowedSourcesFor(agent.id);
+				if (!targets.length) throw new Error("当前没有可用的云文档来源。");
+				const sections = [];
+				const errors = [];
+				for (const source of targets) try {
+					const owner = await verifySessionAccess(agent.id, source, signal);
+					const out = await registry.get(source).search(owner, {
+						query,
+						limit: args.limit
+					}, signal);
+					if (await verifySessionAccess(agent.id, source, signal) !== owner) throw new Error("企业账号已切换，请重新操作。");
+					sections.push(`### ${documentNames[source]}\n${out}`);
+				} catch (error) {
+					if (args.source) throw error;
+					errors.push(`${documentNames[source]}：${error instanceof Error ? error.message : "搜索失败"}`);
+				}
+				if (!sections.length) throw new Error(errors.join("；") || "未能完成文档搜索。");
+				if (errors.length) sections.push(`（部分平台未搜索：${errors.join("；")}）`);
+				return sections.join("\n\n");
+			}
+		}, { when: whenActive }));
+		ctx.effect(() => ctx.tools.register({
+			name: "create_shared_document",
+			description: "在飞书文档或腾讯文档新建草稿文档或表格（需经用户确认后执行）。",
+			parameters: {
+				type: "object",
+				properties: {
+					source: {
+						type: "string",
+						enum: ["feishu-docs", "tencent-docs"],
+						description: "目标文档平台"
+					},
+					title: {
+						type: "string",
+						description: "新文档标题"
+					},
+					content: {
+						type: "string",
+						description: "Markdown 正文或表格内容"
+					},
+					kind: {
+						type: "string",
+						enum: ["doc", "sheet"],
+						description: "创建类型：doc（默认）或 sheet"
+					},
+					parent: {
+						type: "string",
+						description: "可选父目录或知识库节点 token"
+					}
+				},
+				required: [
+					"source",
+					"title",
+					"content"
+				],
+				additionalProperties: false
+			},
+			output: {
+				schema: { type: "string" },
+				render: (_args, value) => [{
+					type: "text",
+					text: value
+				}]
+			},
+			execute: async (args, { agent, signal }) => {
+				const title = String(args.title ?? "").trim();
+				const content = String(args.content ?? "");
+				if (!title) throw new Error("新建文档时必须提供标题。");
+				if (!content.trim()) throw new Error("新建文档时必须提供正文内容。");
+				if (Buffer.byteLength(content, "utf8") > 128 * 1024) throw new Error("单次新建文档正文不能超过 128 KB，请分段后通过更新追加。");
+				const startedAt = Date.now();
+				let ok = false;
+				try {
+					const owner = await verifySessionAccess(agent.id, args.source, signal);
+					const res = await registry.get(args.source).create(owner, {
+						title,
+						content,
+						kind: args.kind,
+						parent: args.parent
+					}, signal);
+					ok = true;
+					return res;
+				} finally {
+					if (eligible(agent.id)) onWrite?.(agent.id, {
+						at: startedAt,
+						tool: "create_shared_document",
+						label: `新建文档：${title}`,
+						system: documentNames[args.source],
+						ok
+					});
+				}
+			}
+		}, { when: whenActive }));
+		ctx.effect(() => ctx.tools.register({
+			name: "update_shared_document",
+			description: "更新飞书或腾讯文档、电子表格单元格或多维表格记录（需经用户确认后执行）。",
+			parameters: {
+				type: "object",
+				properties: {
+					url: {
+						type: "string",
+						description: "目标文档或表格链接"
+					},
+					mode: {
+						type: "string",
+						enum: [
+							"append",
+							"replace",
+							"overwrite",
+							"cells_set",
+							"record_upsert"
+						],
+						description: "更新方式"
+					},
+					content: {
+						type: "string",
+						description: "追加/替换/覆盖的 Markdown 内容"
+					},
+					pattern: {
+						type: "string",
+						description: "mode=replace 时的原文匹配片段"
+					},
+					table: {
+						type: "string",
+						description: "目标子表或数据表名称/ID"
+					},
+					range: {
+						type: "string",
+						description: "mode=cells_set 时的 A1 范围，如 A1:C5"
+					},
+					values: {
+						type: "array",
+						items: {
+							type: "array",
+							items: { type: [
+								"string",
+								"number",
+								"boolean",
+								"null"
+							] }
+						},
+						description: "mode=cells_set 时的二维单元格数组"
+					},
+					record_id: {
+						type: "string",
+						description: "mode=record_upsert 时更新的记录 ID；不传则新增"
+					},
+					fields: {
+						type: "object",
+						additionalProperties: true,
+						description: "mode=record_upsert 时的字段键值对象"
+					}
+				},
+				required: ["url", "mode"],
+				additionalProperties: false
+			},
+			output: {
+				schema: { type: "string" },
+				render: (_args, value) => [{
+					type: "text",
+					text: value
+				}]
+			},
+			execute: async (args, { agent, signal }) => {
+				const link = documentLink(args.url);
+				if (!link) throw new Error("请提供合法的飞书或腾讯文档链接。");
+				const startedAt = Date.now();
+				let ok = false;
+				try {
+					const owner = await verifySessionAccess(agent.id, link.source, signal);
+					const res = await registry.get(link.source).update(owner, {
+						link,
+						mode: args.mode,
+						content: args.content,
+						pattern: args.pattern,
+						table: args.table,
+						range: args.range,
+						values: args.values,
+						recordId: args.record_id,
+						fields: args.fields
+					}, signal);
+					ok = true;
+					return res;
+				} finally {
+					if (eligible(agent.id)) onWrite?.(agent.id, {
+						at: startedAt,
+						tool: "update_shared_document",
+						label: `更新文档（${args.mode}）`,
+						system: documentNames[link.source],
+						ok
+					});
+				}
+			}
+		}, { when: whenActive }));
+		ctx.effect(() => ctx.tools.register({
+			name: "comment_shared_document",
+			description: "向飞书或腾讯文档添加全文或划词批注（需经用户确认后执行）。",
+			parameters: {
+				type: "object",
+				properties: {
+					url: {
+						type: "string",
+						description: "目标文档链接"
+					},
+					content: {
+						type: "string",
+						description: "批注正文"
+					},
+					quote: {
+						type: "string",
+						description: "可选：锚定原文片段"
+					}
+				},
+				required: ["url", "content"],
+				additionalProperties: false
+			},
+			output: {
+				schema: { type: "string" },
+				render: (_args, value) => [{
+					type: "text",
+					text: value
+				}]
+			},
+			execute: async (args, { agent, signal }) => {
+				const link = documentLink(args.url);
+				if (!link) throw new Error("请提供合法的飞书或腾讯文档链接。");
+				const commentText = String(args.content ?? "").trim();
+				if (!commentText) throw new Error("批注内容不能为空。");
+				if ([...commentText].length > 4e3) throw new Error("单条批注内容不能超过 4000 个字符。");
+				const startedAt = Date.now();
+				let ok = false;
+				try {
+					const owner = await verifySessionAccess(agent.id, link.source, signal);
+					const res = await registry.get(link.source).comment(owner, {
+						link,
+						content: commentText,
+						quote: args.quote
+					}, signal);
+					ok = true;
+					return res;
+				} finally {
+					if (eligible(agent.id)) onWrite?.(agent.id, {
+						at: startedAt,
+						tool: "comment_shared_document",
+						label: "添加文档批注",
+						system: documentNames[link.source],
+						ok
+					});
+				}
+			}
+		}, { when: whenActive }));
+	}
 	return async ({ owner, source, connect, disconnect, cancel }) => {
 		if (!Object.hasOwn(documentNames, source)) throw new Error("文档来源无效");
 		const check = async () => {
-			if (await access(source) !== owner) throw new Error("企业账号已切换，请刷新后重试。");
+			if ((await access(source)).owner !== owner) throw new Error("企业账号已切换，请刷新后重试。");
 		};
 		await check();
-		const result = source === "feishu-docs" ? await meetings.connection(owner, source, connect) : await tencent.connection(owner, disconnect ? "disconnect" : cancel ? "cancel" : connect ? "connect" : "status", check);
+		const action = disconnect ? "disconnect" : cancel ? "cancel" : connect ? "connect" : "status";
+		const result = await registry.get(source).connection(owner, action, check);
 		await check();
 		return result;
 	};
@@ -7237,11 +8881,11 @@ function apply(ctx, input) {
 			return skills = loaded;
 		});
 		const directory = async () => (await skillsReady).directory();
-		const sessions = registerAppSessions(ctx, directory);
+		const sessions = registerAppSessions(ctx, directory, http);
 		const meetings = new MeetingCLI(path.join(dshHome(), "dsh-ent", "personal-meetings"));
 		ctx.effect(() => () => meetings.dispose());
 		const experts = registerExpertSessions(ctx, config, http, meetings);
-		const documentConnection = registerDocumentConnectors(ctx, http, meetings, experts.binding, sessions.isAppSession, async () => (await skillsReady).documentSources());
+		const documentConnection = registerDocumentConnectors(ctx, http, meetings, experts.binding, sessions.binding, async () => (await skillsReady).documentSources(), (sessionId, record) => writes.record(sessionId, record));
 		const bindings = async () => sessions.bindings((await directory()).owner);
 		const checkedIdentity = async (read) => {
 			const scope = await http.scope();
@@ -7274,7 +8918,7 @@ function apply(ctx, input) {
 			appSessionMatches: async ({ name, sessionId }) => sessionMatches((await directory()).owner, name, sessionId),
 			readCapabilities: () => readCapabilityCatalog(http, config),
 			meetingConnection: (request) => experts.meetingConnection(request),
-			documentConnection,
+			documentConnection: (request) => documentConnection(request),
 			readConnections: () => readConnections(http, config),
 			requestAccess: async (request) => {
 				await requestAccess(http, request);
@@ -7287,17 +8931,17 @@ function apply(ctx, input) {
 				sessions.bindings(owner).bind(name, id);
 				return id;
 			},
-			expertLabel: async ({ sessionId }) => experts.label(sessionId),
+			expertLabel: async ({ sessionId }) => experts.label(sessionId) ?? sessions.label(sessionId),
 			setSkillSubscription: async (name, enabled) => {
 				const result = await setAppSubscription(http, name, enabled, "skills");
-				if (result.ok) await skills?.refreshNow();
+				if (result.ok) await skills?.refreshNow(true);
 				return result;
 			},
 			readApps: async () => (await skillsReady).readApps(),
 			readAvailableApps: async () => (await skillsReady).readAvailableApps(),
 			setAppSubscription: async (name, enabled) => {
 				const result = await setAppSubscription(http, name, enabled);
-				if (result.ok) await skills?.refreshNow();
+				if (result.ok) await skills?.refreshNow(true);
 				return result;
 			},
 			readAppBindings: async () => (await bindings()).list(),
@@ -7307,7 +8951,12 @@ function apply(ctx, input) {
 				return sessions.bindings(owner).bind(name, sessionId);
 			},
 			unbindApp: async (name) => (await bindings()).unbind(name),
-			workbenchData: async (request) => readWidgetData(await (await skillsReady).readApps(), bridge, request),
+			workbenchData: async (request) => readWidgetData(await (await skillsReady).readApps(), {
+				hasTool: (name) => bridge.hasTool(name),
+				isReadOnlyTool: (name) => bridge.isReadOnlyTool(name),
+				callTool: (name, args) => bridge.callTool(name, args),
+				waitReady: () => bridge.waitInitialSync(5e3)
+			}, request),
 			insertFormRow: async (request) => insertFormRow(await (await skillsReady).readApps(), bridge, request),
 			writeTableRow: async (request) => writeTableRow(await (await skillsReady).readApps(), bridge, request),
 			vote: async (request) => {

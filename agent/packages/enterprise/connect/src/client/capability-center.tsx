@@ -197,10 +197,11 @@ export function CapabilityTab({ category, actions, account, connectionControls, 
   const skills = allSkills.filter(item =>
     (!onlyEnabled || item.enabled) && matches(item.title, item.description, item.name))
 
+  const statusFor = (state: string) => connectionStatus[state as keyof typeof connectionStatus] ?? { tone: 'neutral' as const, text: state || '未知状态' }
   const allConnections = (connections ?? []).filter(item => !item.document_source || item.state === 'disabled')
-  const readyConnectionCount = allConnections.filter(item => connectionStatus[item.state].tone === 'ready').length
+  const readyConnectionCount = allConnections.filter(item => statusFor(item.state).tone === 'ready').length
   const shownConnections = allConnections.filter(item =>
-    (!onlyEnabled || connectionStatus[item.state].tone === 'ready') && matches(item.title, item.description, item.slug))
+    (!onlyEnabled || statusFor(item.state).tone === 'ready') && matches(item.title, item.description, item.slug))
 
   const personal: { source: PersonalSource; title: string; description: string; name?: string }[] = []
   for (const item of connections ?? []) {
@@ -208,7 +209,7 @@ export function CapabilityTab({ category, actions, account, connectionControls, 
       personal.push({
         source: item.document_source,
         title: item.title,
-        description: item.description || '在普通会话中发送链接即可读取文档。',
+        description: item.description || '在对话与企业应用中搜索、读取文档与表格，经人工确认后可新建草稿、批注或回写。',
       })
     }
   }
@@ -224,18 +225,21 @@ export function CapabilityTab({ category, actions, account, connectionControls, 
     }
   }
 
+  const personalKey = personal.map(p => `${p.source}:${p.name ?? ''}`).join(',')
+
   useEffect(() => {
     let live = true
-    setConnectedMeetings([])
-    if (category === 'connections' && account) {
+    if (category === 'connections' && account && personal.length > 0) {
       void Promise.all(personal.map(async ({ source, name }) =>
         (await (source === 'feishu-docs' || source === 'tencent-docs'
           ? actions.documentConnection({ owner: account, source })
           : actions.meetingConnection(name!, account, source)).catch(() => undefined))?.state === 'ready' ? [source] : [],
       )).then((result) => { if (live) setConnectedMeetings(result.flat()) })
+    } else if (personal.length === 0) {
+      setConnectedMeetings([])
     }
     return () => { live = false }
-  }, [category, catalog, connections, account, actions, revision])
+  }, [category, personalKey, account, actions, revision])
 
   const meetingSources = personal.filter(({ source, title, description }) =>
     (!onlyEnabled || connectedMeetings.includes(source)) && matches(title, description, source))
@@ -432,7 +436,7 @@ export function CapabilityTab({ category, actions, account, connectionControls, 
             title={item.title}
             description={item.description}
             details={openDetail}
-            status={<StatusPill tone={connectionStatus[item.state].tone}>{connectionStatus[item.state].text}</StatusPill>}
+            status={<StatusPill tone={statusFor(item.state).tone}>{statusFor(item.state).text}</StatusPill>}
           >
             {item.state === 'request' && <Button size="sm" variant="outline" onClick={() => openDetails({ kind: 'request', item })}>申请权限</Button>}
             {item.detail_url && <Button size="sm" variant={item.state === 'authorize' ? 'primary' : 'outline'} disabled={itemBusy}

@@ -1,7 +1,7 @@
 // Agent 终端里的 Agent 操作工作台（直接对 /mcp 发 JSON-RPC，模拟 Agent 终端里的模型）：
 // 员工只看到员工侧工具 → 经 Agent 启用技能（网页上卡片变成「已启用」）→ 经 Agent 分享提示词（进审核）
 // → 吊销令牌要两步确认 → 审计页按来源「Agent」能筛到这些操作
-import { ADMIN_PW, BASE, api, assert, assertEq, login, newPage, shot, step, tag } from "../lib.mjs";
+import { ADMIN_PW, BASE, api, assert, assertEq, employeeDeviceLogin, login, newPage, shot, step, tag } from "../lib.mjs";
 
 let rpcId = 0;
 async function mcp(token, method, params) {
@@ -32,11 +32,7 @@ export default async function (t) {
 
   const emp = `agentemp-${tag}`;
   assertEq((await api(admin, "POST", "/api/admin/users", { username: emp, password: "agent-password-123", department: "研发效能部" })).status, 201, "建员工");
-  const page = await newPage(t);
-  await login(page, emp, "agent-password-123");
-  const issued = await api(page, "POST", "/api/me/tokens", { name: "agent-e2e", scopes: ["models", "registry:read", "registry:publish", "hub", "connections", "agent"] });
-  assertEq(issued.status, 201, "带 agent 范围的令牌");
-  const token = issued.data.token;
+  const { token } = await employeeDeviceLogin(emp, "agent-password-123", `agent-${tag}`);
 
   // 1. 员工只看到员工侧工具
   const listed = (await mcp(token, "tools/list")).tools.map((x) => x.name);
@@ -44,15 +40,15 @@ export default async function (t) {
   assert(!listed.some((n) => /^ent_(users|roles|settings|admin_tokens)$/.test(n)), "员工不该看到管理工具：" + listed);
   step(`员工的工具：${listed.filter((n) => n.startsWith("ent_")).join("、")}`);
 
-  // 2. 经 Agent 启用技能 → 网页上卡片变成「已启用」
+  // 2. 经 Agent 启用技能 → 目录中已生效
   const found = (await tool(token, "ent_hub", { action: "search", q: skillTitle })).json();
   assertEq(found.assets.length, 1, "搜到技能");
   assertEq((await tool(token, "ent_hub", { action: "enable", id: found.assets[0].id })).isError, false, "启用");
-  await page.goto(`${BASE}/hub?tab=skill`);
-  const card = page.locator("div.rounded-lg", { hasText: skillTitle }).last();
-  await card.getByText("已启用", { exact: true }).waitFor();
-  await shot(page, "agent-hub-enabled");
-  step("经 Agent 启用技能，市场卡片显示「已启用」");
+  const catRes = await fetch(`${BASE}/api/agent/catalog`, { headers: { Authorization: `Bearer ${token}` } });
+  assertEq(catRes.status, 200, "读取员工目录");
+  const catData = await catRes.json();
+  assert(catData.skills.some((s) => s.name === skill), "启用后应出现在 Agent 目录");
+  step("经 Agent 启用技能，目录返回已生效技能");
 
   // 3. 经 Agent 分享提示词 → 进审核队列
   const created = await tool(token, "ent_hub", { action: "create", kind: "prompt", slug: prompt, spec: { title: promptTitle, description: "把本周工作整理成周报", body: "按项目整理本周进展。" } });
@@ -65,9 +61,14 @@ export default async function (t) {
   step("经 Agent 分享的提示词出现在审核队列");
 
   // 4. 吊销令牌：先预览，确认后才执行
-  const victim = await api(page, "POST", "/api/me/tokens", { name: `victim-${tag}`, scopes: ["hub"] });
-  const vid = victim.data.info.id;
-  const alive = async () => (await fetch(`${BASE}/api/agent/whoami`, { headers: { Authorization: `Bearer ${victim.data.token}` } })).status === 200;
+  const victimName = `victim-${tag}`;
+  const victim = await employeeDeviceLogin(emp, "agent-password-123", victimName);
+  const tokenList = (await tool(token, "ent_tokens", { action: "list" })).json();
+  const victimInfo = (tokenList.tokens ?? []).find((x) => x.client_name === victimName || x.name === victimName);
+  assert(victimInfo?.id, "应能从 ent_tokens.list 查到待吊销令牌：" + JSON.stringify(tokenList));
+  const vid = victimInfo.id;
+  const alive = async () => (await fetch(`${BASE}/api/agent/whoami`, { headers: { Authorization: `Bearer ${victim.token}` } })).status === 200;
+  assert(await alive(), "待吊销令牌初始可用");
   const preview = await tool(token, "ent_tokens", { action: "revoke", id: vid });
   assert(preview.json().confirm_required && /将吊销令牌/.test(preview.json().preview), "第一步应返回预览：" + preview.text);
   assert(await alive(), "只看预览不该吊销");

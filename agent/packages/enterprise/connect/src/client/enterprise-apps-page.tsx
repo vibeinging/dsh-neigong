@@ -91,7 +91,7 @@ export function EnterpriseAppsPage({
 }: Props) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
-  const [busyKey, setBusyKey] = useState('')
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [notice, setNotice] = useState('')
 
   useEffect(() => {
@@ -122,14 +122,24 @@ export function EnterpriseAppsPage({
     return [...map.entries()]
   }, [sorted])
 
+  const activeCategory = category === 'all'
+    || (category === 'optional' && optionalDisabledCount > 0)
+    || categories.some(([cat]) => cat === category)
+    ? category
+    : 'all'
+
+  useEffect(() => {
+    if (category !== activeCategory) setCategory('all')
+  }, [activeCategory, category])
+
   const filtered = useMemo(() => {
     const kw = query.trim().toLocaleLowerCase()
     return sorted.filter((entry) => {
       const cat = categoryLabel(entry.app.category, isFlagship(entry.app))
-      if (category === 'optional') {
+      if (activeCategory === 'optional') {
         if (entry.enabled) return false
-      } else if (category !== 'all') {
-        if (!entry.enabled || cat !== category) return false
+      } else if (activeCategory !== 'all') {
+        if (!entry.enabled || cat !== activeCategory) return false
       } else {
         if (!entry.enabled && !kw) return false
       }
@@ -145,19 +155,27 @@ export function EnterpriseAppsPage({
       ].join(' ').toLocaleLowerCase()
       return hay.includes(kw)
     })
-  }, [category, query, sorted])
+  }, [activeCategory, query, sorted])
 
   const flagshipList = useMemo(
-    () => (category === 'all' && !query.trim() ? filtered.filter(e => isFlagship(e.app)) : []),
-    [category, filtered, query],
+    () => (activeCategory === 'all' && !query.trim() ? filtered.filter(e => isFlagship(e.app)) : []),
+    [activeCategory, filtered, query],
   )
   const standardList = useMemo(
-    () => (category === 'all' && !query.trim() ? filtered.filter(e => !isFlagship(e.app)) : filtered),
-    [category, filtered, query],
+    () => (activeCategory === 'all' && !query.trim() ? filtered.filter(e => !isFlagship(e.app)) : filtered),
+    [activeCategory, filtered, query],
   )
 
+  const addBusy = (key: string) => setBusyKeys(prev => new Set(prev).add(key))
+  const delBusy = (key: string) => setBusyKeys((prev) => {
+    const next = new Set(prev)
+    next.delete(key)
+    return next
+  })
+
   const handleOpen = async (entry: StoreApp) => {
-    setBusyKey(`open:${entry.app.name}`)
+    const key = `open:${entry.app.name}`
+    addBusy(key)
     setNotice('')
     try {
       const msg = entry.enabled ? await open(entry) : await setEnabled(entry.app, true)
@@ -165,12 +183,13 @@ export function EnterpriseAppsPage({
     } catch (err) {
       setNotice(err instanceof Error ? err.message : '操作失败，请重试。')
     } finally {
-      setBusyKey('')
+      delBusy(key)
     }
   }
 
   const handleStarter = async (entry: StoreApp, prompt: string) => {
-    setBusyKey(`starter:${entry.app.name}:${prompt}`)
+    const key = `starter:${entry.app.name}:${prompt}`
+    addBusy(key)
     setNotice('')
     try {
       const msg = await runStarter(entry, prompt)
@@ -178,7 +197,7 @@ export function EnterpriseAppsPage({
     } catch (err) {
       setNotice(err instanceof Error ? err.message : '无法发起任务，请重试。')
     } finally {
-      setBusyKey('')
+      delBusy(key)
     }
   }
 
@@ -187,7 +206,7 @@ export function EnterpriseAppsPage({
     const conns = connectionBadges(app)
     const widgets = widgetCount(app)
     const liveWeb = hasLiveWebPane(app)
-    const opening = busyKey === `open:${app.name}`
+    const opening = busyKeys.has(`open:${app.name}`)
     const starters = (app.starters ?? []).filter(s => s.trim()).slice(0, featured ? 2 : 1)
     const highlights = (app.highlights ?? []).filter(h => h.trim()).slice(0, featured ? 2 : 0)
 
@@ -232,7 +251,7 @@ export function EnterpriseAppsPage({
               key={prompt}
               type="button"
               className={css.starterBtn}
-              disabled={busyKey === key}
+              disabled={busyKeys.has(key)}
               onClick={() => { void handleStarter(entry, prompt) }}
               title={prompt}
             >
@@ -296,16 +315,16 @@ export function EnterpriseAppsPage({
 
       <div className={css.toolbar}>
         <div className={css.tabs} role="group" aria-label="按分类筛选企业应用">
-          <button type="button" className={css.tab} aria-pressed={category === 'all'} onClick={() => setCategory('all')}>
+          <button type="button" className={css.tab} aria-pressed={activeCategory === 'all'} onClick={() => setCategory('all')}>
             全部已启用<span className={css.tabCount}>{enabledCount}</span>
           </button>
           {categories.map(([cat, count]) => (
-            <button key={cat} type="button" className={css.tab} aria-pressed={category === cat} onClick={() => setCategory(cat)}>
+            <button key={cat} type="button" className={css.tab} aria-pressed={activeCategory === cat} onClick={() => setCategory(cat)}>
               {cat}<span className={css.tabCount}>{count}</span>
             </button>
           ))}
           {optionalDisabledCount > 0 && (
-            <button type="button" className={css.tab} aria-pressed={category === 'optional'} onClick={() => setCategory('optional')}>
+            <button type="button" className={css.tab} aria-pressed={activeCategory === 'optional'} onClick={() => setCategory('optional')}>
               自选应用<span className={css.tabCount}>{optionalDisabledCount}</span>
             </button>
           )}
@@ -360,7 +379,7 @@ export function EnterpriseAppsPage({
           <IconAppsAddOutlineRegular size={24} aria-hidden="true" />
           <h3>{query ? '没有找到匹配的企业应用' : '暂无可用应用'}</h3>
           <p>{query ? '试试换个关键词，或切换回「全部已启用」查看。' : '管理员在企业控制台发布应用后会自动同步到这里。'}</p>
-          {(query || category !== 'all') && (
+          {(query || activeCategory !== 'all') && (
             <Button variant="outline" size="sm" onClick={() => { setQuery(''); setCategory('all') }}>查看全部应用</Button>
           )}
         </div>

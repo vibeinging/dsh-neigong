@@ -7,6 +7,7 @@ import { openBrowser } from './device.js'
 const origin = 'https://docs.qq.com'
 export const tencentDocsEndpoint = origin + '/openapi/mcp'
 const readScope = 'docs:read'
+const writeScope = 'docs:write'
 const grantLifetime = 5 * 60_000
 
 export interface TencentGrant {
@@ -16,6 +17,7 @@ export interface TencentGrant {
   accessToken: string
   refreshToken?: string
   expiresAt?: number
+  scopes?: string[]
 }
 
 export class ExpiredDocumentGrant extends Error {
@@ -40,22 +42,43 @@ async function oauthRequest(url: string, init: RequestInit, signal?: AbortSignal
   return body
 }
 
-async function exchange(base: Pick<TencentGrant, 'id' | 'clientId' | 'tokenEndpoint'>, params: Record<string, string>, signal?: AbortSignal, previousRefresh?: string): Promise<TencentGrant> {
+async function exchange(
+  base: Pick<TencentGrant, 'id' | 'clientId' | 'tokenEndpoint'>,
+  params: Record<string, string>,
+  requestedScopes: string[],
+  signal?: AbortSignal,
+  previousRefresh?: string,
+  previousScopes?: string[],
+): Promise<TencentGrant> {
   const value = await oauthRequest(base.tokenEndpoint, {
     method: 'POST',
     body: new URLSearchParams({ ...params, client_id: base.clientId, resource: tencentDocsEndpoint }),
   }, signal)
-  if (typeof value.access_token !== 'string' || !/^[!-~]+$/.test(value.access_token) || value.token_type?.toLowerCase() !== 'bearer'
-    || (value.scope !== undefined && value.scope.trim() !== readScope)) throw new Error('腾讯未返回有效的文档只读授权。')
+  const returnedScopes = typeof value.scope === 'string'
+    ? value.scope.trim().split(/\s+/).filter(Boolean)
+    : undefined
+  if (
+    typeof value.access_token !== 'string' ||
+    !/^[!-~]+$/.test(value.access_token) ||
+    value.token_type?.toLowerCase() !== 'bearer' ||
+    (returnedScopes !== undefined && (!returnedScopes.includes(readScope) || !returnedScopes.every((s: string) => requestedScopes.includes(s))))
+  ) {
+    throw new Error('腾讯未返回有效的文档授权。')
+  }
+  const scopes = returnedScopes ?? previousScopes ?? requestedScopes
   return {
-    ...base, accessToken: value.access_token, refreshToken: value.refresh_token || previousRefresh,
+    ...base,
+    accessToken: value.access_token,
+    refreshToken: value.refresh_token || previousRefresh,
     expiresAt: Number(value.expires_in) > 0 ? Date.now() + Number(value.expires_in) * 1000 : undefined,
+    scopes,
   }
 }
 
 export function refreshTencentGrant(grant: TencentGrant, signal?: AbortSignal) {
   if (!grant.refreshToken) throw new ExpiredDocumentGrant()
-  return exchange(grant, { grant_type: 'refresh_token', refresh_token: grant.refreshToken }, signal, grant.refreshToken)
+  const requested = grant.scopes?.length ? grant.scopes : [readScope]
+  return exchange(grant, { grant_type: 'refresh_token', refresh_token: grant.refreshToken }, requested, signal, grant.refreshToken, grant.scopes)
 }
 
 type Waiting = { state: 'waiting'; url: string; flow: string }
@@ -101,9 +124,12 @@ export class TencentDocumentOAuth {
   private async listen(owner: string, controller: AbortController, check: () => Promise<void>, commit: Commit): Promise<Waiting> {
     const signal = controller.signal
     const meta = await oauthRequest(origin + '/.well-known/oauth-authorization-server', {}, signal)
-    if (meta.issuer !== origin || !meta.code_challenge_methods_supported?.includes('S256') || !meta.scopes_supported?.includes(readScope)) {
+    const supported: string[] = Array.isArray(meta.scopes_supported) ? meta.scopes_supported : []
+    if (meta.issuer !== origin || !meta.code_challenge_methods_supported?.includes('S256') || !supported.includes(readScope)) {
       throw new Error('腾讯文档暂未提供桌面只读授权。')
     }
+    const requestedScopes = supported.includes(writeScope) ? [readScope, writeScope] : [readScope]
+    const scope = requestedScopes.join(' ')
     const auth = new URL(official(meta.authorization_endpoint))
     const tokenEndpoint = official(meta.token_endpoint)
     const registration = official(meta.registration_endpoint)
@@ -117,13 +143,13 @@ export class TencentDocumentOAuth {
     const client = await oauthRequest(registration, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ client_name: 'Ent Desktop', redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'],
-        response_types: ['code'], token_endpoint_auth_method: 'none', scope: readScope }),
+        response_types: ['code'], token_endpoint_auth_method: 'none', scope }),
     }, signal)
     if (typeof client.client_id !== 'string' || !client.client_id || !client.redirect_uris?.includes(redirectUri)) throw new Error('腾讯文档未接受本机回调地址。')
     const state = randomBytes(32).toString('base64url')
     const verifier = randomBytes(48).toString('base64url')
     const flow = randomUUID()
-    const params = { response_type: 'code', scope: readScope, resource: tencentDocsEndpoint, redirect_uri: redirectUri, client_id: client.client_id,
+    const params = { response_type: 'code', scope, resource: tencentDocsEndpoint, redirect_uri: redirectUri, client_id: client.client_id,
       state, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') }
     for (const [name, value] of Object.entries(params)) auth.searchParams.set(name, value)
     let claimed = false
@@ -148,7 +174,7 @@ export class TencentDocumentOAuth {
         }
         await check()
         const grant = await exchange({ id: flow, clientId: client.client_id, tokenEndpoint },
-          { grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirectUri }, signal)
+          { grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirectUri }, requestedScopes, signal)
         await commit(grant, signal)
         res.end('腾讯文档已连接。请返回 Ent 继续任务，可以关闭此页。')
       } catch {

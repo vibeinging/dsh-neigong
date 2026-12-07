@@ -48,6 +48,15 @@ export function parseWorkbench(text: string): { value?: AppWorkbench; error?: st
   try {
     const value = JSON.parse(text);
     if (!value || typeof value !== "object" || !Array.isArray(value.panes)) return { error: "panes" };
+    for (const p of value.panes) {
+      if (!p || typeof p !== "object") return { error: "panes[]" };
+      if (p.widgets !== undefined) {
+        if (!Array.isArray(p.widgets)) return { error: "widgets" };
+        for (const w of p.widgets) {
+          if (!w || typeof w !== "object") return { error: "widgets[]" };
+        }
+      }
+    }
     return { value };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
@@ -56,6 +65,7 @@ export function parseWorkbench(text: string): { value?: AppWorkbench; error?: st
 
 function WidgetPreview({ w }: { w: WorkbenchWidget }) {
   const { t } = useTranslation();
+  if (!w || typeof w !== "object") return null;
   const label = t(`appWorkbench.widget.${w.type}`, { defaultValue: w.type });
   if (w.type === "heading") return <div className="pt-1 text-xs font-semibold text-neutral-600">{w.title}</div>;
   const detail = w.type === "table" ? (w.columns ?? []).map((c) => c.title).join(" · ")
@@ -82,13 +92,13 @@ export function WorkbenchPreview({ wb }: { wb: AppWorkbench }) {
   const { t } = useTranslation();
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      {wb.panes.map((p, i) => (
+      {(wb?.panes ?? []).filter((p): p is NonNullable<typeof p> => !!p && typeof p === "object").map((p, i) => (
         <div key={p.id || i} className="rounded-lg border border-neutral-200 bg-neutral-50 p-3">
           <div className="mb-2 text-sm font-medium text-neutral-900">{p.title || p.id}</div>
           {p.type === "web" ? (
             <div className="truncate text-xs text-neutral-500">{t("appWorkbench.webPane")} · {p.url}</div>
           ) : (
-            <div className="grid gap-2">{(p.widgets ?? []).map((w, j) => <WidgetPreview key={j} w={w} />)}</div>
+            <div className="grid gap-2">{(Array.isArray(p.widgets) ? p.widgets : []).filter((w): w is WorkbenchWidget => !!w && typeof w === "object").map((w, j) => <WidgetPreview key={j} w={w} />)}</div>
           )}
         </div>
       ))}

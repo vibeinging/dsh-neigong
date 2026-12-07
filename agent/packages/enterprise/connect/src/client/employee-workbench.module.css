@@ -22,6 +22,10 @@
   background: var(--wb-canvas);
 }
 
+.page[data-dragging='true'] {
+  cursor: grabbing;
+}
+
 :global(body[data-ds-dark-theme]) .page {
   --wb-canvas: #212121;
   --wb-card: #2a2a2a;
@@ -114,15 +118,40 @@
 
 /* 12-column iOS-style Bento Grid */
 .bento {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 14px;
   align-items: stretch;
 }
 
+.gridGuides {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.25;
+  transition: opacity 150ms ease;
+}
+
+.bento[data-interacting='true'] .gridGuides {
+  opacity: 1;
+}
+
+.gridGuideCol {
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--wb-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--wb-accent) 4%, transparent);
+}
+
 .widget {
+  position: relative;
+  z-index: 1;
   box-sizing: border-box;
-  grid-column: span 6;
+  grid-column: span var(--wb-cols, 6);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -134,10 +163,6 @@
   transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
-.widget[data-size='sm'] { grid-column: span 3; }
-.widget[data-size='md'] { grid-column: span 6; }
-.widget[data-size='lg'] { grid-column: span 12; }
-
 @media (hover: hover) {
   .widget:hover {
     border-color: var(--wb-edge-hover);
@@ -145,8 +170,42 @@
 }
 
 .widgetEditing {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
   border-style: dashed;
   border-color: var(--wb-edge-hover);
+}
+
+.widgetEditing:focus-visible {
+  outline: 2px solid var(--wb-accent);
+  outline-offset: 2px;
+}
+
+.widgetEditing .widgetBody {
+  pointer-events: none;
+}
+
+.widget[data-custom-height='true'] .widgetBody {
+  overflow: auto;
+  min-height: 0;
+}
+
+.widget[data-dragging='true'] {
+  border: 1.5px dashed var(--wb-accent);
+  background: color-mix(in srgb, var(--wb-accent) 7%, var(--wb-card));
+  box-shadow: none;
+}
+
+.widget[data-dragging='true'] > :not(.removeBadge) {
+  opacity: 0.18;
+}
+
+.widget[data-resizing='true'] {
+  border-style: solid;
+  border-color: var(--wb-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wb-accent) 18%, transparent), var(--wb-shadow);
+  z-index: 5;
 }
 
 .widgetHead {
@@ -246,6 +305,13 @@
   white-space: nowrap;
 }
 
+.widgetHint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--wb-faint);
+}
+
 .widgetAction {
   flex: none;
 }
@@ -263,67 +329,187 @@
   flex-direction: column;
 }
 
-/* Edit-mode controls on each widget */
-.editBar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
-
-.sizePicker {
+/* Direct-manipulation edit-mode controls on each widget */
+.dragGrip {
   display: inline-flex;
-  padding: 2px;
-  border-radius: 8px;
-  border: 1px solid var(--wb-edge);
-  background: var(--wb-subtle);
-  gap: 1px;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  margin-left: -4px;
+  color: var(--wb-faint);
 }
 
-.sizeBtn {
-  border: 0;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: transparent;
+.widgetEditing:hover .dragGrip {
   color: var(--wb-muted);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
-.sizeBtn[aria-pressed='true'] {
-  background: var(--wb-card);
-  color: var(--wb-ink);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-}
-
-.iconCtrl {
+.removeBadge {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  z-index: 4;
   display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--wb-edge);
-  border-radius: 7px;
-  background: var(--wb-subtle);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--wb-edge-hover);
+  background: var(--wb-card);
   color: var(--wb-muted);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
   cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
 }
 
-.iconCtrl:hover:not(:disabled) {
+.removeBadge:hover {
+  background: var(--wb-danger);
+  border-color: var(--wb-danger);
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
+.removeBadge:focus-visible {
+  outline: 2px solid var(--wb-danger);
+  outline-offset: 2px;
+}
+
+.resizeHandle {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+  color: var(--wb-faint);
+  transition: color 140ms ease, opacity 140ms ease;
+}
+
+.resizeHandleRight {
+  top: 14px;
+  bottom: 18px;
+  right: -5px;
+  width: 12px;
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+}
+
+.resizePillV {
+  width: 4px;
+  height: 28px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--wb-faint) 45%, transparent);
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.resizeHandleRight:hover .resizePillV,
+.widget[data-resizing='true'] .resizePillV {
+  background: var(--wb-accent);
+  transform: scaleY(1.15);
+}
+
+.resizeHandleBottom {
+  left: 16px;
+  right: 18px;
+  bottom: -5px;
+  height: 12px;
+  display: grid;
+  place-items: center;
+  cursor: ns-resize;
+}
+
+.resizePillH {
+  width: 32px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--wb-faint) 45%, transparent);
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.resizeHandleBottom:hover .resizePillH,
+.widget[data-resizing='true'] .resizePillH {
+  background: var(--wb-accent);
+  transform: scaleX(1.15);
+}
+
+.resizeHandleCorner {
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: end;
+  padding: 0 4px 4px 0;
+  box-sizing: border-box;
+  cursor: nwse-resize;
+  border-radius: 0 0 18px 0;
+  color: var(--wb-faint);
+}
+
+.resizeHandleCorner:hover,
+.resizeHandleCorner:focus-visible,
+.widget[data-resizing='true'] .resizeHandleCorner {
+  color: var(--wb-accent);
+  outline: none;
+}
+
+.resizeHandleCorner:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--wb-accent);
+}
+
+.resizeBadge {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 6;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--wb-ink);
+  color: var(--wb-card);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.dragOverlay {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1.5px solid var(--wb-accent);
+  background: var(--wb-card);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.28), 0 0 0 3px color-mix(in srgb, var(--wb-accent) 18%, transparent);
+  pointer-events: none;
+  opacity: 0.94;
+}
+
+.dragOverlayHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dragOverlayHead strong {
+  font-size: 14px;
+  font-weight: 600;
   color: var(--wb-ink);
-  border-color: var(--wb-edge-hover);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.iconCtrl:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.iconCtrlDanger:hover:not(:disabled) {
-  color: var(--wb-danger);
+.dragOverlayCols {
+  margin-left: auto;
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--wb-accent) 14%, transparent);
+  color: var(--wb-accent);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 /* System widget: App Launcher Grid */
@@ -1235,19 +1421,20 @@ button.statChip:hover {
 }
 
 @container workbench (max-width: 860px) {
-  .widget[data-size='sm'] { grid-column: span 6; }
-  .widget[data-size='md'] { grid-column: span 12; }
-  .widget[data-size='lg'] { grid-column: span 12; }
   .appGridWide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+@container workbench (max-width: 640px) {
+  .widget { grid-column: span 12; }
+  .resizeHandleRight, .resizeHandleCorner { display: none; }
+}
+
 @container workbench (max-width: 520px) {
-  .widget[data-size='sm'] { grid-column: span 12; }
   .appGridWide { grid-template-columns: minmax(0, 1fr); }
   .statChips { grid-template-columns: minmax(0, 1fr); }
   .actionGrid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .widget, .progressFill, .skelLg, .skelSm { animation: none; transition: none; }
+  .widget, .progressFill, .skelLg, .skelSm, .gridGuides, .removeBadge, .resizeHandle, .resizePillV, .resizePillH { animation: none; transition: none; }
 }

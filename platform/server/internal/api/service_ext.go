@@ -912,7 +912,7 @@ func (k *keyRate) allow(key string) bool {
 
 // prepareServiceInstall 在装服务扩展前定下连接的内容：地址、配置（secret 加密）、回调地址，
 // 并在扩展实现了 validate 时让它检查一遍配置。返回给管理员看的问题。
-func (s *Server) prepareServiceInstall(r *http.Request, m *extension.Manifest, sp, old *assetSpec, serviceURL string, req *extInstallReq) string {
+func (s *Server) prepareServiceInstall(r *http.Request, m *extension.Manifest, sp, old *assetSpec, oldID int64, serviceURL string, req *extInstallReq) string {
 	e := sp.Extension
 	e.Kind, e.ServiceURL = extension.KindService, serviceURL
 	e.Digest = extension.Digest([]byte(e.Manifest), nil)
@@ -949,8 +949,16 @@ func (s *Server) prepareServiceInstall(r *http.Request, m *extension.Manifest, s
 	}
 	h := http.Header{}
 	h.Set("Authorization", "Bearer "+tok)
+	var sharedSecret string
 	if req.Secret != nil && strings.TrimSpace(*req.Secret) != "" {
-		h.Set(extHeaderShared, strings.TrimSpace(*req.Secret))
+		sharedSecret = strings.TrimSpace(*req.Secret)
+	} else if oldID > 0 && old != nil {
+		if oldSecret, err := s.connSecret(ctx, oldID, old, nil); err == nil && strings.TrimSpace(oldSecret) != "" {
+			sharedSecret = strings.TrimSpace(oldSecret)
+		}
+	}
+	if sharedSecret != "" {
+		h.Set(extHeaderShared, sharedSecret)
 	}
 	plain, err := s.openExtConfig(e)
 	if err != nil {

@@ -73,7 +73,7 @@ export default function AdminFields() {
         {data.data && tab === "sync" && <SyncTab fields={data.data.fields} />}
       </LoadState>
       )}
-      {tab === "policy" && policy.data && <PolicyTab policy={policy.data.policy} presets={policy.data.presets} reload={policy.reload} />}
+      {tab === "policy" && policy.data && <PolicyTab key={JSON.stringify(policy.data.policy)} policy={policy.data.policy} presets={policy.data.presets} reload={policy.reload} />}
       {tab === "changes" && <ChangesTab onApplied={() => { data.reload(); policy.reload(); }} />}
       {tab === "explain" && <ExplainTab />}
       <p className="mt-6 text-xs text-neutral-500">{t("fieldsAdmin.cliHint")}</p>
@@ -843,7 +843,7 @@ export function Governance() {
     <div className="space-y-5">
       {can("roles.manage") && (
         <LoadState loading={policy.loading} error={policy.error} onRetry={policy.reload}>
-          {policy.data && <PolicyTab policy={policy.data.policy} presets={policy.data.presets} reload={policy.reload} />}
+          {policy.data && <PolicyTab key={JSON.stringify(policy.data.policy)} policy={policy.data.policy} presets={policy.data.presets} reload={policy.reload} />}
         </LoadState>
       )}
       <h2 className="text-[15px] font-semibold text-foreground">{t("organization.approvalInbox")}</h2>

@@ -458,9 +458,13 @@ func (s *Server) handleAppFileExport(w http.ResponseWriter, r *http.Request) {
 				s.internalErr(w, r, err)
 				return
 			}
-			it.Spec = &assetSpec{Title: xs.Title, Description: xs.Description, Type: xs.Type, URL: xs.URL, OpenAPI: xs.OpenAPI, Instructions: xs.Instructions, TimeoutSec: xs.TimeoutSec}
+			it.Spec = &assetSpec{
+				Title: xs.Title, Description: xs.Description, Type: xs.Type, URL: xs.URL,
+				OpenAPI: xs.OpenAPI, Instructions: xs.Instructions, TimeoutSec: xs.TimeoutSec,
+				Inject: xs.Inject, IdentityMap: xs.IdentityMap,
+			}
 			if xs.Auth != nil {
-				it.Spec.Auth = &connAuth{Type: xs.Auth.Type, Header: xs.Auth.Header}
+				it.Spec.Auth = &connAuth{Type: xs.Auth.Type, Header: xs.Auth.Header, Sign: xs.Auth.Sign, SharedName: xs.Auth.SharedName}
 				it.NeedsSecret = xs.Auth.Type != "none"
 			}
 			if xs.UserAuth != nil {
@@ -700,7 +704,7 @@ func (s *Server) handleAppImportCheck(w http.ResponseWriter, r *http.Request) {
 					if a, err := s.store.GetAssetBySlug(ctx, wd.Source.Connection); err == nil {
 						if list, err := s.store.ConnectionTools(ctx, a.ID); err == nil {
 							for _, tl := range list {
-								tools[wd.Source.Connection][tl.Name] = tl.ReadOnly
+								tools[wd.Source.Connection][tl.Name] = tl.ReadOnly && tl.Enabled
 							}
 						}
 					}
@@ -967,6 +971,13 @@ func (s *Server) importAppBundle(w http.ResponseWriter, r *http.Request, req imp
 	}
 
 	if upgradeTarget != nil {
+		if msg, err := s.checkAppTablesChange(ctx, upgradeTarget, &sp); err != nil {
+			s.internalErr(w, r, err)
+			return
+		} else if msg != "" {
+			writeErr(w, http.StatusBadRequest, msg)
+			return
+		}
 		ver, err := s.store.AddDepartmentAppVersionAsAdmin(ctx, upgradeTarget.ID, raw, targetStatus, v.user.ID, isAdmin)
 		if err != nil {
 			if writeDepartmentAppError(w, err) {
@@ -1048,7 +1059,7 @@ func (s *Server) pruneWorkbench(ctx context.Context, sp *assetSpec, connOK map[s
 			}
 			tools[conn] = map[string]bool{}
 			for _, t := range list {
-				tools[conn][t.Name] = t.ReadOnly
+				tools[conn][t.Name] = t.ReadOnly && t.Enabled
 			}
 		}
 		return tools[conn][tool], nil

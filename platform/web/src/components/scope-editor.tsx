@@ -42,7 +42,10 @@ export function ScopeEditor({
   const { t } = useTranslation();
   const L = useLabels();
   const [dept, setDept] = useState("");
-  const set = (p: Partial<Scope>) => onChange({ ...value, ...p });
+  const set = (p: Partial<Scope>) => {
+    const { department_rules: _, ...rest } = value;
+    onChange({ ...rest, ...p });
+  };
   const addDept = () => {
     const d = dept.trim();
     if (d && !value.departments.includes(d)) set({ departments: [...value.departments, d] });
@@ -54,7 +57,7 @@ export function ScopeEditor({
       addDept();
     }
   };
-  const nobody = !value.all && value.departments.length + value.roles.length + value.users.length === 0;
+  const nobody = !value.all && value.departments.length + value.roles.length + value.users.length + (value.department_rules?.length ?? 0) === 0;
   const userName = (id: number) => {
     if (id === selfId) return t("selfScope.self");
     const u = users?.find((x) => x.id === id);

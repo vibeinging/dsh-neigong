@@ -71,6 +71,9 @@ export class McpBridge {
   private signatures = new Map<string, string>()
   private session = ''
   private controller?: AbortController
+  private syncEpoch = 0
+  private initialSyncSettled = false
+  private initialSyncWaiters: (() => void)[] = []
   /** 结束长连接的退避等待，马上重连（刚登录时用）。 */
   private wakeUp?: () => void
   /** Agent 终端中的工具全名 -> 服务端工具名 */
@@ -213,15 +216,47 @@ export class McpBridge {
     })
   }
 
+  private clearRegisteredTools(): void {
+    for (const dispose of this.disposers.values()) dispose()
+    this.disposers.clear()
+    this.status.tools = 0
+  }
+
+  private settleInitialSync(): void {
+    if (this.initialSyncSettled) return
+    this.initialSyncSettled = true
+    const waiters = this.initialSyncWaiters.splice(0)
+    for (const fn of waiters) fn()
+  }
+
+  async waitInitialSync(timeoutMs = 5000): Promise<void> {
+    if (this.initialSyncSettled) return
+    await new Promise<void>((resolve) => {
+      const done = () => { clearTimeout(timer); resolve() }
+      const timer = setTimeout(done, timeoutMs)
+      timer.unref?.()
+      this.initialSyncWaiters.push(done)
+    })
+  }
+
   async sync(): Promise<void> {
+    const epoch = ++this.syncEpoch
     let result: any
     try {
       if (!this.session) await this.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'dsh-enterprise-connect', version: this.config.version } })
       result = await this.rpc('tools/list')
     } catch (error) {
-      this.status.error = error instanceof Error ? error.message : String(error)
+      if (epoch === this.syncEpoch) {
+        this.status.error = error instanceof Error ? error.message : String(error)
+        if (/HTTP 401\b|unauthorized|未登录|没有企业令牌/i.test(this.status.error)) {
+          this.session = ''
+          this.clearRegisteredTools()
+        }
+        this.settleInitialSync()
+      }
       throw error
     }
+    if (epoch !== this.syncEpoch) return
     this.status.error = ''
     this.status.lastSyncAt = Date.now()
     this.status.tools = (result.tools ?? []).length
@@ -238,6 +273,7 @@ export class McpBridge {
     for (const [name, tool] of next) {
       if (!this.disposers.has(name)) this.register(tool)
     }
+    this.settleInitialSync()
   }
 
   async start(): Promise<void> {
@@ -291,16 +327,20 @@ export class McpBridge {
     this.wakeUp?.()
   }
 
-  /** 换了 dsh-neigong 地址：断开旧的长连接和会话，连到新地址重新同步；已注册的工具留着，由同步增删。 */
+  /** 换了 dsh-neigong 地址或退出登录：断开旧的长连接、会话与已注册工具，连到新地址重新同步。 */
   async restart(): Promise<void> {
     this.controller?.abort()
     this.session = ''
+    this.syncEpoch++
+    this.clearRegisteredTools()
+    this.initialSyncSettled = false
     await this.start()
   }
 
   stop(): void {
     this.controller?.abort()
-    for (const dispose of this.disposers.values()) dispose()
-    this.disposers.clear()
+    this.syncEpoch++
+    this.clearRegisteredTools()
+    this.settleInitialSync()
   }
 }

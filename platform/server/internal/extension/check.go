@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
@@ -102,7 +103,7 @@ var (
 	fills        = []string{FillModel, FillApp, FillAdmin}
 	paramTypes   = []string{"string", "number", "integer", "boolean", "array", "object"}
 	configTypes  = []string{"text", "secret", "url", "select", "boolean", "app"}
-	claimChoices = []string{"dept", "roles", "idp_sub"}
+	claimChoices = []string{"dept", "roles", "idp_sub", "departments", "ext_id", "fields"}
 	capabilities = []string{"tools", "validate", "options", "health", "endpoint", "oauth"}
 	permissions  = []string{"approval", "audit", "notify", "endpoint"}
 )
@@ -145,8 +146,14 @@ func (c *checker) addFor(tool, code, where, msg, fix string) (ignoredFor string)
 	return ""
 }
 
-// cleanRelPath 允许作者写 "./openapi.yaml" 这种自然相对路径；绝对路径和 ".." 仍交给 fs.ValidPath 拒绝。
-func cleanRelPath(p string) string { return strings.TrimPrefix(strings.TrimSpace(p), "./") }
+// cleanRelPath 规范化相对路径（支持 "./a/../openapi.yaml"）；绝对路径和逃逸出根目录的 ".." 仍由 fs.ValidPath 拒绝。
+func cleanRelPath(p string) string {
+	s := strings.TrimSpace(strings.ReplaceAll(p, "\\", "/"))
+	if s == "" {
+		return ""
+	}
+	return path.Clean(s)
+}
 
 func at(parts ...any) string {
 	var b strings.Builder
@@ -369,8 +376,21 @@ func underServer(target, server string) bool {
 	if err1 != nil || err2 != nil || !strings.EqualFold(t.Scheme, s.Scheme) || !strings.EqualFold(t.Host, s.Host) {
 		return false
 	}
-	base := strings.TrimRight(s.Path, "/")
-	return base == "" || t.Path == base || strings.HasPrefix(t.Path, base+"/")
+	if t.User != nil || t.RawQuery != "" || t.Fragment != "" {
+		return false
+	}
+	tp := ""
+	if t.Path != "" {
+		tp = path.Clean("/" + strings.TrimPrefix(t.Path, "/"))
+	}
+	base := ""
+	if s.Path != "" {
+		base = strings.TrimRight(path.Clean("/"+strings.TrimPrefix(s.Path, "/")), "/")
+		if base == "/" {
+			base = ""
+		}
+	}
+	return base == "" || tp == base || strings.HasPrefix(tp, base+"/")
 }
 
 func (c *checker) service(m *Manifest) {
@@ -654,11 +674,13 @@ func (c *checker) tools(m *Manifest, spec *openapi.Spec, doc []byte) []ToolInfo 
 			continue
 		}
 		method := ""
+		isGET := false
 		if op != nil {
 			method = op.Op.Method
+			isGET = strings.EqualFold(method, "GET")
 		}
 		switch {
-		case t.ReadOnly && op != nil && !op.ReadOnly:
+		case t.ReadOnly && op != nil && !isGET:
 			reason := c.addFor(t.Name, "tool.readonly_suspect", where, fmt.Sprintf("工具 %s 标了 readOnly，但对应的接口方法是 %s", t.Name, strings.ToUpper(method)),
 				fmt.Sprintf("去掉 tools[%d] 的 \"readOnly\": true；如果这个接口确实不改数据（比如用 POST 传查询条件），在 checkIgnore 里加 {\"code\": \"tool.readonly_suspect\", \"tool\": %q, \"reason\": \"…\"}", i, t.Name))
 			if reason != "" {
@@ -669,7 +691,7 @@ func (c *checker) tools(m *Manifest, spec *openapi.Spec, doc []byte) []ToolInfo 
 		case t.ReadOnly && writeNameRe.MatchString(t.Name):
 			c.addFor(t.Name, "tool.readonly_suspect", where, fmt.Sprintf("工具 %s 标了 readOnly，但名字像写操作", t.Name),
 				fmt.Sprintf("去掉 tools[%d] 的 \"readOnly\": true；如果确实只读，在 checkIgnore 里加 {\"code\": \"tool.readonly_suspect\", \"tool\": %q, \"reason\": \"…\"}", i, t.Name))
-		case !t.ReadOnly && op != nil && op.ReadOnly:
+		case !t.ReadOnly && op != nil && isGET:
 			c.addFor(t.Name, "tool.readonly_unmarked", where, fmt.Sprintf("工具 %s 对应的是 GET 接口，但清单里没标 readOnly：会被当成写操作，每次调用都要员工确认", t.Name),
 				fmt.Sprintf("确实只读就给 tools[%d] 加上 \"readOnly\": true；这个 GET 确实会改数据的话，在 checkIgnore 里加 {\"code\": \"tool.readonly_unmarked\", \"tool\": %q, \"reason\": \"…\"}", i, t.Name))
 		}
@@ -688,13 +710,13 @@ func (c *checker) tools(m *Manifest, spec *openapi.Spec, doc []byte) []ToolInfo 
 			if st == nil || listed[t.Name] != t {
 				continue
 			}
-			// 只有标了 readOnly 才算只读；写接口要作者在 checkIgnore 里写明理由才行
-			ro := t.ReadOnly && (st.ReadOnly || override[t.Name])
+			// 扩展中只有 GET 天然只读；非 GET（含标了 x-read-only 的 POST）必须由作者在 checkIgnore 写明理由
+			ro := t.ReadOnly && (strings.EqualFold(st.Op.Method, "GET") || override[t.Name])
 			out = append(out, ToolInfo{Name: st.Name, ReadOnly: ro, Method: strings.ToUpper(st.Op.Method), Path: st.Op.Path, Listed: true, Fixed: fixedParams(t), Keep: t.Keep})
 		}
 		for _, st := range spec.Tools {
 			if listed[st.Name] == nil {
-				out = append(out, ToolInfo{Name: st.Name, ReadOnly: st.ReadOnly, Method: strings.ToUpper(st.Op.Method), Path: st.Op.Path})
+				out = append(out, ToolInfo{Name: st.Name, ReadOnly: strings.EqualFold(st.Op.Method, "GET"), Method: strings.ToUpper(st.Op.Method), Path: st.Op.Path})
 			}
 		}
 		return out
@@ -1007,7 +1029,16 @@ func shapeFromRoot(root map[string]any, method, path string) (shape respShape, k
 		}
 		return nil
 	}
-	responses, _ := get(root, "paths", path, strings.ToLower(method), "responses").(map[string]any)
+	respRaw := get(root, "paths", path, strings.ToLower(method), "responses")
+	responses, _ := respRaw.(map[string]any)
+	if responses == nil {
+		if rawMap, ok := respRaw.(map[any]any); ok {
+			responses = make(map[string]any, len(rawMap))
+			for k, val := range rawMap {
+				responses[fmt.Sprint(k)] = val
+			}
+		}
+	}
 	var codes []string
 	for code := range responses {
 		if strings.HasPrefix(code, "2") {
@@ -1016,7 +1047,16 @@ func shapeFromRoot(root map[string]any, method, path string) (shape respShape, k
 	}
 	sort.Strings(codes)
 	for _, code := range codes {
-		schema := deref(get(deref(responses[code]), "content", "application/json", "schema"))
+		content, _ := get(deref(responses[code]), "content").(map[string]any)
+		var schema map[string]any
+		for ct, body := range content {
+			if ct == "application/json" || strings.HasPrefix(ct, "application/json;") {
+				schema = deref(get(body, "schema"))
+				if schema != nil {
+					break
+				}
+			}
+		}
 		if schema == nil {
 			continue
 		}

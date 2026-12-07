@@ -19,7 +19,7 @@ function allWidgets(a: HubAsset): { pane: string; w: WorkbenchWidget }[] {
 
 /** 组件写入了哪张自带表（表单提交、快捷按钮）。 */
 function writesTable(w: WorkbenchWidget): string | undefined {
-  return w.submit?.table ?? w.actions?.find((x) => x.table)?.table;
+  return w.submit?.table ?? w.actions?.find((x) => x.table)?.table ?? w.row_actions?.find((x) => x.table)?.table;
 }
 
 /** 读出依赖连接各自的接口：按当前员工的权限，看不到的记为 null。 */

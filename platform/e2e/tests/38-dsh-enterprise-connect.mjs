@@ -1,7 +1,7 @@
 // ent_connect 工具 e2e：模拟 agent 按开发人员样例对接外部系统。
 // 流程：起一个假上游 → 给用户授 ConnectionsManage → agent 调 replay 验证配置 → create → sync → 员工能用。
 import http from "node:http";
-import { ADMIN_PW, BASE, api, assert, assertEq, login, logout, newPage, step, tag } from "../lib.mjs";
+import { ADMIN_PW, BASE, api, assert, assertEq, employeeDeviceLogin, login, logout, newPage, step, tag } from "../lib.mjs";
 
 function startUpstream() {
   const hits = [];
@@ -118,15 +118,20 @@ export default async function (t) {
     assertEq(patched.status, 200, "admin 改范围为全员");
     step("范围扩大到全员（admin 操作）");
 
-    // 6) 员工经 /mcp 调用连接工具
+    // 6) 员工经 /mcp 调用连接工具（普通员工通过设备授权获取客户端令牌，且不能直登网页管理台）
     const emp = `emp.${tag}`;
-    await api(page, "POST", "/api/admin/users", { username: emp, password: `${emp}-pw-1`, display_name: "员工", department: "销售部" });
-    await logout(page);
-    await login(page, emp, `${emp}-pw-1`);
-    // 员工还没角色（无 PortalView），先用 admin 验证工具能调
-    const call = (await tool(token, `${slug}__list`, {})).json();
-    assertEq(call.total, 42, "员工调连接工具：订单数据");
-    step("员工经 /mcp 调用新连接的工具");
+    const empMade = await api(page, "POST", "/api/admin/users", { username: emp, password: `${emp}-pw-1`, display_name: "员工", department: "销售部" });
+    assertEq(empMade.status, 201, "创建员工");
+    const denied = await fetch(`${BASE}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: emp, password: `${emp}-pw-1` }),
+    });
+    assertEq(denied.status, 403, "普通员工不可直接登录管理后台");
+    const empGrant = await employeeDeviceLogin(emp, `${emp}-pw-1`);
+    const call = (await tool(empGrant.token, `${slug}__list`, {})).json();
+    assertEq(call.total, 42, "员工经 /mcp 调用连接工具：订单数据");
+    step("普通员工被拒登管理后台，通过设备授权经 /mcp 调用新连接工具");
 
     // 7) 上游视角：收到了 replay 和正式调用
     assert(upstream.hits.length >= 2, `上游至少收到 replay + 员工调用两次（实际 ${upstream.hits.length}）`);

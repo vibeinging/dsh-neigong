@@ -48,7 +48,7 @@ function shown(v: unknown) {
 
 function parsed(p: ExtAdminParam, text: string): unknown {
   if (p.type === "number" || p.type === "integer") return text.trim() === "" ? undefined : Number(text);
-  if (p.type === "boolean") return text === "true";
+  if (p.type === "boolean") return text === "" ? undefined : text === "true";
   if (p.type === "array" || p.type === "object") {
     try {
       return JSON.parse(text);
@@ -330,11 +330,18 @@ export function InstallExtensionButton() {
                       <Field key={ap.key} label={ap.label || ap.key} hint={t("extensions.adminHint", { tools: ap.tools.join("、") })}>
                         {ap.enum?.length ? (
                           <select className={inputCls} value={admin[ap.key] ?? ""} onChange={(e) => setAdmin({ ...admin, [ap.key]: e.target.value })}>
+                            <option value="">—</option>
                             {ap.enum.map((o) => (
                               <option key={shown(o)} value={shown(o)}>
                                 {shown(o)}
                               </option>
                             ))}
+                          </select>
+                        ) : ap.type === "boolean" ? (
+                          <select className={inputCls} value={admin[ap.key] ?? ""} onChange={(e) => setAdmin({ ...admin, [ap.key]: e.target.value })}>
+                            <option value="">—</option>
+                            <option value="true">true</option>
+                            <option value="false">false</option>
                           </select>
                         ) : (
                           <input className={inputCls} value={admin[ap.key] ?? ""} onChange={(e) => setAdmin({ ...admin, [ap.key]: e.target.value })} />
@@ -350,7 +357,7 @@ export function InstallExtensionButton() {
                             <input className={cx(inputCls, "font-mono")} value={cred.header} readOnly disabled />
                           </Field>
                         )}
-                        {cred?.mode === "shared" && !cred.header && !plan.existing && (
+                        {plan.kind !== "service" && cred?.mode === "shared" && !cred.header && !plan.existing && (
                           <Field label={t("connections.auth")}>
                             <Segmented
                               value={authType}
@@ -363,12 +370,12 @@ export function InstallExtensionButton() {
                             />
                           </Field>
                         )}
-                        {cred?.mode === "shared" && !cred.header && !plan.existing && authType === "header" && (
+                        {plan.kind !== "service" && cred?.mode === "shared" && !cred.header && !plan.existing && authType === "header" && (
                           <Field label={t("connections.authHeaderName")}>
                             <input className={cx(inputCls, "font-mono")} value={authHeader} onChange={(e) => setAuthHeader(e.target.value)} />
                           </Field>
                         )}
-                        {!(cred?.mode === "shared" && !cred.header && !plan.existing && authType === "none") && (
+                        {!(plan.kind !== "service" && cred?.mode === "shared" && !cred.header && !plan.existing && authType === "none") && (
                           <Field label={t("connections.secret")} hint={plan.existing ? t("extensions.secretKeep") : t("connections.secretHint")}>
                             <PasswordInput label={t("connections.secret")} className={inputCls} autoComplete="new-password" value={secret} onChange={(e) => setSecret(e.target.value)} />
                           </Field>

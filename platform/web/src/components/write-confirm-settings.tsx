@@ -5,7 +5,7 @@ import { useStore } from "../lib/store";
 import { useConfirm } from "../lib/confirm";
 import { Segmented, Spinner } from "./ui";
 
-/** 系统设置里「写操作的服务端确认」：off / non_agent（默认）/ always（docs/plugins.md §7.5）。 */
+/** 系统设置里「写操作的服务端确认」：off / non_dsh（默认）/ always（docs/plugins.md §7.5）。 */
 export function WriteConfirmSettings() {
   const { t } = useTranslation();
   const { notify } = useStore();
@@ -25,7 +25,7 @@ export function WriteConfirmSettings() {
         value={mode.data}
         onChange={(v) => !busy && void set(v)}
         options={[
-          { value: "non_agent", label: t("writeConfirm.nonAgent") },
+          { value: "non_dsh", label: t("writeConfirm.nonAgent") },
           { value: "always", label: t("writeConfirm.always") },
           { value: "off", label: t("writeConfirm.off") },
         ]}

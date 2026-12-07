@@ -100,9 +100,10 @@ export function checklistItems(widget, result) {
     for (const row of list.slice(0, 50)) {
         const text = formatValue(getPath(row, widget.item_field));
         const raw = getPath(row, widget.id_field || widget.item_field);
-        const id = raw === null || raw === undefined || raw === '' ? text : String(raw);
-        if (!out.some(item => item.id === id))
-            out.push({ id, text });
+        const id = raw === null || raw === undefined || raw === '' ? text.trim().slice(0, 80) : String(raw).trim().slice(0, 80);
+        const safeId = id || text.trim().slice(0, 80);
+        if (safeId && !out.some(item => item.id === safeId))
+            out.push({ id: safeId, text });
     }
     return out;
 }
@@ -133,12 +134,12 @@ export function checkForm(fields, values) {
     }
     return '';
 }
-/** 表格的行：rows 路径指向的数组；最多显示 50 行。 */
-export function tableRows(result, rows) {
+/** 表格的行：rows 路径指向的数组；默认最多显示 50 行。 */
+export function tableRows(result, rows, limit = 50) {
     const list = getPath(result, rows);
     if (!Array.isArray(list))
         return { rows: [], total: 0 };
-    return { rows: list.slice(0, 50), total: list.length };
+    return { rows: Number.isFinite(limit) ? list.slice(0, limit) : [...list], total: list.length };
 }
 /** 企业工具结果：优先 structuredContent，其次把文字当 JSON 解析，都不行就是文字本身。 */
 export function toolValue(result) {

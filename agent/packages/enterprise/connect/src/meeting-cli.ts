@@ -6,13 +6,46 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { meetingLink, meetingNames, type MeetingSource, type MeetingState } from './meeting-source.js'
 
-import { documentText, type DocumentLink } from './document-source.js'
+import { paginateDocumentText, type DocumentLink } from './document-source.js'
 
 const exec = promisify(execFile)
 const meetingScopes = ['minutes:minutes.basic:read', 'minutes:minutes.artifacts:read']
+const feishuDocReadScopes = [
+  'docx:document:readonly',
+  'docx:document',
+  'docx:document:create',
+  'docx:document:write_only',
+  'docs:document.content:read',
+]
+const feishuDocWriteScopes = [
+  'docx:document',
+  'docx:document:create',
+  'docx:document:write_only',
+]
+const feishuDocRequestScopes = [
+  'docx:document:readonly',
+  'docx:document:create',
+  'docx:document:write_only',
+  'wiki:wiki:readonly',
+  'wiki:node:read',
+  'search:docs:read',
+  'sheets:spreadsheet:read',
+  'sheets:spreadsheet.meta:read',
+  'sheets:spreadsheet:create',
+  'sheets:spreadsheet:write_only',
+  'base:app:read',
+  'base:table:read',
+  'base:field:read',
+  'base:record:read',
+  'base:record:create',
+  'base:record:update',
+  'drive:drive.metadata:readonly',
+  'docs:document.comment:read',
+  'docs:document.comment:create',
+]
 const maxBytes = 128 * 1024
 type Recording = NonNullable<ReturnType<typeof meetingLink>>
-type Connection = { state: MeetingState; url?: string }
+type Connection = { state: MeetingState; url?: string; writable?: boolean }
 
 // Launch the native binary behind the official npm shim so cancel also stops OAuth polling.
 async function cliFile(directory: string, source: MeetingSource) {
@@ -35,6 +68,16 @@ export class MeetingCLI {
   constructor(private root: string) {}
 
   dispose() { for (const job of this.waiting.values()) job.cancel() }
+
+  cancel(owner: string, purpose: MeetingSource | 'feishu-docs') {
+    const source = purpose === 'feishu-docs' ? 'feishu' : purpose
+    const key = owner + '/' + source
+    const pending = this.waiting.get(key)
+    if (pending) {
+      pending.cancel()
+      this.waiting.delete(key)
+    }
+  }
 
   private async command(owner: string, source: MeetingSource) {
     if (!/^[0-9a-f]{64}$/.test(owner)) throw new Error('企业账号无效')
@@ -63,7 +106,7 @@ export class MeetingCLI {
 
   async connection(owner: string, purpose: MeetingSource | 'feishu-docs', connect = false, signal?: AbortSignal): Promise<Connection> {
     const source = purpose === 'feishu-docs' ? 'feishu' : purpose
-    const scopes = purpose === 'feishu-docs' ? ['docx:document:readonly'] : meetingScopes
+    const scopes = purpose === 'feishu-docs' ? feishuDocRequestScopes : meetingScopes
     const key = owner + '/' + source
     const existing = this.waiting.get(key)
     if (existing) return existing.link
@@ -73,6 +116,7 @@ export class MeetingCLI {
     })
     if (!cmd) return { state: 'install' }
     let state: MeetingState = 'authorize'
+    let writable: boolean | undefined
     if (source === 'feishu') {
       const configured = await access(path.join(cmd.dir, 'config.json')).then(() => true, () => false)
       if (!configured) state = 'setup'
@@ -80,13 +124,20 @@ export class MeetingCLI {
         const { stdout } = await exec(cmd.file, ['auth', 'status', '--json'], { env: cmd.env, cwd: cmd.dir, timeout: 15000, signal })
         const info = JSON.parse(stdout)
         const user = info.identities?.user
-        if (info.identity === 'user' && scopes.every(scope => String(user?.scope ?? info.scope ?? '').split(/\s+/).includes(scope))) state = 'ready'
+        const granted = new Set(String(user?.scope ?? info.scope ?? '').split(/\s+/).filter(Boolean))
+        const ok = purpose === 'feishu-docs'
+          ? feishuDocReadScopes.some(scope => granted.has(scope))
+          : meetingScopes.every(scope => granted.has(scope))
+        if (info.identity === 'user' && ok) {
+          state = 'ready'
+          if (purpose === 'feishu-docs') writable = feishuDocWriteScopes.some(scope => granted.has(scope))
+        }
       }
     } else {
       const { stdout } = await exec(cmd.file, ['auth', 'status'], { env: cmd.env, cwd: cmd.dir, timeout: 20000, signal })
       if (/^Logged in\s*$/m.test(stdout) && /RefreshToken:\s*valid\b/.test(stdout)) state = 'ready'
     }
-    if (!connect) return { state }
+    if (!connect) return { state, ...(writable !== undefined ? { writable } : {}) }
     const raced = this.waiting.get(key)
     if (raced) return raced.link
     const args = source === 'tencent' ? ['auth', 'login', '--no-browser']
@@ -106,7 +157,7 @@ export class MeetingCLI {
           if (!address || !/^https:\/\//.test(address)) continue
           try {
             const url = new URL(address)
-            const domains = source === 'feishu' ? ['feishu.cn','larksuite.com'] : ['meeting.tencent.com','meeting.qq.com']
+            const domains = source === 'feishu' ? ['feishu.cn', 'larksuite.com', 'larkoffice.com'] : ['meeting.tencent.com', 'meeting.qq.com']
             if (url.username || url.password || url.port || !domains.some(domain => url.hostname === domain || url.hostname.endsWith('.' + domain))) continue
             clearTimeout(timer); resolve({ state: 'waiting', url: address }); return
           } catch { /* CLI progress line */ }
@@ -126,24 +177,52 @@ export class MeetingCLI {
     return link
   }
 
-  async document(owner: string, link: DocumentLink, signal: AbortSignal): Promise<string> {
-    if (link.source !== 'feishu-docs') throw new Error('需要飞书文档链接')
-    if ((await this.connection(owner, link.source, false, signal)).state !== 'ready') {
+  async runFeishu(
+    owner: string,
+    args: string[],
+    signal: AbortSignal,
+    opts?: { cwd?: string; maxBuffer?: number; checkConnection?: boolean },
+  ): Promise<string> {
+    if (opts?.checkConnection !== false && (await this.connection(owner, 'feishu-docs', false, signal)).state !== 'ready') {
       throw new Error('请在能力中心的「连接器」里连接飞书文档，再回到本会话继续。')
     }
     const cmd = await this.command(owner, 'feishu')
+    try {
+      const { stdout } = await exec(cmd.file, args, {
+        env: cmd.env,
+        cwd: opts?.cwd ?? cmd.dir,
+        signal,
+        timeout: 60000,
+        maxBuffer: opts?.maxBuffer ?? 4 << 20,
+      })
+      return stdout
+    } catch (error: any) {
+      signal.throwIfAborted()
+      const detail = `${error?.stderr ?? ''}\n${error?.stdout ?? ''}\n${error?.message ?? ''}`
+      if (/99991672|99991679|insufficient.*scope|missing.*scope|scope.*required/i.test(detail)) {
+        throw new Error('飞书文档当前授权缺少该操作所需权限，请到能力中心点击飞书文档「重新授权」后重试。')
+      }
+      throw error
+    }
+  }
+
+  async document(owner: string, link: DocumentLink, signal: AbortSignal): Promise<string> {
+    if (link.source !== 'feishu-docs') throw new Error('需要飞书文档链接')
     let content: unknown
     try {
-      const { stdout } = await exec(cmd.file, ['docs', '+fetch', '--doc', link.url, '--as', 'user', '--doc-format', 'markdown', '--json'],
-        { env: cmd.env, cwd: cmd.dir, signal, timeout: 60000, maxBuffer: 2 << 20 })
+      const stdout = await this.runFeishu(owner, ['docs', '+fetch', '--doc', link.url, '--as', 'user', '--doc-format', 'markdown', '--json'], signal, {
+        maxBuffer: 4 << 20,
+      })
       const result = JSON.parse(stdout)
       if (!result.ok || result.identity !== 'user') throw new Error()
       content = result.data?.document?.content
-    } catch {
+    } catch (error) {
       signal.throwIfAborted()
+      if (error instanceof Error && error.message.includes('连接飞书文档')) throw error
+      if (error instanceof Error && error.message.includes('重新授权')) throw error
       throw new Error('飞书文档读取失败。请用已连接的飞书账号打开原文，确认有查看权限，并检查知识库页面是否为文字文档。')
     }
-    return documentText(content)
+    return paginateDocumentText(content)
   }
 
   async transcript(owner: string, recording: Recording, signal: AbortSignal): Promise<string> {

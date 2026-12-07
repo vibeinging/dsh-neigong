@@ -294,12 +294,14 @@ func (s *Server) routes() []route {
 
 		// 能力中心：技能、提示词、微应用、企业连接，应用的可用范围与下发方式
 		prm("GET /api/hub", s.handleHub, rbac.PortalView),
+		prm("POST /api/hub/validate", s.handleHubValidate, rbac.RegistryPublish, rbac.ConnectionsManage),
 		prm("POST /api/hub", s.handleHubCreate, rbac.RegistryPublish, rbac.ConnectionsManage),
 		prm("GET /api/hub/{id}", s.handleHubDetail, rbac.PortalView),
 		prm("PATCH /api/hub/{id}", s.handleHubPatch, rbac.PortalView),
 		prm("PUT /api/hub/{id}/ownership", s.handleHubOwnership, rbac.PortalView),
 		prm("DELETE /api/hub/{id}", s.handleHubDelete, rbac.PluginsManage, rbac.ConnectionsManage),
 		prm("POST /api/hub/{id}/versions", s.handleHubNewVersion, rbac.RegistryPublish, rbac.PluginsManage, rbac.ConnectionsManage),
+		prm("DELETE /api/hub/{id}/versions/{version}", s.handleHubDiscardDraft, rbac.RegistryPublish, rbac.PluginsManage, rbac.ConnectionsManage),
 		prm("GET /api/hub/{id}/export", s.handleAppFileExport, rbac.PortalView),
 		prm("POST /api/hub/import/check", s.handleAppImportCheck, rbac.RegistryPublish, rbac.PluginsManage),
 		prm("POST /api/hub/import", s.handleAppImport, rbac.RegistryPublish, rbac.PluginsManage),
@@ -479,14 +481,14 @@ func (s *Server) routes() []route {
 		prm("POST /api/admin/upstream/check-updates", s.handleCheckUpdates, rbac.UpstreamManage),
 		prm("GET /api/admin/upstream/export", s.handleExportBundle, rbac.UpstreamManage),
 		prm("POST /api/admin/upstream/import", s.handleImportBundle, rbac.UpstreamManage),
-
-		// npm 协议与 Agent 应用索引
 		prm("GET /api/admin/market-binding", s.handleGetMarketBinding, rbac.SettingsManage, rbac.UpstreamManage, rbac.RegistryManage),
 		prm("PUT /api/admin/market-binding", s.handlePutMarketBinding, rbac.SettingsManage, rbac.UpstreamManage, rbac.RegistryManage),
 		prm("POST /api/admin/market-binding/test", s.handleTestMarketBinding, rbac.SettingsManage, rbac.UpstreamManage, rbac.RegistryManage),
 		prm("GET /api/admin/market-binding/catalog", s.handleMarketBindingCatalog, rbac.UpstreamManage, rbac.PluginsManage, rbac.RegistryPublish),
 		prm("POST /api/admin/market-binding/import-template", s.handleMarketImportTemplate, rbac.RegistryPublish, rbac.PluginsManage),
 		prm("POST /api/admin/market-binding/import-skill", s.handleMarketImportSkill, rbac.RegistryPublish, rbac.PluginsManage),
+
+		// npm 协议与 Agent 应用索引
 		pub("/npm/", s.handleNpm),
 		pub("GET /index/dsh-index.json", s.handleAgentIndex),
 		pub("GET /setup.sh", s.handleSetupSh),

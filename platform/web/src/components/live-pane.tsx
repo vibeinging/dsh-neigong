@@ -49,7 +49,7 @@ export function LivePane({
   const [forms, setForms] = useState<Record<number, Record<string, unknown>>>({});
   const [formErrors, setFormErrors] = useState<Record<number, string>>({});
   const [checks, setChecks] = useState<Record<number, string[]>>({});
-  const [expanded, setExpanded] = useState<Record<number, number | undefined>>({});
+  const [expanded, setExpanded] = useState<Record<number, string | number | undefined>>({});
   const [sending, setSending] = useState<Set<string>>(new Set());
   // 删除行的按钮点过一次、等再点一次确认
   const [armed, setArmed] = useState("");
@@ -68,7 +68,10 @@ export function LivePane({
     try {
       const r = await loadSource(pane.id, index, widget);
       const state: WidgetState = r.forbidden ? { status: "forbidden" } : r.error ? { status: "error", error: r.error } : { status: "ready", value: r.value };
-      if (live.current) setData((d) => ({ ...d, [index]: state }));
+      if (live.current) {
+        setData((d) => ({ ...d, [index]: state }));
+        if (r.note) setNotice(r.note);
+      }
     } catch (e) {
       if (live.current) setData((d) => ({ ...d, [index]: { status: "error", error: e instanceof Error ? e.message : String(e) } }));
     }
@@ -159,7 +162,7 @@ export function LivePane({
         .finally(() => busy(key, false));
       return;
     }
-    void continueInAgent(fillPrompt(action.prompt, values));
+    void continueInAgent(fillPrompt(action.prompt ?? "", values));
     if (values.form) setForms((f) => ({ ...f, [index]: {} }));
   };
 

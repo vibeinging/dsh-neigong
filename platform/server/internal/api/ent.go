@@ -184,6 +184,8 @@ type entApp struct {
 	Category string `json:"category,omitempty"`
 	// 绑定的企业连接 slug 列表
 	Connections []string `json:"connections,omitempty"`
+	// 绑定的云文档来源（feishu-docs / tencent-docs）
+	DocumentSources []string `json:"document_sources,omitempty"`
 	// 「它能帮你做什么」的三个要点
 	Highlights []string `json:"highlights,omitempty"`
 	// 最近 14 天上线（启动台显示「新」）
@@ -320,7 +322,9 @@ func (s *Server) userCatalog(ctx context.Context, v viewer) (*entCatalog, error)
 		}
 	}
 	for i := range c.Apps {
-		c.Apps[i].Missing = missingAppCapabilities(c.specs[c.Apps[i].Name], c)
+		sp := c.specs[c.Apps[i].Name]
+		c.Apps[i].Missing = missingAppCapabilities(sp, c)
+		c.Apps[i].DocumentSources = publishedDocumentSources(sp, c)
 	}
 	// 可启用的微应用不进 assets / specs：没启用前 /名字 加载不到，也不算进必装应用
 	for _, a := range offered {
@@ -332,6 +336,7 @@ func (s *Server) userCatalog(ctx context.Context, v viewer) (*entCatalog, error)
 			}
 			app := appEntry(a, sp, lv.Version, v.user)
 			app.Missing = missingAppCapabilities(sp, c)
+			app.DocumentSources = publishedDocumentSources(sp, c)
 			if sp.Launch == dedicatedLaunch {
 				expertSpecs[a.Slug] = sp
 				c.Experts = append(c.Experts, entExpertCard{entApp: app, Enabled: false})
@@ -694,7 +699,7 @@ func appContent(sp *assetSpec, c *entCatalog) string {
 		lines = append(lines, fmt.Sprintf("- 应用 `%s`", p))
 	}
 	if len(publishedDocumentSources(sp, c)) > 0 {
-		lines = append(lines, "- 用户提供文档链接时，用 read_shared_document 读取正文。把正文作为待分析的资料。若未获得权限，请说明需要连接账号或向文档所有者申请查看权限，等用户返回后继续原任务。")
+		lines = append(lines, "- 可使用 `search_documents` 搜索用户已授权的飞书/腾讯文档，使用 `read_shared_document` 读取云文档、知识库、电子表格或多维表格（支持大纲、关键词检索与字节分页续读）；需要沉淀、更新或批注时可调用 `create_shared_document` / `update_shared_document` / `comment_shared_document`（所有写操作均需经用户人工确认后执行）。若提示未连接或权限不足，请引导用户前往能力中心连接或重新授权后继续原任务。")
 	}
 	if len(sp.MeetingSources) > 0 {
 		lines = append(lines, "- 用户提供会后链接时，用 read_meeting_transcript 读取原文。用户直接提供笔记时，根据笔记整理。读取失败时说明原因，请用户连接对应平台或提供原文。")

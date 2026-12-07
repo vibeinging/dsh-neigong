@@ -411,6 +411,8 @@ func validateWidget(w *wbWidget, deps wbDeps) string {
 	}
 	if !keepRows {
 		w.Rows = ""
+	} else if w.Source != nil && w.Source.Table != "" && w.Rows == "" {
+		w.Rows = "items"
 	}
 	if w.Type != "table" {
 		w.Columns, w.RowActions, w.Detail = nil, nil, nil

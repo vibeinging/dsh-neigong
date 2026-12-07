@@ -20,12 +20,37 @@ export function waitMounted(sidebarRight: any, sessionId: string, timeoutMs = 50
   })
 }
 
-/** 这个会话的右侧栏里是否已经有这个应用的工作台标签页。 */
-export function workbenchOpenIn(sidebarRight: any, sessionId: string, app: string): boolean {
+/** 这个会话的右侧栏里是否已经有这个应用的工作台标签页（或仅网页面板时的浏览器标签页）。 */
+export function workbenchOpenIn(sidebarRight: any, sessionId: string, app: string, panes?: readonly { type: string; url?: string }[]): boolean {
   const tabs = sidebarRight?.openTabs?.getSnapshot?.()
   if (!Array.isArray(tabs)) return false
   const prefix = workbenchAddress(app, '')
-  return tabs.some((tab: any) => tab?.sessionId === sessionId && typeof tab?.contentId === 'string' && tab.contentId.startsWith(prefix))
+  if (tabs.some((tab: any) => tab?.sessionId === sessionId && typeof tab?.contentId === 'string' && tab.contentId.startsWith(prefix))) {
+    return true
+  }
+  const webUrls = (panes ?? []).filter(p => p.type === 'web' && p.url).map(p => p.url)
+  if (webUrls.length > 0 && (panes ?? []).every(p => p.type === 'web')) {
+    return tabs.some((tab: any) => tab?.sessionId === sessionId && (
+      webUrls.includes(tab?.params?.url) || webUrls.includes(tab?.navigation?.address)
+    ))
+  }
+  return false
+}
+
+async function openWithMountRetry(fn: () => void): Promise<boolean> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try {
+      fn()
+      return true
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!/no session surface is mounted/i.test(msg) || attempt === 9) {
+        return false
+      }
+      await new Promise(resolve => setTimeout(resolve, 60))
+    }
+  }
+  return false
 }
 
 /**
@@ -38,32 +63,29 @@ export async function openWorkbench(ctx: any, app: CatalogApp, sessionId: string
   const sidebarRight = ctx.sidebarRight
   if (!panes.length || typeof sidebarRight?.openResource !== 'function') return false
   if (!(await waitMounted(sidebarRight, sessionId))) return false
-  if (!force && workbenchOpenIn(sidebarRight, sessionId, app.name)) return false
+  if (!force && workbenchOpenIn(sidebarRight, sessionId, app.name, panes)) return false
   let opened = 0
-  let tabbed = false
-  panes.forEach((pane, index) => {
-    // 内部系统网页要和面板对照着看，另开一栏；业务面板不分栏
-    const aside = pane.type === 'web'
-    const placement = index === 1 && aside ? { preferNewPane: true } : {}
-    if (index > 0 && !aside) tabbed = true
-    try {
-      if (pane.type === 'web') {
-        sidebarRight.openTab('browser', { ...placement, params: { url: pane.url } })
-      } else {
-        sidebarRight.openResource(workbenchAddress(app.name, pane.id), placement)
-      }
-      opened++
-    } catch {
-      // 某个窗格打不开（例如 web profile 没开官方浏览器时 openTab('browser') 会抛错），其余窗格照常打开
-    }
-  })
-  // 同一栏里又开了标签页时，切回第一个窗格（打开已开着的地址只会切过去）
-  if (tabbed && panes[0].type !== 'web') {
-    try {
-      sidebarRight.openResource(workbenchAddress(app.name, panes[0].id), {})
-    } catch {
-      // 切不回去也不影响使用
-    }
+  const panelPanes = panes.filter(p => p.type !== 'web')
+  const webPanes = panes.filter(p => p.type === 'web')
+  for (const pane of panelPanes) {
+    const ok = await openWithMountRetry(() => {
+      sidebarRight.openResource(workbenchAddress(app.name, pane.id), {})
+    })
+    if (ok) opened++
+  }
+  // 同一栏里又开了多个面板标签页时，先切回第一个面板，再开旁边的网页分栏
+  if (panelPanes.length > 1) {
+    await openWithMountRetry(() => {
+      sidebarRight.openResource(workbenchAddress(app.name, panelPanes[0].id), {})
+    })
+  }
+  for (let wi = 0; wi < webPanes.length; wi++) {
+    const pane = webPanes[wi]
+    const placement = panelPanes.length > 0 && wi === 0 ? { preferNewPane: true } : {}
+    const ok = await openWithMountRetry(() => {
+      sidebarRight.openTab('browser', { ...placement, params: { url: pane.url } })
+    })
+    if (ok) opened++
   }
   return opened > 0
 }

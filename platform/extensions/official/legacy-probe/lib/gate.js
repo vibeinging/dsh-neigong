@@ -44,6 +44,7 @@ export function isAllowedWorkingDir(cwd, allowList) {
 
 export class SessionProbeGate {
   #ctx
+  #tools = null
   #serverName
   #log
   #onStateChange
@@ -51,6 +52,8 @@ export class SessionProbeGate {
 
   /** sessionId -> 'off' | 'web' | 'desktop' | 'all' */
   #sessionProfiles = new Map()
+  /** sessionId -> cwd string */
+  #sessionCwds = new Map()
   /** agent -> sessionId */
   #agents = new Map()
   /** agent -> dispose function returned by agent.ctx.tools.restrict */
@@ -59,11 +62,17 @@ export class SessionProbeGate {
   #masking = 0
 
   constructor(options) {
-    this.#ctx = options.ctx
+    this.#ctx = options.ctx ?? null
+    this.#tools = options.tools ?? null
     this.#serverName = options.serverName ?? 'legacy_probe'
     this.#log = options.log ?? console
     this.#onStateChange = options.onStateChange
     this.#cwdAllow = Array.isArray(options.cwdAllow) ? options.cwdAllow : []
+  }
+
+  /** 由 Cordis `ctx.inject(['tools'], ...)` 注入或清空工具注册表引用。 */
+  setTools(tools) {
+    this.#tools = tools ?? null
   }
 
   get serverName() { return this.#serverName }
@@ -82,27 +91,56 @@ export class SessionProbeGate {
     return this.#sessionProfiles.get(String(sessionId)) ?? 'off'
   }
 
+  getSessionCwd(sessionId) {
+    return this.#sessionCwds.get(String(sessionId))
+  }
+
   /** 注册一个存活的 Agent 实例并按其所属 sessionId 安装初始掩码。 */
   trackAgent(agent) {
     if (!agent) return
     const sid = agentSessionId(agent)
     this.#agents.set(agent, sid)
+    const cwd = agent?.session?.header?.cwd
+    if (typeof cwd === 'string' && cwd.trim() !== '') {
+      this.#sessionCwds.set(sid, cwd.trim())
+    }
     if (!this.#sessionProfiles.has(sid)) {
       this.#sessionProfiles.set(sid, 'off')
     }
     this.applyMask(agent)
   }
 
-  /** Agent 销毁时释放引用与掩码。 */
+  /** Agent 销毁时释放引用与掩码；该会话已无存活 Agent 时清理档位并触发状态回调。 */
   untrackAgent(agent) {
     if (!agent) return
+    const sid = this.#agents.get(agent)
     this.#disposeMask(agent)
     this.#agents.delete(agent)
+    if (!sid) return
+    const stillTracked = [...this.#agents.values()].some((s) => s === sid)
+    if (stillTracked) return
+    const prev = this.getProfile(sid)
+    this.#sessionProfiles.delete(sid)
+    this.#sessionCwds.delete(sid)
+    if (prev !== 'off' && typeof this.#onStateChange === 'function') {
+      this.#onStateChange({ sessionId: sid, previous: prev, current: 'off', activeSessions: this.activeSessionCount })
+    }
   }
 
   /** 枚举全局所有归属本插件管理的工具名（含 MCP 工具与本地辅助工具）。 */
   managedTools() {
-    const schemas = typeof this.#ctx?.tools?.schemas === 'function' ? [...this.#ctx.tools.schemas()] : []
+    let schemas = []
+    if (typeof this.#tools?.schemas === 'function') {
+      schemas = [...this.#tools.schemas()]
+    } else if (this.#tools == null && this.#ctx != null) {
+      try {
+        if (typeof this.#ctx.tools?.schemas === 'function') {
+          schemas = [...this.#ctx.tools.schemas()]
+        }
+      } catch {
+        return []
+      }
+    }
     return schemas.filter((s) => s.name.startsWith(this.prefix) || LOCAL_TOOL_NAMES.includes(s.name))
   }
 
@@ -183,10 +221,10 @@ export class SessionProbeGate {
 
     this.#disposeMask(agent)
     if (deny.length === 0) return false
-    if (typeof agent?.ctx?.tools?.restrict !== 'function') return false
 
     this.#masking += 1
     try {
+      if (typeof agent?.ctx?.tools?.restrict !== 'function') return false
       const dispose = agent.ctx.tools.restrict({ deny })
       this.#masks.set(agent, dispose)
       return true

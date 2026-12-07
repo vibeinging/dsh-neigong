@@ -1,5 +1,5 @@
 // 业务工作台的前端：在官方右侧栏注册标签页类型，打开应用时按配置打开窗格。
-import { createElement, useEffect, useState } from 'react'
+import { createElement, useEffect, useRef, useState } from 'react'
 import { sendUnknownNotice } from './app-launcher.js'
 import { currentSessionOf, sendToSession } from './host-session.js'
 import type { CatalogApp } from './skills.js'
@@ -91,17 +91,22 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
     // 写表的行按钮：正在写的按钮、点过一次等确认的删除按钮
     const [writing, setWriting] = useState<Set<string>>(new Set())
     const [armed, setArmed] = useState('')
-    const [expanded, setExpanded] = useState<Record<number, number | undefined>>({})
+    const [expanded, setExpanded] = useState<Record<number, number | string | undefined>>({})
     const [tableFilters, setTableFilters] = useState<Record<number, string>>({})
+    const loadSeqRef = useRef<Record<number, number>>({})
+    const checkSeqRef = useRef<Record<string, number>>({})
     const { sending, notice, setNotice, send: sendText } = useSending(sessionId)
 
     const load = async (index: number) => {
+      const seq = (loadSeqRef.current[index] = (loadSeqRef.current[index] ?? 0) + 1)
       setData(current => ({ ...current, [index]: { status: 'loading' } }))
       try {
         const result = unwrapRemote(await remote.workbenchData({ app: app.name, pane: pane.id, widget: index }))
+        if (loadSeqRef.current[index] !== seq) return
         const state: WidgetState = result?.forbidden ? { status: 'forbidden' } : result?.error ? { status: 'error', error: String(result.error) } : { status: 'ready', value: result?.value }
         setData(current => ({ ...current, [index]: state }))
       } catch (error) {
+        if (loadSeqRef.current[index] !== seq) return
         setData(current => ({ ...current, [index]: { status: 'error', error: error instanceof Error ? error.message : '网络错误' } }))
       }
     }
@@ -118,9 +123,18 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
     const hasChecklist = !!pane.widgets?.some(widget => widget.type === 'checklist')
     const loadChecks = async () => {
       if (!sessionId) return
+      const snapshot = { ...checkSeqRef.current }
       try {
         const lists = unwrapRemote(await remote.checklists({ app: app.name, sessionId: sessionId }))
-        if (lists && typeof lists === 'object') setChecks(lists)
+        if (lists && typeof lists === 'object') {
+          setChecks((current) => {
+            const next = { ...lists }
+            for (const [k, v] of Object.entries(snapshot)) {
+              if ((checkSeqRef.current[k] ?? 0) !== v && k in current) next[k] = current[k]
+            }
+            return next
+          })
+        }
       } catch {
         // 读不到时保留上一次的勾选
       }
@@ -128,14 +142,22 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
     const toggleCheck = (index: number, id: string) => {
       const key = checklistKey(pane.id, index)
       if (!sessionId) return setNotice('没有找到当前会话，勾选不会保存')
-      const done = !(checks[key] ?? []).includes(id)
+      const prev = checks[key] ?? []
+      const done = !prev.includes(id)
+      const seq = (checkSeqRef.current[key] = (checkSeqRef.current[key] ?? 0) + 1)
       setChecks(current => ({ ...current, [key]: done ? [...(current[key] ?? []), id] : (current[key] ?? []).filter(x => x !== id) }))
       Promise.resolve(remote.setChecklist({ app: app.name, sessionId: sessionId, key, id, done }))
         .then((raw: any) => {
+          if (checkSeqRef.current[key] !== seq) return
           const next = unwrapRemote(raw)
           if (Array.isArray(next)) setChecks(current => ({ ...current, [key]: next }))
         })
-        .catch(() => setNotice('勾选没有保存，请稍后再试'))
+        .catch(() => {
+          if (checkSeqRef.current[key] === seq) {
+            setChecks(current => ({ ...current, [key]: prev }))
+          }
+          setNotice('勾选没有保存，请稍后再试')
+        })
     }
 
     // 打开标签页或配置变化时取一次数；不做定时刷新，组件上有刷新按钮
@@ -166,8 +188,9 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
     // 表单提交到应用自带的表：直接插入一行，刷新读这张表的组件；配置了 prompt 的再发给 AI
     const saveToTable = (key: string, action: WorkbenchAction, form: Record<string, any>) => {
       const index = Number(key.split(':')[0])
-      if (sending.has(key)) return
+      if (sending.has(key) || writing.has(key)) return
       setFormError(index, '')
+      setWriting(current => new Set(current).add(key))
       Promise.resolve(remote.insertFormRow?.({ app: app.name, pane: pane.id, widget: index, values: form }))
         .then((raw: any) => {
           const result = unwrapRemote(raw)
@@ -175,9 +198,14 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
           setForms(current => ({ ...current, [index]: {} }))
           setNotice(`已保存：${action.label}`);
           (pane.widgets ?? []).forEach((widget, i) => { if (widget.source?.table === action.table) void load(i) })
-          if (action.prompt) sendPrompt(key, action, { form })
+          if (action.prompt) sendText(key, fillPrompt(action.prompt, { form }), action.label)
         })
         .catch(() => setFormError(index, '没有保存，请检查网络后重试'))
+        .finally(() => setWriting((current) => {
+          const next = new Set(current)
+          next.delete(key)
+          return next
+        }))
     }
     const setFormError = (index: number, error: string) => setFormErrors(current => ({ ...current, [index]: error }))
     // 表格的行按钮写表：改状态或删除这一行（删除要点两次），完了刷新读这张表的组件
@@ -190,7 +218,9 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
         return
       }
       setArmed('')
-      const [index, , , a] = key.split(':').map(Number)
+      const parts = key.split(':')
+      const index = Number(parts[0])
+      const a = Number(parts[parts.length - 1])
       setWriting(current => new Set(current).add(key))
       Promise.resolve(remote.writeTableRow?.({ app: app.name, pane: pane.id, widget: index, action: a, id: Number(row?.id) }))
         .then((raw: any) => {
@@ -261,12 +291,13 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
       return () => { live = false }
     }, [identity])
     const pane = app?.workbench?.panes.find(item => item.id === parsed?.pane && item.type === 'panel')
+    if (!owner) return createElement('p', { role: 'status', style: { padding: 16, fontSize: 13, opacity: 0.7 } }, '请先登录企业账号。')
     if (!app || !pane) return loaded ? missingPaneView(createElement) : createElement('div', { style: { padding: 16, fontSize: 13, opacity: 0.65 } }, '加载中…')
     if (checkState.identity !== identity || checkState.status === 'checking') {
       return createElement('div', { style: { padding: 16, fontSize: 13, opacity: 0.65 } }, '正在加载工作台…')
     }
     if (checkState.status === 'denied') return createElement('p', { role: 'status' }, '请从当前账号的工作台打开此页面。')
-    return createElement(PanelPane, { key: identity + pane.id, app, pane, info, visible, sessionId })
+    return createElement(PanelPane, { key: `${identity}:${pane.id}:${app.version}`, app, pane, info, visible, sessionId })
   }
 
   ctx.effect(() => ctx.sidebarRightTabs.register({

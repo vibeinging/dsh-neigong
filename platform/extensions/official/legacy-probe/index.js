@@ -9,7 +9,7 @@
  *   确保真实生产 Cookie/Authorization/个人敏感字段绝不进入模型上下文。
  * - 提供带 `auth: 'required'` 的同源 JSON 通道支撑输入框状态胶囊与 4 大内功台对接向导。
  */
-import { readFileSync, realpathSync } from 'node:fs'
+import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, relative, resolve as resolvePath } from 'node:path'
 import { tmpdir } from 'node:os'
 import { LazyReaDaemon } from './lib/daemon.js'
@@ -103,7 +103,6 @@ export function apply(ctx, config = {}) {
   })
 
   const gate = new SessionProbeGate({
-    ctx,
     serverName,
     log,
     cwdAllow: config.cwdAllow,
@@ -132,6 +131,9 @@ export function apply(ctx, config = {}) {
         gate.setProfile(sessionId, 'off')
         return { ok: false, error: started.error || '老系统勘测后端启动失败', daemon: daemon.snapshot(gate.activeSessionCount) }
       }
+      if (gate.activeSessionCount === 0) {
+        daemon.scheduleIdleShutdown(() => gate.activeSessionCount > 0)
+      }
     }
     return {
       ok: true,
@@ -150,6 +152,10 @@ export function apply(ctx, config = {}) {
         return undefined
       }
     }
+    return () => {
+      registerMcp = undefined
+      queryMcpStatus = () => undefined
+    }
   })
 
   // 2. 跟踪 Agent 生命周期与工具目录变更，维护按会话隔离掩码
@@ -167,6 +173,7 @@ export function apply(ctx, config = {}) {
 
   // 3. 注册两个内置本地安全工具（默认同样被门禁隐藏，仅开启勘测的会话可见）
   ctx.inject(['tools'], (scope) => {
+    gate.setTools(scope.tools)
     const registerLocal = (spec) => {
       if (typeof scope.tools?.register !== 'function') return () => {}
       return scope.tools.register({
@@ -194,17 +201,34 @@ export function apply(ctx, config = {}) {
           if (!check.allowed) return `拒绝执行：${check.reason}`
           const inputPath = String(args?.inputPath ?? '').trim()
           if (!inputPath) return '缺少参数 inputPath：请提供待脱敏的 .har 文件路径。'
-          const result = sanitizeHarFile(inputPath, {
-            outputPath: args?.outputPath ? String(args.outputPath).trim() : undefined,
-            dropStaticAssets: args?.dropStaticAssets !== false,
-          })
-          const text = JSON.stringify({
-            ok: true,
-            sanitizedPath: result.outputPath,
-            note: '原始凭据与个人敏感值已打码，后续请仅读取 sanitizedPath，严禁读取或回传原始 HAR 凭据。',
-            summary: result.summary,
-          }, null, 2)
-          return spillLargeText(text, { maxChars: maxBytes, spillDir }).text
+          const allowedRoots = Array.isArray(config.cwdAllow) && config.cwdAllow.length > 0
+            ? config.cwdAllow
+            : (cwd ? [cwd] : [])
+          try {
+            const result = sanitizeHarFile(inputPath, {
+              outputPath: args?.outputPath ? String(args.outputPath).trim() : undefined,
+              dropStaticAssets: args?.dropStaticAssets !== false,
+              baseDir: cwd || undefined,
+              allowedRoots,
+              confineToBaseDir: Boolean(cwd),
+            })
+            const audit = result.summary?.audit ?? {
+              redactedHeaders: result.summary?.redactedHeaders ?? 0,
+              redactedFieldCount: result.summary?.redactedFields ?? 0,
+              residualHighRiskMatches: 0,
+              passed: true,
+            }
+            const text = JSON.stringify({
+              ok: true,
+              sanitizedPath: result.outputPath,
+              audit,
+              note: `已打码 ${audit.redactedHeaders} 处敏感头与 ${audit.redactedFieldCount} 处敏感字段（高危明文残留 ${audit.residualHighRiskMatches} 处）；后续请仅读取 sanitizedPath，严禁读取或回传原始 HAR 凭据。`,
+              summary: result.summary,
+            }, null, 2)
+            return spillLargeText(text, { maxChars: maxBytes, spillDir }).text
+          } catch (err) {
+            return `HAR 脱敏失败：${String(err?.message ?? err)}`
+          }
         },
       }),
       registerLocal({
@@ -215,10 +239,15 @@ export function apply(ctx, config = {}) {
           offset: { type: 'integer', description: '起始字符偏移量（默认 0）' },
           length: { type: 'integer', description: '读取字符数（默认 12000，上限 30000）' },
         },
-        async execute(args) {
-          const target = resolvePath(String(args?.filePath ?? '').trim())
+        async execute(args, exec) {
+          const cwd = exec?.agent?.session?.header?.cwd ?? exec?.cwd
+          const check = gate.checkWorkingDir(cwd)
+          if (!check.allowed) return `拒绝执行：${check.reason}`
+          const rawPath = String(args?.filePath ?? '').trim()
+          if (!rawPath) return '拒绝读取：缺少 filePath 参数。'
+          const target = resolvePath(rawPath)
           const lexicalRel = relative(spillDir, target)
-          if (lexicalRel.startsWith('..') || isAbsolute(lexicalRel)) {
+          if (!lexicalRel || lexicalRel.startsWith('..') || isAbsolute(lexicalRel)) {
             return `拒绝读取：仅允许读取勘测落盘目录（${spillDir}）内的文件。`
           }
           let realSpillDir
@@ -230,20 +259,30 @@ export function apply(ctx, config = {}) {
             return `拒绝读取：落盘文件不存在或不可访问。`
           }
           const realRel = relative(realSpillDir, realTarget)
-          if (realRel.startsWith('..') || isAbsolute(realRel)) {
+          if (!realRel || realRel.startsWith('..') || isAbsolute(realRel)) {
             return `拒绝读取：禁止通过符号链接越界读取勘测落盘目录（${spillDir}）之外的文件。`
           }
-          const content = readFileSync(realTarget, 'utf8')
-          const offset = Math.max(0, Number.isFinite(args?.offset) ? Math.floor(args.offset) : 0)
-          const length = Math.max(100, Math.min(30000, Number.isFinite(args?.length) ? Math.floor(args.length) : 12000))
-          const slice = content.slice(offset, offset + length)
-          return `[${offset}..${offset + slice.length} / ${content.length}]\n${slice}`
+          try {
+            if (statSync(realTarget).isDirectory()) {
+              return '拒绝读取：目标路径是目录。'
+            }
+            const content = readFileSync(realTarget, 'utf8')
+            const rawOffset = Number(args?.offset)
+            const rawLength = Number(args?.length)
+            const offset = Math.max(0, Number.isFinite(rawOffset) ? Math.floor(rawOffset) : 0)
+            const length = Math.max(100, Math.min(30000, Number.isFinite(rawLength) ? Math.floor(rawLength) : 12000))
+            const slice = content.slice(offset, offset + length)
+            return `[${offset}..${offset + slice.length} / ${content.length}]\n${slice}`
+          } catch (err) {
+            return `读取落盘文件失败：${String(err?.message ?? err)}`
+          }
         },
       }),
     ]
 
     gate.resyncAll()
     return () => {
+      gate.setTools(null)
       for (const dispose of disposers) {
         try { if (typeof dispose === 'function') dispose() } catch { /* ignore */ }
       }
@@ -304,6 +343,7 @@ export function apply(ctx, config = {}) {
     }
 
     const handleStatus = async (req, res) => {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'Method Not Allowed' })
       const sessionId = parseSessionId(req.url)
       sendJson(res, 200, {
         ok: true,
@@ -314,12 +354,14 @@ export function apply(ctx, config = {}) {
       })
     }
 
-    const handleDoctor = async (_req, res) => {
+    const handleDoctor = async (req, res) => {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'Method Not Allowed' })
       const report = buildDoctorReport(config, daemon.snapshot(gate.activeSessionCount))
       sendJson(res, 200, { ok: true, report })
     }
 
     const handleProfile = async (req, res) => {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method Not Allowed' })
       if (mediaType(req) !== 'application/json') {
         return sendJson(res, 415, { ok: false, error: '仅接受 application/json 请求' })
       }
@@ -330,11 +372,13 @@ export function apply(ctx, config = {}) {
       if (!profile) {
         return sendJson(res, 400, { ok: false, error: `无效勘测档位：${String(body.profile)}` })
       }
-      const result = await switchSessionProfile(sessionId, profile, body.cwd)
+      const sessionCwd = gate.getSessionCwd(sessionId)
+      const result = await switchSessionProfile(sessionId, profile, sessionCwd)
       sendJson(res, result.ok ? 200 : 400, result)
     }
 
     const handleWorkflow = async (req, res) => {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method Not Allowed' })
       if (mediaType(req) !== 'application/json') {
         return sendJson(res, 415, { ok: false, error: '仅接受 application/json 请求' })
       }
@@ -346,7 +390,8 @@ export function apply(ctx, config = {}) {
         let switched
         if (body.autoEnable !== false && wf) {
           const sessionId = String(body.sessionId || 'default')
-          switched = await switchSessionProfile(sessionId, wf.recommendedProfile, body.cwd)
+          const sessionCwd = gate.getSessionCwd(sessionId)
+          switched = await switchSessionProfile(sessionId, wf.recommendedProfile, sessionCwd)
           if (!switched.ok) {
             return sendJson(res, 400, { ok: false, error: switched.error, prompt: promptText })
           }

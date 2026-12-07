@@ -82,6 +82,9 @@ func Parse(doc []byte) (*Spec, error) {
 	sort.Strings(pathKeys)
 	used := map[string]bool{}
 	for _, p := range pathKeys {
+		if !strings.HasPrefix(p, "/") || slices.Contains(strings.Split(p, "/"), "..") {
+			return nil, fmt.Errorf("paths 键 %q 不合法：必须以 / 开头且不能含 ..", p)
+		}
 		item, _ := r.deref(paths[p], 0).(map[string]any)
 		shared, _ := item["parameters"].([]any)
 		for _, m := range methods {
@@ -448,6 +451,10 @@ func CheckRefs(doc []byte) []string {
 					broken[ref] = true
 				}
 			}
+			for _, val := range x {
+				walk(val)
+			}
+		case map[any]any:
 			for _, val := range x {
 				walk(val)
 			}

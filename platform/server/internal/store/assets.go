@@ -410,6 +410,98 @@ func (s *Store) AddAssetVersion(ctx context.Context, assetID int64, spec json.Ra
 	return v, tx.Commit()
 }
 
+// UpsertDraftAssetVersion updates the latest version in-place if it is still an unsubmitted
+// draft created by the same user; otherwise inserts a new draft version cleanly.
+func (s *Store) UpsertDraftAssetVersion(ctx context.Context, assetID int64, spec json.RawMessage, by int64) (int, bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	defer tx.Rollback()
+	a, err := scanAsset(tx.QueryRowContext(ctx, "SELECT "+assetCols+" FROM assets a WHERE a.id=$1 FOR UPDATE OF a", assetID))
+	if err != nil {
+		return 0, false, err
+	}
+	if a.OwnerDepartmentID > 0 {
+		if err := lockDepartmentEditor(ctx, tx, a, by); err != nil {
+			return 0, false, err
+		}
+	}
+	var latestVer int
+	var latestStatus string
+	var latestBy sql.NullInt64
+	err = tx.QueryRowContext(ctx, "SELECT version, status, created_by FROM asset_versions WHERE asset_id=$1 ORDER BY version DESC LIMIT 1", assetID).Scan(&latestVer, &latestStatus, &latestBy)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, err
+	}
+	t := now()
+	reused := false
+	v := latestVer + 1
+	if err == nil && latestStatus == StatusDraft && latestBy.Valid && latestBy.Int64 == by {
+		reused = true
+		v = latestVer
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE asset_versions SET spec=$1, created_at=$2 WHERE asset_id=$3 AND version=$4",
+			string(spec), t, assetID, v); err != nil {
+			return 0, false, err
+		}
+	} else {
+		if err := insertAssetVersion(ctx, tx, assetID, v, spec, StatusDraft, by, t); err != nil {
+			return 0, false, err
+		}
+	}
+	if a.OwnerDepartmentID > 0 {
+		_, err = tx.ExecContext(ctx, `UPDATE assets SET updated_at=$1,
+			title=CASE WHEN v.has_live THEN title ELSE $3::jsonb->>'title' END,
+			description=CASE WHEN v.has_live THEN description ELSE COALESCE($3::jsonb->>'description','') END
+			FROM (SELECT EXISTS(SELECT 1 FROM asset_versions WHERE asset_id=$2 AND status='published') AS has_live) v
+			WHERE assets.id=$2`, t, assetID, string(spec))
+	} else {
+		_, err = tx.ExecContext(ctx, "UPDATE assets SET updated_at=$1 WHERE id=$2", t, assetID)
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return v, reused, tx.Commit()
+}
+
+// DeleteDraftAssetVersion deletes an unpublished draft version when at least one other version exists.
+func (s *Store) DeleteDraftAssetVersion(ctx context.Context, assetID int64, version int, by int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	a, err := scanAsset(tx.QueryRowContext(ctx, "SELECT "+assetCols+" FROM assets a WHERE a.id=$1 FOR UPDATE OF a", assetID))
+	if err != nil {
+		return err
+	}
+	if a.OwnerDepartmentID > 0 {
+		if err := lockDepartmentEditor(ctx, tx, a, by); err != nil {
+			return err
+		}
+	}
+	var count int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM asset_versions WHERE asset_id=$1", assetID).Scan(&count); err != nil {
+		return err
+	}
+	if count <= 1 {
+		return ErrDepartmentState
+	}
+	res, err := tx.ExecContext(ctx, "DELETE FROM asset_versions WHERE asset_id=$1 AND version=$2 AND status='draft'", assetID, version)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrDepartmentState
+	}
+	return tx.Commit()
+}
+
 // CreateDepartmentAppAsAdmin 由拥有应用管理权限的管理员导入部门应用到任意有效部门，
 // 不要求管理员本人在目标部门挂个人任职。status 允许 StatusDraft 或 StatusPending（导入并直接提审）。
 func (s *Store) CreateDepartmentAppAsAdmin(ctx context.Context, a *Asset, spec json.RawMessage, status string, by int64) error {

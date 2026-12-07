@@ -954,10 +954,11 @@ function FileImportTab({
     if (staged?.kind !== "app-json") return;
     setError(null);
     const targetSlug = mode === "upgrade" ? staged.check.app.slug : slug.trim() || staged.check.suggested_slug;
+    const effectiveSubmit = mode === "upgrade" && (staged.check.existing_app?.pending ?? 0) > 0 ? false : submitReview;
     const r = await run(() =>
       api.importApp(staged.raw, targetSlug, mode === "create" ? owner : undefined, {
         mode,
-        submit: submitReview,
+        submit: effectiveSubmit,
       }),
     );
     if (!r.ok) {
@@ -1109,6 +1110,7 @@ function FileImportTab({
 
     return (
       <div className="space-y-4" data-import-report>
+        <ErrorNote>{error}</ErrorNote>
         {completed.result && (
           <Notice>
             {t("studio.importDrawer.tarDone", {
@@ -1253,6 +1255,7 @@ function FileImportTab({
                     onChange={(v) => {
                       setMode(v);
                       setSlug(v === "upgrade" ? staged.check.app.slug : staged.check.suggested_slug);
+                      if (v === "upgrade" && (staged.check.existing_app?.pending ?? 0) > 0) setSubmitReview(false);
                     }}
                     options={[
                       { value: "upgrade", label: t("studio.importDrawer.modeUpgrade") },

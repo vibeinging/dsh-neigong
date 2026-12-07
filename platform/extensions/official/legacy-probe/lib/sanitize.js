@@ -9,15 +9,98 @@
  *   只替换敏感值本身为可识别占位符（如 `<REDACTED_COOKIE_VALUE>`）。
  */
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, dirname, extname, join, resolve as resolvePath } from 'node:path'
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 
-const SENSITIVE_HEADER_RE = /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-access-token|x-csrf-token|x-xsrf-token|x-session-id|api-key|apikey|token|access-token|refresh-token|private-token)$/i
-const SIGNATURE_HEADER_RE = /^(?:x-[a-z0-9-]*(?:sign|sig|hmac|sm3|nonce|timestamp|ts|app-?id|app-?key|tenant|org|dept|company|corp)[a-z0-9-]*|signature|digest)$/i
-const SENSITIVE_FIELD_RE = /(?:pass(?:word|wd)?|pwd|secret|token|ticket|cookie|session|credential|apikey|api_key|private_?key|access_?key|auth|bearer|id_?card|idcard|identity|bank_?card|phone|mobile|tel|salary|payroll)/i
-const SENSITIVE_QUERY_ONLY_RE = /^(?:code|auth_?code|oauth_?code|state|session_state|id_token|csrf)$/i
+const SENSITIVE_HEADER_RE = /^(?:authorization|proxy-authorization|cookie2?|set-cookie2?|x-api-key|x-auth-token|x-access-token|x-csrf-token|x-xsrf-token|x-session-id|api-key|apikey|token|access-token|refresh-token|private-token|x-auth-code|x-user-token|x-token|x-session-token|x-app-secret|x-app-key|x-ent-credential|x-dshent-shared-credential|x-redmine-api-key)$/i
+const SENSITIVE_HEADER_SUFFIX_RE = /(?:^|-)(?:token|secret|password|passwd|api-?key|auth-?code|credential|session-?id|cookie\d*)$/i
+const SIGNATURE_HEADER_RE = /^(?:x-[a-z0-9-]*(?:sign|sig|hmac|sm3|nonce|timestamp|ts|app-?id|app-?key|tenant|org|dept|company|corp|auth-?code)[a-z0-9-]*|signature|digest)$/i
+const SENSITIVE_FIELD_RE = /(?:pass(?:word|wd)?|pwd|secret|token|ticket|cookie|session|credential|apikey|api_key|private_?key|access_?key|auth|bearer|_?csrf|_?xsrf|id_?card|idcard|identity|bank_?card|phone|mobile|tel|salary|payroll)/i
+const SENSITIVE_QUERY_ONLY_RE = /^(?:code|auth_?code|oauth_?code|state|session_state|id_token|_?csrf|_?xsrf)$/i
 const STATIC_ASSET_RE = /\.(?:css|js|mjs|map|png|jpe?g|gif|svg|ico|woff2?|ttf|eot|webp|mp4|webm|mp3)(?:\?|$)/i
+const HTML_SENSITIVE_ATTR_NAME_RE = /(?:pass(?:word|wd)?|pwd|secret|token|_?csrf|_?xsrf|api_?key|credential)/i
+const SCRIPT_SECRET_PROP_RE = /(['"]?)([A-Za-z0-9_$-]*(?:password|passwd|pwd|secret|token|api_?key|access_?key|private_?key|_?csrf|_?xsrf|authorization|x-[a-z0-9-]*sign))\1(\s*:\s*)(['"])((?:\\.|(?!\4)[^\\])*)\4/gi
+const SCRIPT_SECRET_VAR_RE = /(\b(?:const|let|var)\s+([A-Za-z0-9_$]*(?:password|passwd|pwd|secret|token|api_?key|access_?key|csrf|xsrf|credential)[A-Za-z0-9_$]*)\s*=\s*)(['"])((?:\\.|(?!\3)[^\\])*)\3/gi
+const DOCUMENT_COOKIE_RE = /(\bdocument\.cookie\s*=\s*)(['"])((?:\\.|(?!\2)[^\\])*)\2/gi
+const INLINE_SENSITIVE_QUERY_RE = /([?&#])([A-Za-z0-9_.-]+)=([^&#\s'"`<>]+)/g
+const XML_SENSITIVE_TAG_RE = /<([A-Za-z0-9_.-]*:)?([A-Za-z0-9_.-]*(?:Password|Passwd|Pwd|Secret|SessionToken|AccessToken|IdToken|ApiKey|Token|Credential|AuthCode))(\b[^>]*)>([^<]+)<\/\1?\2>/gi
+const MAX_HAR_FILE_BYTES = 50 * 1024 * 1024
+
+function isSensitiveInputTag(tag) {
+  if (/\btype\s*=\s*(?:(['"]?)password\1)/i.test(tag)) return true
+  for (const m of tag.matchAll(/\b(?:id|name)\s*=\s*(?:(['"])([^'"]*)\1|([^\s>]+))/gi)) {
+    const val = m[2] ?? m[3] ?? ''
+    if (HTML_SENSITIVE_ATTR_NAME_RE.test(val)) return true
+  }
+  return false
+}
+
+function redactHtmlOrScriptText(text, stats) {
+  if (typeof text !== 'string' || text === '') return text
+  let out = text.replace(/<input\b[^>]*>/gi, (tag) => {
+    if (!isSensitiveInputTag(tag)) return tag
+    return tag.replace(/(\bvalue\s*=\s*)(?:(['"])((?:\\.|(?!\2)[^\\])*)\2|([^\s>]+))/gi, (_, prefix, quote) => {
+      stats.fields += 1
+      const q = quote || '"'
+      return `${prefix}${q}<REDACTED_INPUT>${q}`
+    })
+  })
+  out = out.replace(/<meta\b[^>]*>/gi, (tag) => {
+    let isSecretMeta = false
+    for (const m of tag.matchAll(/\bname\s*=\s*(?:(['"])([^'"]*)\1|([^\s>]+))/gi)) {
+      const val = m[2] ?? m[3] ?? ''
+      if (HTML_SENSITIVE_ATTR_NAME_RE.test(val)) {
+        isSecretMeta = true
+        break
+      }
+    }
+    if (!isSecretMeta) return tag
+    return tag.replace(/(\bcontent\s*=\s*)(?:(['"])((?:\\.|(?!\2)[^\\])*)\2|([^\s>]+))/gi, (_, prefix, quote) => {
+      stats.fields += 1
+      const q = quote || '"'
+      return `${prefix}${q}<REDACTED_META>${q}`
+    })
+  })
+  out = out.replace(XML_SENSITIVE_TAG_RE, (_full, ns, local, attrs) => {
+    stats.fields += 1
+    const tag = `${ns ?? ''}${local}`
+    return `<${tag}${attrs}>&lt;REDACTED:${local}&gt;</${tag}>`
+  })
+  out = redactInlineQueryTokens(out, stats)
+  out = out.replace(SCRIPT_SECRET_PROP_RE, (_full, q1, key, colon, q2) => {
+    stats.fields += 1
+    return `${q1}${key}${q1}${colon}${q2}<REDACTED:${key}>${q2}`
+  })
+  out = out.replace(SCRIPT_SECRET_VAR_RE, (_full, prefix, key, q) => {
+    stats.fields += 1
+    return `${prefix}${q}<REDACTED:${key}>${q}`
+  })
+  out = out.replace(DOCUMENT_COOKIE_RE, (_full, prefix, q) => {
+    stats.fields += 1
+    return `${prefix}${q}<REDACTED_COOKIE>${q}`
+  })
+  return redactTextPatterns(out)
+}
+
+function normalizeEntryTimings(entry) {
+  const next = {}
+  if (typeof entry?.time === 'number' && entry.time < 0) {
+    next.time = 0
+  }
+  if (entry?.timings && typeof entry.timings === 'object') {
+    const timings = { ...entry.timings }
+    let changed = false
+    for (const field of ['blocked', 'dns', 'connect', 'send', 'wait', 'receive', 'ssl']) {
+      if (typeof timings[field] === 'number' && timings[field] < 0) {
+        timings[field] = 0
+        changed = true
+      }
+    }
+    if (changed) next.timings = timings
+  }
+  return next
+}
 
 const PHONE_CN_RE = /(?<!\d)1[3-9]\d{9}(?!\d)/g
 const IDCARD_CN_RE = /(?<!\d)[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?!\d)/g
@@ -102,7 +185,7 @@ function redactHeaders(headers, meta) {
     if (SIGNATURE_HEADER_RE.test(name)) {
       meta.signatureHeaders.add(name)
     }
-    if (lower === 'cookie') {
+    if (lower === 'cookie' || lower === 'cookie2') {
       meta.redactedHeaders += 1
       for (const seg of value.split(';')) {
         const eq = seg.indexOf('=')
@@ -110,13 +193,13 @@ function redactHeaders(headers, meta) {
       }
       return { ...h, value: redactCookieHeader(value) }
     }
-    if (lower === 'set-cookie') {
+    if (lower === 'set-cookie' || lower === 'set-cookie2') {
       meta.redactedHeaders += 1
       const eq = value.indexOf('=')
       if (eq > 0) meta.cookieNames.add(value.slice(0, eq).trim())
       return { ...h, value: redactSetCookieHeader(value) }
     }
-    if (SENSITIVE_HEADER_RE.test(name)) {
+    if (SENSITIVE_HEADER_RE.test(name) || SENSITIVE_HEADER_SUFFIX_RE.test(lower)) {
       meta.redactedHeaders += 1
       meta.authHeaders.add(name)
       const scheme = lower === 'authorization' && /^[A-Za-z]+\s+/.test(value)
@@ -209,16 +292,23 @@ function redactBodyText(text, mimeType, stats) {
         const idx = pair.indexOf('=')
         if (idx === -1) return redactTextPatterns(pair)
         let k = pair.slice(0, idx)
-        try { k = decodeURIComponent(k) } catch { /* keep raw */ }
+        try { k = decodeURIComponent(k.replace(/\+/g, ' ')) } catch { /* keep raw */ }
         if (SENSITIVE_FIELD_RE.test(k) || SENSITIVE_QUERY_ONLY_RE.test(k)) {
           stats.fields += 1
           return `${pair.slice(0, idx)}=<REDACTED:${k}>`
         }
-        return `${pair.slice(0, idx)}=${redactTextPatterns(pair.slice(idx + 1))}`
+        const rawV = pair.slice(idx + 1)
+        let decodedV = rawV
+        try { decodedV = decodeURIComponent(rawV.replace(/\+/g, ' ')) } catch { /* keep raw */ }
+        const cleaned = redactNestedQueryValue(decodedV, stats, 0)
+        if (cleaned !== decodedV) {
+          return `${pair.slice(0, idx)}=${encodeURIComponent(cleaned)}`
+        }
+        return `${pair.slice(0, idx)}=${redactTextPatterns(rawV)}`
       })
       .join('&')
   }
-  return redactTextPatterns(text)
+  return redactHtmlOrScriptText(text, stats)
 }
 
 function redactResponseContent(content, stats) {
@@ -243,10 +333,51 @@ function redactResponseContent(content, stats) {
 
 const REL_PLACEHOLDER_ORIGIN = 'http://__dsh_rel__.invalid'
 
+function redactHashFragment(rawHash, stats, depth) {
+  if (!rawHash || rawHash === '#') return rawHash
+  const body = rawHash.slice(1)
+  if (!body.includes('=')) return `#${redactUrlSafeText(body)}`
+  const segs = body.split('&')
+  const cleaned = segs.map((seg) => {
+    const eq = seg.indexOf('=')
+    if (eq === -1) return redactUrlSafeText(seg)
+    const rawKey = seg.slice(0, eq)
+    const rawVal = seg.slice(eq + 1)
+    let k = rawKey
+    let v = rawVal
+    try { k = decodeURIComponent(rawKey) } catch { /* ignore */ }
+    try { v = decodeURIComponent(rawVal) } catch { /* ignore */ }
+    if (isSensitiveQueryParam(k)) {
+      stats.fields += 1
+      return `${encodeURIComponent(k)}=${safeUrlRedactTag(k)}`
+    }
+    const cleanVal = redactNestedQueryValue(v, stats, depth)
+    return `${encodeURIComponent(k)}=${encodeURIComponent(cleanVal)}`
+  })
+  return `#${cleaned.join('&')}`
+}
+
+function redactInlineQueryTokens(text, stats) {
+  return text.replace(INLINE_SENSITIVE_QUERY_RE, (full, sep, key) => {
+    if (!isSensitiveQueryParam(key)) return full
+    stats.fields += 1
+    return `${sep}${key}=${safeUrlRedactTag(key)}`
+  })
+}
+
 function redactNestedQueryValue(v, stats, depth) {
   if (typeof v !== 'string' || v === '') return v
   if (depth >= 4) return redactTextPatterns(v)
-  if ((v.includes('?') || v.includes('&')) && v.includes('=')) {
+  const trimmed = v.trim()
+  if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      return JSON.stringify(redactJsonValue(parsed, '', stats))
+    } catch {
+      // fall through
+    }
+  }
+  if ((v.includes('?') || v.includes('&') || v.includes('#')) && v.includes('=')) {
     return redactUrlQuery(v, stats, depth + 1)
   }
   // 处理二次/三次 URL 编码的嵌套重定向参数（例如 %252Fauth%253Faccess_token%253D...）
@@ -266,33 +397,48 @@ function redactNestedQueryValue(v, stats, depth) {
   return redactTextPatterns(v)
 }
 
+function safeUrlRedactTag(name) {
+  return `REDACTED_${String(name ?? 'VALUE').replace(/[^A-Za-z0-9._~-]/g, '_')}`
+}
+
+function redactUrlSafeText(text) {
+  return redactTextPatterns(text)
+    .replace(/<([A-Za-z0-9_:-]+)>/g, (_, inner) => safeUrlRedactTag(inner.replace(/^REDACTED[:_]?/i, '') || 'VALUE'))
+    .replace(/[<>]/g, '')
+}
+
 function redactUrlQuery(rawUrl, stats, depth = 0) {
   if (typeof rawUrl !== 'string' || rawUrl === '') return rawUrl
   const isAbsolute = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(rawUrl)
-  const looksRelativeUrl = rawUrl.startsWith('/') || rawUrl.startsWith('?')
+  const looksRelativeUrl = rawUrl.startsWith('/') || rawUrl.startsWith('?') || rawUrl.startsWith('#') ||
+    (!/[\s"'<>]/.test(rawUrl) && rawUrl.includes('?') && rawUrl.includes('='))
   if (!isAbsolute && !looksRelativeUrl) {
-    return redactTextPatterns(rawUrl)
+    return redactTextPatterns(redactInlineQueryTokens(rawUrl, stats))
   }
+  const addedLeadingSlash = !isAbsolute && !rawUrl.startsWith('/') && !rawUrl.startsWith('?') && !rawUrl.startsWith('#')
+  const parseInput = addedLeadingSlash ? `/${rawUrl}` : rawUrl
   try {
-    const u = isAbsolute ? new URL(rawUrl) : new URL(rawUrl, REL_PLACEHOLDER_ORIGIN)
-    if (!u.search) return redactTextPatterns(rawUrl)
+    const u = isAbsolute ? new URL(rawUrl) : new URL(parseInput, REL_PLACEHOLDER_ORIGIN)
+    const cleanPathRaw = redactUrlSafeText(u.pathname)
+    const cleanPath = addedLeadingSlash ? cleanPathRaw.replace(/^\//, '') : cleanPathRaw
+    const base = isAbsolute
+      ? `${u.origin}${cleanPath}`
+      : (rawUrl.startsWith('?') || rawUrl.startsWith('#') ? '' : cleanPath)
+    const hash = u.hash ? redactHashFragment(u.hash, stats, depth) : ''
+    if (!u.search) return `${base}${hash}`
     const pairs = []
     for (const [k, v] of u.searchParams.entries()) {
       if (isSensitiveQueryParam(k)) {
         stats.fields += 1
-        pairs.push(`${encodeURIComponent(k)}=<REDACTED:${k}>`)
+        pairs.push(`${encodeURIComponent(k)}=${safeUrlRedactTag(k)}`)
       } else {
         const cleanedVal = redactNestedQueryValue(v, stats, depth)
         pairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(cleanedVal)}`)
       }
     }
-    const base = isAbsolute
-      ? `${u.origin}${u.pathname}`
-      : (rawUrl.startsWith('?') ? '' : u.pathname)
-    const hash = u.hash ? redactTextPatterns(u.hash) : ''
     return `${base}?${pairs.join('&')}${hash}`
   } catch {
-    return redactTextPatterns(rawUrl)
+    return redactUrlSafeText(rawUrl)
   }
 }
 
@@ -371,7 +517,31 @@ export function sanitizeHarDocument(harDoc, options = {}) {
       content: redactResponseContent(entry.response?.content, meta),
     }
 
-    sanitizedEntries.push({ ...entry, request: cleanReq, response: cleanRes })
+    const cleanInitiator = entry?._initiator && typeof entry._initiator === 'object'
+      ? {
+          ...entry._initiator,
+          ...(typeof entry._initiator.url === 'string' ? { url: redactUrlQuery(entry._initiator.url, meta) } : {}),
+          ...(entry._initiator.stack && Array.isArray(entry._initiator.stack.callFrames)
+            ? {
+                stack: {
+                  ...entry._initiator.stack,
+                  callFrames: entry._initiator.stack.callFrames.map((cf) => ({
+                    ...cf,
+                    ...(typeof cf?.url === 'string' ? { url: redactUrlQuery(cf.url, meta) } : {}),
+                  })),
+                },
+              }
+            : {}),
+        }
+      : entry?._initiator
+
+    sanitizedEntries.push({
+      ...entry,
+      ...normalizeEntryTimings(entry),
+      ...(cleanInitiator !== undefined ? { _initiator: cleanInitiator } : {}),
+      request: cleanReq,
+      response: cleanRes,
+    })
 
     const epKey = `${method} ${origin}${path}`
     const existing = endpoints.get(epKey) ?? {
@@ -389,10 +559,18 @@ export function sanitizeHarDocument(harDoc, options = {}) {
     endpoints.set(epKey, existing)
   }
 
+  const cleanPages = Array.isArray(harDoc?.log?.pages)
+    ? harDoc.log.pages.map((p) => ({
+        ...p,
+        ...(typeof p?.title === 'string' ? { title: redactUrlQuery(p.title, meta) } : {}),
+      }))
+    : harDoc?.log?.pages
+
   const sanitized = {
     ...harDoc,
     log: {
       ...(harDoc?.log ?? {}),
+      ...(cleanPages !== undefined ? { pages: cleanPages } : {}),
       entries: sanitizedEntries,
     },
   }
@@ -409,6 +587,8 @@ export function sanitizeHarDocument(harDoc, options = {}) {
     }))
     .sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method))
 
+  const audit = auditSanitizedHar(sanitized, meta)
+
   return {
     sanitized,
     summary: {
@@ -421,22 +601,97 @@ export function sanitizeHarDocument(harDoc, options = {}) {
       signatureHeaders: [...meta.signatureHeaders].sort(),
       redactedHeaders: meta.redactedHeaders,
       redactedFields: meta.fields,
+      audit,
       endpoints: endpointList,
     },
   }
 }
 
+const AUDIT_HIGH_RISK_PATTERNS = [
+  /Bearer (?!<REDACTED|%3CREDACTED|REDACTED_)[A-Za-z0-9._-]{16,}/g,
+  /Basic (?!<REDACTED|%3CREDACTED|REDACTED_)[A-Za-z0-9+/=]{12,}/g,
+  /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
+  /[?&#](?:access_token|id_token|refresh_token|ticket|auth_code|api_key)=(?!<REDACTED|%3CREDACTED|REDACTED_)[^&"'\s]{4,}/gi,
+]
+
+export function auditSanitizedHar(sanitized, meta = {}) {
+  const dumped = JSON.stringify(sanitized) ?? ''
+  let residualCount = 0
+  for (const re of AUDIT_HIGH_RISK_PATTERNS) {
+    re.lastIndex = 0
+    const matches = dumped.match(re)
+    if (matches) residualCount += matches.length
+  }
+  const redactedFieldCount = Number.isFinite(meta.fields) ? meta.fields : 0
+  const redactedHeaders = Number.isFinite(meta.redactedHeaders) ? meta.redactedHeaders : 0
+  return {
+    redactedHeaders,
+    redactedFieldCount,
+    residualHighRiskMatches: residualCount,
+    passed: residualCount === 0,
+  }
+}
+
+function isWithinRoot(targetPath, rootDir) {
+  let realTarget
+  let realRoot
+  try {
+    realRoot = realpathSync(resolvePath(rootDir))
+  } catch {
+    return false
+  }
+  try {
+    realTarget = realpathSync(targetPath)
+  } catch {
+    const parent = dirname(targetPath)
+    try {
+      realTarget = join(realpathSync(parent), basename(targetPath))
+    } catch {
+      return false
+    }
+  }
+  const rel = relative(realRoot, realTarget)
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+}
+
 /** 读取本地原始 HAR 文件并写出脱敏文件 `*.sanitized.har`。 */
 export function sanitizeHarFile(inputPath, options = {}) {
-  const absInput = resolvePath(inputPath)
+  const baseDir = options.baseDir ? resolvePath(options.baseDir) : process.cwd()
+  const absInput = isAbsolute(inputPath) ? resolvePath(inputPath) : resolvePath(baseDir, inputPath)
+  if (Array.isArray(options.allowedRoots) && options.allowedRoots.length > 0) {
+    const allowed = options.allowedRoots.some((root) => isWithinRoot(absInput, root))
+    if (!allowed) {
+      throw new Error(`拒绝读取允许目录范围之外的文件：${absInput}`)
+    }
+  } else if (options.confineToBaseDir && !isWithinRoot(absInput, baseDir)) {
+    throw new Error(`拒绝读取当前工作目录范围之外的 HAR 文件：${absInput}`)
+  }
+  const st = statSync(absInput)
+  if (st.isDirectory()) {
+    throw new Error(`目标路径是目录，无法作为 HAR 读取：${absInput}`)
+  }
+  const maxBytes = Number.isFinite(options.maxFileBytes) && options.maxFileBytes > 0
+    ? options.maxFileBytes
+    : MAX_HAR_FILE_BYTES
+  if (st.size > maxBytes) {
+    throw new Error(`HAR 文件过大（${st.size} 字节，上限 ${maxBytes} 字节），请先缩小抓包范围或开启过滤静态资源。`)
+  }
   const raw = readFileSync(absInput, 'utf8')
   const parsed = JSON.parse(raw)
   const { sanitized, summary } = sanitizeHarDocument(parsed, options)
   const ext = extname(absInput) || '.har'
   const base = basename(absInput, ext)
   const outputPath = options.outputPath
-    ? resolvePath(options.outputPath)
+    ? (isAbsolute(options.outputPath) ? resolvePath(options.outputPath) : resolvePath(baseDir, options.outputPath))
     : join(dirname(absInput), `${base}.sanitized${ext}`)
+  if (Array.isArray(options.allowedRoots) && options.allowedRoots.length > 0) {
+    const allowed = options.allowedRoots.some((root) => isWithinRoot(outputPath, root))
+    if (!allowed) {
+      throw new Error(`拒绝写入允许目录范围之外的文件：${outputPath}`)
+    }
+  } else if (options.confineToBaseDir && !isWithinRoot(outputPath, baseDir)) {
+    throw new Error(`拒绝写入当前工作目录范围之外的 HAR 文件：${outputPath}`)
+  }
   mkdirSync(dirname(outputPath), { recursive: true })
   writeFileSync(outputPath, `${JSON.stringify(sanitized, null, 2)}\n`, 'utf8')
   return { inputPath: absInput, outputPath, summary }

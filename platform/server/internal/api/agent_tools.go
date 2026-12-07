@@ -72,7 +72,7 @@ var specSchema = map[string]any{
 		"工作台的数据源可以写 {\"table\": 表名}（统计写 {\"table\": 表名, \"args\": {\"group_by\": 字段}}，返回 items 里的 count），" +
 		"表单的 submit 写 {\"label\": …, \"table\": 表名} 直接插入一行（不写 fields 就按表生成）；" +
 		"表格的行按钮写 {\"label\": …, \"table\": 表名, \"set\": {字段: 值}} 改这一行，或 {\"label\": …, \"table\": 表名, \"delete\": true} 删除这一行。" +
-		"每个组件写 width（full / wide / half / third / quarter）按仪表盘排；状态列用 format: status。版式与规范见技能 ent-app-design，做应用前先读。",
+		"每个组件写 width（full / wide / half / third / quarter）按仪表盘排；核心的 1～2 个只读数据源组件（metric / table / chart / checklist）可加 \"home\": true 默认钉到员工首页工作台；状态列用 format: status。注意字段差异：table.columns 与 tables[].fields 显示名用 title，form.fields 显示名用 label、类型用 kind；tables[].fields 类型用 kind。创建/更新前先调 validate 预检数据源。版式与规范见技能 ent-app-design，做应用前先读。",
 	"properties": map[string]any{
 		"title":           map[string]any{"type": "string"},
 		"description":     map[string]any{"type": "string", "description": "一两句话，Agent 靠它判断什么时候用"},
@@ -87,9 +87,20 @@ var specSchema = map[string]any{
 		"launch":          map[string]any{"type": "string", "enum": []string{"new", "resume", "dedicated"}, "description": "dedicated 打开专属会话，固定该发布版本的角色与工作方式"},
 		"connections":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 		"tables":          map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
-		"workbench":       map[string]any{"type": "object", "description": "{panes: [{id, type: panel, title, widgets: [...]}]}，组件类型 metric / table / chart / checklist / form / actions / markdown / heading / board，每个组件可写 width（full / wide / half / third / quarter）"},
+		"workbench":       map[string]any{"type": "object", "description": "{panes: [{id, type: panel, title, widgets: [...]}]}，组件类型 metric / table / chart / checklist / form / actions / markdown / heading / board，每个组件可写 width（full / wide / half / third / quarter），最多 2 个带只读数据源的 metric / table / chart / checklist 可加 \"home\": true 默认展示在员工首页工作台"},
 		"web":             map[string]any{"type": "boolean", "description": "开放网页版：能用的人可以在浏览器（含手机）里打开 /a/<标识> 使用工作台，没有 AI"},
 	},
+}
+
+func shapeHubSpec(sp map[string]any) map[string]any {
+	s := pick(sp, "when_to_use", "starters", "skills", "connections", "plugins", "instructions", "type", "icon", "launch", "web", "highlights", "tables", "workbench")
+	if b, ok := sp["body"].(string); ok {
+		s["body"] = clip(b, 6000)
+	}
+	if b, ok := sp["persona"].(string); ok {
+		s["persona"] = clip(b, 3000)
+	}
+	return s
 }
 
 var agentSpecs = map[string]*agentSpec{
@@ -222,21 +233,14 @@ var agentSpecs = map[string]*agentSpec{
 		},
 	},
 	"GET /api/hub/{id}": {
-		Tool: "ent_hub", Action: "detail", Summary: "看一项能力的详情与正文", Effect: effRead,
+		Tool: "ent_hub", Action: "detail", Summary: "看一项能力的详情与正文（含线上版 spec 及未发布草稿/待审版 latest_spec）", Effect: effRead,
 		Params: []agentParam{{Name: "id", Type: "integer", Required: true, In: "path", Desc: "能力 id，来自 search"}},
 		Shape: func(_ *Principal, _ map[string]any, body []byte) any {
 			m := dec(body)
 			a, _ := m["asset"].(map[string]any)
 			out := pick(a, "id", "slug", "kind", "title", "description", "category", "status", "delivery", "available", "enabled", "owner_name", "department", "owner_department_id", "owner_dept", "scope", "can_manage", "live_version")
 			if sp, ok := a["spec"].(map[string]any); ok {
-				s := pick(sp, "when_to_use", "starters", "skills", "connections", "plugins", "instructions", "type")
-				if b, ok := sp["body"].(string); ok {
-					s["body"] = clip(b, 6000)
-				}
-				if b, ok := sp["persona"].(string); ok {
-					s["persona"] = clip(b, 3000)
-				}
-				out["spec"] = s
+				out["spec"] = shapeHubSpec(sp)
 			}
 			tools := []map[string]any{}
 			for _, t := range items(m, "tools") {
@@ -245,12 +249,20 @@ var agentSpecs = map[string]*agentSpec{
 			if len(tools) > 0 {
 				out["tools"] = tools
 			}
+			vsRaw := items(m, "versions")
 			vs := []map[string]any{}
-			for _, v := range items(m, "versions") {
+			for _, v := range vsRaw {
 				vs = append(vs, pick(v, "version", "status", "created_at", "review_note"))
 			}
 			if len(vs) > 0 {
 				out["versions"] = vs
+				out["latest_version"] = vsRaw[0]["version"]
+				out["latest_status"] = vsRaw[0]["status"]
+				if vsRaw[0]["version"] != a["live_version"] {
+					if lsp, ok := vsRaw[0]["spec"].(map[string]any); ok {
+						out["latest_spec"] = shapeHubSpec(lsp)
+					}
+				}
 			}
 			// 企业连接的最近调用（只有能管理这个连接的人才会拿到）
 			calls := []map[string]any{}
@@ -273,6 +285,15 @@ var agentSpecs = map[string]*agentSpec{
 	"DELETE /api/hub/{id}/subscription": {
 		Tool: "ent_hub", Action: "disable", Summary: "在我的 Agent 终端里停用一项能力", En: "Disable a capability", Effect: effWrite,
 		Params: []agentParam{{Name: "id", Type: "integer", Required: true, In: "path"}},
+	},
+	"POST /api/hub/validate": {
+		Tool: "ent_hub", Action: "validate", Summary: "提交前校验技能、提示词或微应用定义（只读无副作用；微应用会试调只读连接核对 rows 和列名，指出错写的字段名）", Effect: effRead,
+		Params: []agentParam{
+			{Name: "kind", Type: "string", Required: true, Enum: []string{"skill", "prompt", "app"}},
+			{Name: "spec", Required: true, Schema: specSchema},
+			{Name: "asset_id", Type: "integer", Desc: "可选，升级已有应用时传入 id 以校验数据表变更兼容性"},
+			{Name: "probe_sources", Type: "boolean", Desc: "可选，默认 true；微应用会对工作台绑定的只读连接工具试调取样并校验字段名"},
+		},
 	},
 	"POST /api/hub": {
 		Tool: "ent_hub", Action: "create", Summary: "创建技能、提示词或微应用。微应用先存为部门草稿，用 submit 提交审核", En: "Create a capability", Effect: effWrite,
@@ -298,10 +319,25 @@ var agentSpecs = map[string]*agentSpec{
 		},
 	},
 	"POST /api/hub/{id}/versions": {
-		Tool: "ent_hub", Action: "new_version", Summary: "给我负责的能力提交新版本", En: "Submit a new version", Effect: effWrite,
+		Tool: "ent_hub", Action: "new_version", Summary: "给我负责的能力提交新版本（默认开启 reuse_draft，未提审草稿会原位覆盖不产生废版本）", En: "Submit a new version", Effect: effWrite,
 		Params: []agentParam{
 			{Name: "id", Type: "integer", Required: true, In: "path"},
 			{Name: "spec", Required: true, Schema: specSchema},
+			{Name: "reuse_draft", Type: "boolean", Desc: "默认 true：若最新版本仍是本人未提审草稿则原位覆盖更新"},
+		},
+		Body: func(_ context.Context, _ *Server, _ *Principal, args map[string]any) (map[string]any, error) {
+			reuse := true
+			if v, ok := args["reuse_draft"].(bool); ok {
+				reuse = v
+			}
+			return map[string]any{"spec": args["spec"], "reuse_draft": reuse}, nil
+		},
+	},
+	"DELETE /api/hub/{id}/versions/{version}": {
+		Tool: "ent_hub", Action: "discard_draft", Summary: "删除尚未提审的多余草稿版本（仅限非唯一草稿）", En: "Discard an unpublished draft version", Effect: effWrite,
+		Params: []agentParam{
+			{Name: "id", Type: "integer", Required: true, In: "path"},
+			{Name: "version", Type: "integer", Required: true, In: "path"},
 		},
 	},
 	"GET /api/org/directory": {

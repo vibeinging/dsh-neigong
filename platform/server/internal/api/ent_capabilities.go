@@ -175,7 +175,8 @@ func (s *Server) handleAppSession(w http.ResponseWriter, r *http.Request) {
 	}
 	// A session retains its original role if a later version changes the launch mode.
 	// Only confirm ownership here. Personal-source checks still require a current grant.
-	if r.URL.Query().Get("check") == "1" {
+	checkParam := r.URL.Query().Get("check")
+	if checkParam == "1" || checkParam == "document" {
 		for _, app := range catalog.Apps {
 			if app.Name == name && app.AssetID > 0 && app.Launch != dedicatedLaunch {
 				if len(app.Missing) > 0 {
@@ -183,6 +184,26 @@ func (s *Server) handleAppSession(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				w.Header().Set("Cache-Control", "no-store")
+				if checkParam == "document" {
+					sp := catalog.specs[name]
+					restricted := sp != nil && len(sp.DocumentSources) > 0
+					sources := []string{}
+					if sp != nil {
+						if published := publishedDocumentSources(sp, catalog); len(published) > 0 {
+							sources = published
+						}
+					}
+					resp := map[string]any{
+						"asset_id":   app.AssetID,
+						"user_id":    v.user.ID,
+						"restricted": restricted,
+					}
+					if restricted {
+						resp["document_sources"] = sources
+					}
+					writeJSON(w, http.StatusOK, resp)
+					return
+				}
 				writeJSON(w, http.StatusOK, map[string]int64{"asset_id": app.AssetID, "user_id": v.user.ID})
 				return
 			}

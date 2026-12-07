@@ -58,7 +58,8 @@ export class LazyReaDaemon {
   #stage = 'off'
   #lastError = ''
   #trace = ''
-  #buffer = ''
+  #stdoutBuffer = ''
+  #stderrBuffer = ''
   #stopping = false
   #startedAt = 0
   #idleTimer = undefined
@@ -194,7 +195,10 @@ export class LazyReaDaemon {
             reconnect: { enabled: true, initialDelayMs: 1000, maxDelayMs: 15000, maxAttempts: 5 },
           })
           this.#stage = 'connecting'
-          await this.#waitForConnected(Number(this.#config.connectWaitMs) || 15000)
+          const connected = await this.#waitForConnected(Number(this.#config.connectWaitMs) || 15000)
+          if (!connected) {
+            throw new Error(`DSH MCP 桥接连接超时（${this.#serverName}）`)
+          }
         }
 
         this.#ready = true
@@ -202,8 +206,8 @@ export class LazyReaDaemon {
         return { ok: true, stage: 'connected', toolCount: this.#toolCount }
       } catch (err) {
         this.#lastError = String(err?.message ?? err)
+        await this.stop().catch(() => {})
         this.#stage = 'failed'
-        this.#unmount()
         return { ok: false, stage: 'failed', error: this.#lastError }
       } finally {
         this.#inflightStart = undefined
@@ -252,7 +256,8 @@ export class LazyReaDaemon {
     this.#ready = false
     this.#primed = false
     this.#trace = ''
-    this.#buffer = ''
+    this.#stdoutBuffer = ''
+    this.#stderrBuffer = ''
     this.#stopping = false
     const child = this.#spawnFn(node.path, [rea.script, 'mcp', '--http', '--port', '0'], {
       cwd: rea.root,
@@ -262,30 +267,35 @@ export class LazyReaDaemon {
     })
     this.#child = child
 
-    const onChunk = (chunk) => {
-      this.#buffer += String(chunk)
-      const lines = this.#buffer.split('\n')
-      this.#buffer = lines.pop() ?? ''
-      for (const raw of lines) {
-        const line = raw.trim()
-        if (!line) continue
-        try {
-          const parsed = JSON.parse(line)
-          if (typeof parsed?.url === 'string' && this.#url === '') {
-            this.#url = parsed.url
-            continue
-          }
-          if (typeof parsed?.level === 'number' && parsed.level >= 50) {
-            this.#trace = String(parsed.msg ?? parsed.error ?? line)
-          }
-        } catch {
-          this.#trace = line.slice(0, 400)
+    const processLine = (raw) => {
+      const line = raw.trim()
+      if (!line) return
+      try {
+        const parsed = JSON.parse(line)
+        if (typeof parsed?.url === 'string' && this.#url === '') {
+          this.#url = parsed.url
+          return
         }
+        if (typeof parsed?.level === 'number' && parsed.level >= 50) {
+          this.#trace = String(parsed.msg ?? parsed.error ?? line)
+        }
+      } catch {
+        this.#trace = line.slice(0, 400)
       }
     }
 
-    child.stdout?.on('data', onChunk)
-    child.stderr?.on('data', onChunk)
+    child.stdout?.on('data', (chunk) => {
+      this.#stdoutBuffer += String(chunk)
+      const lines = this.#stdoutBuffer.split('\n')
+      this.#stdoutBuffer = lines.pop() ?? ''
+      for (const raw of lines) processLine(raw)
+    })
+    child.stderr?.on('data', (chunk) => {
+      this.#stderrBuffer += String(chunk)
+      const lines = this.#stderrBuffer.split('\n')
+      this.#stderrBuffer = lines.pop() ?? ''
+      for (const raw of lines) processLine(raw)
+    })
     child.on('error', (err) => {
       this.#lastError = `REA 进程启动失败：${err.message}`
     })
@@ -323,7 +333,7 @@ export class LazyReaDaemon {
     const deadline = Date.now() + budgetMs
     while (Date.now() < deadline) {
       const entry = this.#queryMcpStatus()
-      if (!entry || entry?.status?.state === 'connected') return true
+      if (entry?.status?.state === 'connected') return true
       if (entry?.status?.state === 'failed') {
         throw new Error(entry.status.lastError || 'DSH MCP 桥接连接失败')
       }
@@ -336,6 +346,7 @@ export class LazyReaDaemon {
     const fetchFn = this.#fetchFn
     const versions = ['2025-11-25', '2025-06-18']
     let sessionId
+    let initialized = false
     for (const protocolVersion of versions) {
       const res = await fetchFn(url, {
         method: 'POST',
@@ -351,14 +362,16 @@ export class LazyReaDaemon {
       const body = parseRpcBody(await res.text(), 1)
       if (res.ok && body?.result) {
         sessionId = res.headers.get('mcp-session-id') ?? undefined
+        initialized = true
         break
       }
     }
-    if (!sessionId) throw new Error('预热会话握手失败')
+    if (!initialized) throw new Error('预热会话握手失败')
+    const sessionHeaders = sessionId ? { 'mcp-session-id': sessionId } : {}
     try {
       await fetchFn(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-session-id': sessionId },
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...sessionHeaders },
         body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
         signal: AbortSignal.timeout(10000),
       })
@@ -367,7 +380,7 @@ export class LazyReaDaemon {
       for (let page = 0; page < 16; page += 1) {
         const res = await fetchFn(url, {
           method: 'POST',
-          headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-session-id': sessionId },
+          headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...sessionHeaders },
           body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: cursor ? { cursor } : {} }),
           signal: AbortSignal.timeout(15000),
         })
@@ -378,9 +391,11 @@ export class LazyReaDaemon {
       }
       return { tools }
     } finally {
-      try {
-        await fetchFn(url, { method: 'DELETE', headers: { 'mcp-session-id': sessionId }, signal: AbortSignal.timeout(3000) })
-      } catch { /* ignore */ }
+      if (sessionId) {
+        try {
+          await fetchFn(url, { method: 'DELETE', headers: { 'mcp-session-id': sessionId }, signal: AbortSignal.timeout(3000) })
+        } catch { /* ignore */ }
+      }
     }
   }
 }

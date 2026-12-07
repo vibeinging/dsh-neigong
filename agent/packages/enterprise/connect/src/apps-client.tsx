@@ -1,7 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, IconAppsAddOutlineRegular, IconChecklistOutlineMedium, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { fillInputWhenReady, openSession, resolveWorkspaceId } from './host-session.js'
-import { singleFlight } from './app-launcher.js'
 import { defaultAppPrompt } from './apps-view.js'
 import type { CatalogApp } from './skills.js'
 import type { AppBindingMap } from './app-bindings.js'
@@ -71,9 +70,13 @@ export function registerApps(
     for (const listener of listeners) listener()
   }
 
-  let refresh = makeRefresh()
-  function makeRefresh() {
-    return singleFlight(async () => {
+  let inflight: Promise<void> | null = null
+  const doRefresh = async (force = false) => {
+    if (inflight) {
+      if (!force) return inflight
+      await inflight.catch(() => undefined)
+    }
+    const run = (async () => {
       const epoch = generation
       if (!snapshot.owner) return
       update({ busy: true })
@@ -87,20 +90,23 @@ export function registerApps(
       } finally {
         if (epoch === generation) { loaded = true; update({ busy: false }) }
       }
-    })
+    })()
+    inflight = run
+    try { await run } finally { if (inflight === run) inflight = null }
   }
   const setOwner = (owner: string) => {
     if (owner === snapshot.owner) return
     generation++
+    inflight = null
     loaded = false
-    refresh = makeRefresh()
     update({ ...empty, owner })
     if (owner) void loadApps()
   }
-  const loadApps = () => {
+  const loadApps = (force = false) => {
     started = true
-    return refresh()
+    return doRefresh(force)
   }
+  const refresh = (force = false) => doRefresh(force)
   const subscribeApps = (listener: () => void) => {
     listeners.add(listener)
     return () => { listeners.delete(listener) }
@@ -132,7 +138,7 @@ export function registerApps(
   const prepare = async (app: CatalogApp, reuseBlank = true) => {
     const owner = snapshot.owner
     const epoch = generation
-    if (!owner || !snapshot.apps.includes(app)) throw new Error('应用目录已刷新，请重新打开')
+    if (!owner || !snapshot.apps.some(item => item.name === app.name)) throw new Error('应用目录已刷新，请重新打开')
     const previous = reuseBlank ? boundBlankSession(app) : undefined
     const id = unwrapRemote(await remote.openAppSession({ owner, name: app.name, workspaceId: await resolveWorkspaceId(ctx), resumeId: previous }))
     if (epoch !== generation || typeof id !== 'string') throw new Error('企业账号已切换，请重新打开')
@@ -154,7 +160,7 @@ export function registerApps(
     const result = await (enabled ? remote.enableApp({ name: app.name }) : remote.disableApp({ name: app.name }))
     const value = unwrapRemote(result)
     if (!value?.ok) return value?.error || (enabled ? '启用失败，请重试。' : '停用失败，请重试。')
-    await refresh()
+    await refresh(true)
     return `已${enabled ? '启用' : '停用'}「${app.title}」。`
   }
   const openWeb = createWebOpener(remote, unwrapRemote)
@@ -230,16 +236,31 @@ export function registerApps(
       else await actions.openExpert(expert)
       return ''
     }
+    const runAppPrompt = async (entry: StoreApp, prompt: string): Promise<string> => {
+      if (entry.app.launch === 'dedicated') {
+        if (!owner || owner !== snapshot.owner) throw new Error('企业账号已切换，请重新打开')
+        const expert = entry.app
+        if (expert.missing?.length || personalSources(expert).length || expertDraft(owner, expert.name)) {
+          details(entry)
+          return ''
+        }
+        await actions.openExpert(expert, prompt)
+        return ''
+      }
+      return open(entry.app, prompt, true)
+    }
+    const runAppAction = (entry: StoreApp, action: WorkbenchAction) =>
+      runAppPrompt(entry, fillPrompt(action.prompt, {}))
     const dialog = selected && owner === selected.owner && entries.get(selected.name)?.app.launch === 'dedicated' &&
       <ExpertTask key={owner + selected.name} name={selected.name} owner={owner} actions={actions} openWeb={openWeb}
-        onClose={() => { select(undefined); void refresh() }} />
-    return { entries: [...entries.values()], dialog, launch, details, state, data, failed }
+        onClose={() => { select(undefined); void refresh(true) }} />
+    return { entries: [...entries.values()], dialog, launch, details, state, data, failed, runAppPrompt, runAppAction }
   }
 
   function InstalledApps() {
     const { entries, dialog, launch, details } = useAppEntries()
     const [notice, setNotice] = useState('')
-    const [openingName, setOpeningName] = useState('')
+    const [openingNames, setOpeningNames] = useState<ReadonlySet<string>>(() => new Set())
     const installed = entries.filter(entry => entry.enabled)
     if (!installed.length) return null
     return <section className={centerCSS.installed} aria-label="企业提供的应用">
@@ -249,7 +270,7 @@ export function registerApps(
       </div>
       <ul className={centerCSS.list}>
         {installed.map((entry) => {
-          const busy = openingName === entry.app.name
+          const busy = openingNames.has(entry.app.name)
           const canOpenDetails = entry.app.launch === 'dedicated' || Boolean(entry.app.detail_url)
           return <CapabilityEntry
             key={entry.app.name}
@@ -263,9 +284,16 @@ export function registerApps(
             status={<StatusPill tone="ready">{entry.app.delivery === 'auto' ? '企业已提供' : '已启用'}</StatusPill>}
           >
             <Button size="sm" variant="outline" disabled={busy} onClick={() => {
-              setOpeningName(entry.app.name)
+              const appName = entry.app.name
+              setOpeningNames(prev => new Set(prev).add(appName))
               setNotice('')
-              void launch(entry).then(setNotice).catch(() => setNotice('暂时无法打开这个应用')).finally(() => setOpeningName(''))
+              void launch(entry).then(setNotice).catch(() => setNotice('暂时无法打开这个应用')).finally(() => {
+                setOpeningNames((prev) => {
+                  const next = new Set(prev)
+                  next.delete(appName)
+                  return next
+                })
+              })
             }}>{busy ? '正在打开…' : entryAction(entry)}</Button>
           </CapabilityEntry>
         })}
@@ -295,15 +323,6 @@ export function registerApps(
 
   const readWorkbench = async (): Promise<WorkbenchData> => unwrapRemote(await remote.employeeWorkbench())
   const readWidgetData = async (request: WidgetRequest): Promise<WidgetData> => unwrapRemote(await remote.workbenchData(request))
-  const runAppPrompt = async (entry: StoreApp, prompt: string): Promise<string> => {
-    if (entry.app.launch === 'dedicated') {
-      await actions.openExpert(entry.app, prompt)
-      return ''
-    }
-    return open(entry.app, prompt, true)
-  }
-  const runAppAction = (entry: StoreApp, action: WorkbenchAction) =>
-    runAppPrompt(entry, fillPrompt(action.prompt, {}))
 
   function useRecentSessions(): RecentSessionItem[] {
     const readList = (): RecentSessionItem[] => {
@@ -338,9 +357,10 @@ export function registerApps(
   }
 
   function WorkbenchPage() {
-    const { entries, launch, dialog, state, data, failed } = useAppEntries()
+    const { entries, launch, dialog, state, data, failed, runAppPrompt, runAppAction } = useAppEntries()
     const recentSessions = useRecentSessions()
     const owner = data?.me?.owner
+    const enabledApps = useMemo(() => entries.filter(entry => entry.enabled), [entries])
     if (!owner) {
       if (!data && !failed) {
         return <SignInLayout>
@@ -358,7 +378,7 @@ export function registerApps(
       monthTokens={data?.usage?.quota?.month_tokens}
       monthlyCostLimitFen={data?.usage?.quota?.monthly_cost_limit_fen}
       monthCostFen={data?.usage?.quota?.month_cost_fen}
-      apps={entries.filter(entry => entry.enabled)}
+      apps={enabledApps}
       appsLoading={owner !== state.owner || (!loaded && !state.failed)}
       appsFailed={state.failed}
       recentSessions={recentSessions}
@@ -383,7 +403,7 @@ export function registerApps(
   }
 
   function AppsHubPage() {
-    const { entries, launch, dialog, state, data, failed } = useAppEntries()
+    const { entries, launch, dialog, state, data, failed, runAppPrompt } = useAppEntries()
     const owner = data?.me?.owner
     if (!owner) {
       if (!data && !failed) {
@@ -413,7 +433,7 @@ export function registerApps(
   }
 
   function SessionContent({ sessionId, children }: { sessionId?: string; children: ReactNode }) {
-    const { data } = useOverview()
+    const { data, failed: overviewFailed } = useOverview()
     const [record, setRecord] = useState<{ id: string; owner: string }>()
     const [failed, setFailed] = useState('')
     useEffect(() => {
@@ -428,6 +448,7 @@ export function registerApps(
     }, [sessionId])
     if (!sessionId) return children
     if (record?.id !== sessionId) return failed === sessionId ? <p role="status">无法确认会话归属，请重新打开。</p> : null
+    if (record.owner && !data && !overviewFailed) return null
     if (record.owner && record.owner !== data?.me?.owner) return <p role="status">切换到创建此会话的企业账号后可查看记录。</p>
     return children
   }

@@ -53,7 +53,34 @@ export function registerExpertSessions(ctx: DshContext, config: PluginConfig, ht
   }
 
   ctx.on('api-session/reserved', (id: string) => {
-    if (read(id)) return true
+    try {
+      if (read(id)) return true
+    } catch {
+      return true
+    }
+  })
+  ctx.on('api-session/filter-visible', async (ids: string[], hidden: Set<string>) => {
+    const owned: { id: string; owner: string }[] = []
+    for (const id of ids) {
+      let expert: ExpertBinding | undefined
+      try {
+        expert = read(id)
+      } catch {
+        continue
+      }
+      if (expert) owned.push({ id, owner: accountKey(expert.base, expert.user_id, '') })
+    }
+    if (!owned.length) return
+    const scope = await http.scope().catch(() => undefined)
+    let currentOwner = ''
+    if (scope?.token) {
+      const res = await http.fetch('/api/agent/whoami', undefined, 5_000, scope).catch(() => undefined)
+      const me = res?.ok ? await res.json().catch(() => undefined) as { user_id?: number } | undefined : undefined
+      if (me?.user_id) currentOwner = accountKey(scope.base, me.user_id, '')
+    }
+    for (const row of owned) {
+      if (!currentOwner || row.owner !== currentOwner) hidden.add(row.id)
+    }
   })
   async function checkAccess(id: string, signal: AbortSignal): Promise<string | undefined> {
     const expert = read(id)

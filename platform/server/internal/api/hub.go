@@ -1,12 +1,16 @@
 package api
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -125,8 +129,13 @@ type connInject struct {
 
 func limitRunes(s string, n int) bool { return len([]rune(s)) <= n }
 
+var documentConnectorRegistry = map[string]bool{
+	"feishu-docs":  true,
+	"tencent-docs": true,
+}
+
 func documentConnector(slug string) bool {
-	return slug == "feishu-docs" || slug == "tencent-docs"
+	return documentConnectorRegistry[slug]
 }
 
 const dedicatedLaunch = "dedicated"
@@ -154,11 +163,12 @@ func validateSpec(kind string, sp *assetSpec) string {
 		}
 		seenSources[source] = true
 	}
+	seenDocs := map[string]bool{}
 	for _, source := range sp.DocumentSources {
-		if kind != store.KindApp || sp.Launch != dedicatedLaunch || !documentConnector(source) || seenSources[source] {
-			return "请为专属会话选择有效的个人文档来源，每个平台只选一次"
+		if kind != store.KindApp || !documentConnector(source) || seenDocs[source] {
+			return "请选择有效的个人文档来源，每个平台只选一次"
 		}
-		seenSources[source] = true
+		seenDocs[source] = true
 	}
 	if sp.Title == "" || !limitRunes(sp.Title, 64) {
 		return "标题必填，最多 64 个字符"
@@ -272,8 +282,8 @@ func validateSpec(kind string, sp *assetSpec) string {
 		sp.URL = strings.TrimSpace(sp.URL)
 		if sp.Type == "openapi" && sp.URL == "" && strings.TrimSpace(sp.OpenAPI) != "" {
 			// 没填根地址时用文档里 servers 的第一项，在导入时补上
-		} else if u, err := url.Parse(sp.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
-			return "地址必须是 http(s):// 开头的完整地址，且不能带账号密码"
+		} else if u, err := url.Parse(sp.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return "地址必须是 http(s):// 开头的完整地址，且不能带账号密码、查询参数或片段"
 		}
 		if sp.Auth == nil {
 			sp.Auth = &connAuth{Type: "none"}
@@ -828,30 +838,324 @@ func (s *Server) initialStatus(r *http.Request, kind string, sc store.Scope) (st
 	return store.StatusPending, nil
 }
 
-func (s *Server) decodeSpec(w http.ResponseWriter, r *http.Request, kind string, raw json.RawMessage) (*assetSpec, json.RawMessage, bool) {
+func formatSpecDecodeErr(raw json.RawMessage, err error) string {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return "spec 格式不对：内容不能为空"
+	}
+	var te *json.UnmarshalTypeError
+	if errors.As(err, &te) {
+		field := te.Field
+		if field == "" {
+			field = "根节点"
+		}
+		return fmt.Sprintf("spec 格式不对：字段 %s 期望类型 %s（实际收到 %s）", field, te.Type.String(), te.Value)
+	}
+	msg := err.Error()
+	const unknownPrefix = `json: unknown field "`
+	if idx := strings.Index(msg, unknownPrefix); idx >= 0 {
+		rest := msg[idx+len(unknownPrefix):]
+		if end := strings.IndexByte(rest, '"'); end >= 0 {
+			field := rest[:end]
+			switch field {
+			case "title":
+				return `spec 格式不对：未知字段 "title"（提示：form.fields 的显示名字段是 "label" 而非 "title"；仅 table.columns 与 tables[].fields 使用 "title"）`
+			case "type":
+				return `spec 格式不对：未知字段 "type"（提示：tables[].fields 与 form.fields 的字段类型是 "kind"，如 "text"/"number"/"select"）`
+			case "label":
+				return `spec 格式不对：未知字段 "label"（提示：table.columns 与 tables[].fields 的标题字段是 "title" 而非 "label"）`
+			default:
+				return fmt.Sprintf("spec 格式不对：未知字段 %q（请对照技能 ent-app-design 的允许字段）", field)
+			}
+		}
+	}
+	return "spec 格式不对：" + msg
+}
+
+func (s *Server) parseAndValidateSpec(r *http.Request, kind string, raw json.RawMessage) (*assetSpec, json.RawMessage, string, error) {
 	var sp assetSpec
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.DisallowUnknownFields()
-	if len(raw) == 0 || dec.Decode(&sp) != nil {
-		writeErr(w, http.StatusBadRequest, "spec 格式不对")
-		return nil, nil, false
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil, nil, "spec 格式不对：内容不能为空", nil
+	}
+	if err := dec.Decode(&sp); err != nil {
+		return nil, nil, formatSpecDecodeErr(raw, err), nil
 	}
 	if msg := validateSpec(kind, &sp); msg != "" {
-		writeErr(w, http.StatusBadRequest, msg)
-		return nil, nil, false
+		return nil, nil, msg, nil
 	}
 	if !currentAccess(r).Has(rbac.PluginsManage) {
 		sp.Template = false
 	}
 	if msg, err := s.checkWorkbenchSources(r.Context(), sp.Workbench); err != nil {
+		return nil, nil, "", err
+	} else if msg != "" {
+		return nil, nil, msg, nil
+	}
+	b, _ := json.Marshal(sp)
+	return &sp, b, "", nil
+}
+
+func (s *Server) decodeSpec(w http.ResponseWriter, r *http.Request, kind string, raw json.RawMessage) (*assetSpec, json.RawMessage, bool) {
+	sp, b, msg, err := s.parseAndValidateSpec(r, kind, raw)
+	if err != nil {
 		s.internalErr(w, r, err)
 		return nil, nil, false
-	} else if msg != "" {
+	}
+	if msg != "" {
 		writeErr(w, http.StatusBadRequest, msg)
 		return nil, nil, false
 	}
-	b, _ := json.Marshal(sp)
-	return &sp, b, true
+	return sp, b, true
+}
+
+type hubValidateReq struct {
+	Kind         string          `json:"kind"`
+	Spec         json.RawMessage `json:"spec"`
+	AssetID      int64           `json:"asset_id"`
+	ProbeSources *bool           `json:"probe_sources"`
+}
+
+type hubValidateProbe struct {
+	Pane       string   `json:"pane"`
+	Widget     int      `json:"widget"`
+	Title      string   `json:"title"`
+	Connection string   `json:"connection"`
+	Tool       string   `json:"tool"`
+	OK         bool     `json:"ok"`
+	RowCount   *int     `json:"row_count,omitempty"`
+	SampleKeys []string `json:"sample_keys,omitempty"`
+	Error      string   `json:"error,omitempty"`
+}
+
+func lookupJSONPath(v any, dotPath string) (any, bool) {
+	p := strings.TrimSpace(dotPath)
+	if p == "" {
+		return v, true
+	}
+	cur := v
+	for _, seg := range strings.Split(p, ".") {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		nxt, exists := m[seg]
+		if !exists {
+			return nil, false
+		}
+		cur = nxt
+	}
+	return cur, true
+}
+
+func collectObjectKeys(m map[string]any) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func findArrayPaths(v any, prefix string, depth int) []string {
+	if depth > 3 {
+		return nil
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	keys := collectObjectKeys(m)
+	var out []string
+	for _, k := range keys {
+		p := k
+		if prefix != "" {
+			p = prefix + "." + k
+		}
+		switch sub := m[k].(type) {
+		case []any:
+			out = append(out, p)
+		case map[string]any:
+			out = append(out, findArrayPaths(sub, p, depth+1)...)
+		}
+		if len(out) >= 6 {
+			break
+		}
+	}
+	return out
+}
+
+// POST /api/hub/validate：提交前校验 spec 结构并在可安全取样时核对只读数据源字段。
+func (s *Server) handleHubValidate(w http.ResponseWriter, r *http.Request) {
+	var req hubValidateReq
+	if !readJSONLimit(w, r, &req, 6<<20) {
+		return
+	}
+	if !slices.Contains([]string{store.KindSkill, store.KindPrompt, store.KindApp}, req.Kind) {
+		writeErr(w, http.StatusBadRequest, "kind 只能是 skill / prompt / app")
+		return
+	}
+	v := viewerOf(r)
+	if !v.access.Has(rbac.RegistryPublish) && !v.access.Has(rbac.ConnectionsManage) {
+		writeErr(w, http.StatusForbidden, "你的账号没有校验或发布能力的权限")
+		return
+	}
+	sp, _, msg, err := s.parseAndValidateSpec(r, req.Kind, req.Spec)
+	if err != nil {
+		s.internalErr(w, r, err)
+		return
+	}
+	if msg != "" {
+		writeJSON(w, http.StatusOK, map[string]any{"valid": false, "error": msg, "warnings": []string{}, "probes": []hubValidateProbe{}})
+		return
+	}
+	if req.AssetID > 0 && req.Kind == store.KindApp {
+		a, err := s.store.GetAsset(r.Context(), req.AssetID)
+		if errors.Is(err, store.ErrNotFound) {
+			writeErr(w, http.StatusNotFound, "能力不存在")
+			return
+		}
+		if err != nil {
+			s.internalErr(w, r, err)
+			return
+		}
+		if !v.mayEdit(a) {
+			writeErr(w, http.StatusForbidden, "只有负责人或管理员能校验该应用的升级")
+			return
+		}
+		if a.LiveVersion > 0 {
+			if tmsg, err := s.checkAppTablesChange(r.Context(), a, sp); err != nil {
+				s.internalErr(w, r, err)
+				return
+			} else if tmsg != "" {
+				writeJSON(w, http.StatusOK, map[string]any{"valid": false, "error": tmsg, "warnings": []string{}, "probes": []hubValidateProbe{}})
+				return
+			}
+		}
+	}
+
+	warnings := []string{}
+	probes := []hubValidateProbe{}
+	doProbe := req.ProbeSources == nil || *req.ProbeSources
+	if req.Kind == store.KindApp && sp.Workbench != nil && doProbe {
+		type cachedProbe struct {
+			out map[string]any
+			err error
+		}
+		cache := map[string]cachedProbe{}
+		base := s.callerBase(r)
+		for _, pane := range sp.Workbench.Panes {
+			if pane.Type != "panel" {
+				continue
+			}
+			for wi, widget := range pane.Widgets {
+				if widget.Source == nil || widget.Source.Table != "" {
+					continue
+				}
+				srcKey := widget.Source.Connection + "\x00" + widget.Source.Tool + "\x00" + string(widget.Source.Args)
+				res, seen := cache[srcKey]
+				if !seen {
+					if len(cache) >= 6 {
+						continue
+					}
+					pctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+					out, perr := s.runSource(pctx, v, base, "", widget.Source)
+					cancel()
+					res = cachedProbe{out: out, err: perr}
+					cache[srcKey] = res
+				}
+				probe := hubValidateProbe{
+					Pane:       pane.ID,
+					Widget:     wi,
+					Title:      widget.Title,
+					Connection: widget.Source.Connection,
+					Tool:       widget.Source.Tool,
+				}
+				if res.err != nil {
+					probe.Error = res.err.Error()
+					warnings = append(warnings, fmt.Sprintf("组件「%s」取样失败：%s", widget.Title, probe.Error))
+					probes = append(probes, probe)
+					continue
+				}
+				if forb, _ := res.out["forbidden"].(bool); forb {
+					probe.Error = "当前账号无权调用或找不到该只读工具"
+					warnings = append(warnings, fmt.Sprintf("组件「%s」无法取样：%s", widget.Title, probe.Error))
+					probes = append(probes, probe)
+					continue
+				}
+				if errStr, _ := res.out["error"].(string); errStr != "" {
+					probe.Error = errStr
+					warnings = append(warnings, fmt.Sprintf("组件「%s」取样返回错误：%s", widget.Title, errStr))
+					probes = append(probes, probe)
+					continue
+				}
+				probe.OK = true
+				val := res.out["value"]
+				if topMap, ok := val.(map[string]any); ok {
+					probe.SampleKeys = collectObjectKeys(topMap)
+				}
+				switch widget.Type {
+				case "metric":
+					if _, ok := lookupJSONPath(val, widget.Field); !ok {
+						warnings = append(warnings, fmt.Sprintf("指标「%s」字段 %q 在工具返回中不存在（可用字段：%v）", widget.Title, widget.Field, probe.SampleKeys))
+					}
+				case "table", "chart", "checklist":
+					rowsVal, ok := lookupJSONPath(val, widget.Rows)
+					arr, isArr := rowsVal.([]any)
+					if !ok || !isArr {
+						candidates := findArrayPaths(val, "", 0)
+						warnings = append(warnings, fmt.Sprintf("组件「%s」的 rows=%q 未指向数组（候选数组路径：%v，顶层键：%v）", widget.Title, widget.Rows, candidates, probe.SampleKeys))
+						probes = append(probes, probe)
+						continue
+					}
+					cnt := len(arr)
+					probe.RowCount = &cnt
+					if cnt == 0 {
+						probes = append(probes, probe)
+						continue
+					}
+					firstRow, ok := arr[0].(map[string]any)
+					if !ok {
+						probes = append(probes, probe)
+						continue
+					}
+					probe.SampleKeys = collectObjectKeys(firstRow)
+					switch widget.Type {
+					case "table":
+						for _, col := range widget.Columns {
+							if _, found := lookupJSONPath(firstRow, col.Field); !found {
+								warnings = append(warnings, fmt.Sprintf("表格「%s」列字段 %q 在返回行中不存在（实际字段：%v）", widget.Title, col.Field, probe.SampleKeys))
+							}
+						}
+					case "chart":
+						if _, found := lookupJSONPath(firstRow, widget.X); !found {
+							warnings = append(warnings, fmt.Sprintf("图表「%s」横轴字段 %q 在返回行中不存在（实际字段：%v）", widget.Title, widget.X, probe.SampleKeys))
+						}
+						for _, y := range widget.Y {
+							if _, found := lookupJSONPath(firstRow, y.Field); !found {
+								warnings = append(warnings, fmt.Sprintf("图表「%s」数值字段 %q 在返回行中不存在（实际字段：%v）", widget.Title, y.Field, probe.SampleKeys))
+							}
+						}
+					case "checklist":
+						if _, found := lookupJSONPath(firstRow, widget.ItemField); !found {
+							warnings = append(warnings, fmt.Sprintf("清单「%s」条文字段 %q 在返回行中不存在（实际字段：%v）", widget.Title, widget.ItemField, probe.SampleKeys))
+						}
+						if widget.IDField != "" {
+							if _, found := lookupJSONPath(firstRow, widget.IDField); !found {
+								warnings = append(warnings, fmt.Sprintf("清单「%s」编号字段 %q 在返回行中不存在（实际字段：%v）", widget.Title, widget.IDField, probe.SampleKeys))
+							}
+						}
+					}
+				}
+				probes = append(probes, probe)
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"valid":    true,
+		"warnings": warnings,
+		"probes":   probes,
+	})
 }
 
 // POST /api/hub
@@ -1009,8 +1313,9 @@ func readJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64)
 }
 
 type hubVersionReq struct {
-	Spec   json.RawMessage `json:"spec"`
-	Secret *string         `json:"secret"`
+	Spec       json.RawMessage `json:"spec"`
+	Secret     *string         `json:"secret"`
+	ReuseDraft bool            `json:"reuse_draft,omitempty"`
 }
 
 // POST /api/hub/{id}/versions：提交新版本（负责人或管理员）。
@@ -1076,7 +1381,16 @@ func (s *Server) handleHubNewVersion(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ver, err := s.store.AddAssetVersion(r.Context(), a.ID, raw, status, v.user.ID)
+	var (
+		ver    int
+		reused bool
+		err    error
+	)
+	if req.ReuseDraft && status == store.StatusDraft {
+		ver, reused, err = s.store.UpsertDraftAssetVersion(r.Context(), a.ID, raw, v.user.ID)
+	} else {
+		ver, err = s.store.AddAssetVersion(r.Context(), a.ID, raw, status, v.user.ID)
+	}
 	if err != nil {
 		if writeDepartmentAppError(w, err) {
 			return
@@ -1092,6 +1406,9 @@ func (s *Server) handleHubNewVersion(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	resp := map[string]any{"version": ver, "status": status}
+	if reused {
+		resp["reused_draft"] = true
+	}
 	if a.Kind == store.KindConnection {
 		if req.Secret != nil {
 			if err := s.saveConnSecret(r, a.ID, *req.Secret); err != nil {
@@ -1112,6 +1429,42 @@ func (s *Server) handleHubNewVersion(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, auditAssetVersion, a.Kind+":"+a.Slug, map[string]any{"id": a.ID, "version": ver, "status": status})
 	s.hub.notify()
 	writeJSON(w, http.StatusCreated, resp)
+}
+
+// DELETE /api/hub/{id}/versions/{version}：删除尚未提审的非唯一草稿版本。
+func (s *Server) handleHubDiscardDraft(w http.ResponseWriter, r *http.Request) {
+	a, ok := s.loadAsset(w, r)
+	if !ok {
+		return
+	}
+	v := viewerOf(r)
+	if !v.mayEdit(a) {
+		writeErr(w, http.StatusForbidden, "只有负责人或管理员能删除草稿版本")
+		return
+	}
+	if a.Kind == store.KindConnection && !v.manages(a.Kind) {
+		writeErr(w, http.StatusForbidden, "修改企业连接需要「管理企业连接」权限")
+		return
+	}
+	ver, err := strconv.Atoi(r.PathValue("version"))
+	if err != nil || ver <= 0 {
+		writeErr(w, http.StatusBadRequest, "版本号不对")
+		return
+	}
+	if err := s.store.DeleteDraftAssetVersion(r.Context(), a.ID, ver, v.user.ID); err != nil {
+		if errors.Is(err, store.ErrDepartmentState) {
+			writeErr(w, http.StatusConflict, "只能删除未提交审核的非唯一草稿版本")
+			return
+		}
+		if writeDepartmentAppError(w, err) {
+			return
+		}
+		s.internalErr(w, r, err)
+		return
+	}
+	s.audit(r, "asset.draft_discard", a.Kind+":"+a.Slug, map[string]any{"id": a.ID, "version": ver})
+	s.hub.notify()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type hubPatchReq struct {
@@ -1139,7 +1492,7 @@ func (s *Server) handleHubPatch(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "部门应用的上架和共享范围由归属部门审核")
 		return
 	}
-	if req.Scope != nil && len(req.Scope.DepartmentRules) > 0 {
+	if req.Scope != nil && len(req.Scope.DepartmentRules) > 0 && !(a.OwnerDepartmentID == 0 && (manage || (v.maintains(a) && v.access.Has(rbac.PluginsManage)))) {
 		writeErr(w, http.StatusBadRequest, "部门共享规则由应用上架审核人设置")
 		return
 	}

@@ -80,7 +80,7 @@ function Section({ title, children }: { title?: string; children: ReactNode }) {
 }
 
 /** 连接的配置：方式、地址、接口文档、认证与凭据、说明。 */
-function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, assetId }: { spec: AssetSpec; set: (p: Partial<AssetSpec>) => void; secret: string; setSecret: (v: string) => void; secretHint?: string; slug: string; assetId?: number }) {
+function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, assetId, onJsonError }: { spec: AssetSpec; set: (p: Partial<AssetSpec>) => void; secret: string; setSecret: (v: string) => void; secretHint?: string; slug: string; assetId?: number; onJsonError?: (bad: boolean) => void }) {
   const { t } = useTranslation();
   const file = useRef<HTMLInputElement>(null);
   const auth = spec.auth ?? { type: "none" };
@@ -88,6 +88,7 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
   const ext = spec.extension;
   const [bodyLockDraft, setBodyLockDraft] = useState<string | null>(null);
   const [queryLockDraft, setQueryLockDraft] = useState<string | null>(null);
+  const [signHeadersDraft, setSignHeadersDraft] = useState<string | null>(null);
   const patchInject = (key: "body_lock" | "query_lock", val: unknown) => {
     const next: { body_lock?: unknown; query_lock?: unknown } = { ...(spec.inject ?? {}) };
     if (val === undefined) delete next[key];
@@ -96,6 +97,7 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
   };
   const bodyLockValue = bodyLockDraft ?? (spec.inject?.body_lock !== undefined ? JSON.stringify(spec.inject.body_lock, null, 2) : "");
   const queryLockValue = queryLockDraft ?? (spec.inject?.query_lock !== undefined ? JSON.stringify(spec.inject.query_lock, null, 2) : "");
+  const signHeadersValue = signHeadersDraft ?? JSON.stringify(auth.sign?.headers ?? {}, null, 1);
   const isInvalidJsonObject = (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed) return false;
@@ -108,6 +110,10 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
   };
   const bodyLockInvalid = isInvalidJsonObject(bodyLockValue);
   const queryLockInvalid = isInvalidJsonObject(queryLockValue);
+  const signHeadersInvalid = auth.type === "signature" && !ext && isInvalidJsonObject(signHeadersValue);
+  useEffect(() => {
+    onJsonError?.(bodyLockInvalid || queryLockInvalid || signHeadersInvalid);
+  }, [bodyLockInvalid, queryLockInvalid, signHeadersInvalid, onJsonError]);
   return (
     <>
       {ext && (
@@ -117,7 +123,7 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
       )}
       {ext ? (
         <Field label={t("connections.apiBase")} hint={t("connections.apiBaseHint")}>
-          <input className={cx(inputCls, "font-mono")} value={spec.url ?? ""} onChange={(e) => set({ url: e.target.value })} placeholder="https://oa.acme.internal/api" />
+          <input className={cx(inputCls, "font-mono")} value={spec.url ?? ""} disabled={ext.kind === "service"} onChange={(e) => set({ url: e.target.value })} placeholder="https://oa.acme.internal/api" />
         </Field>
       ) : (
       <>
@@ -170,7 +176,7 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
               { value: "none", label: t("connections.authNone") },
               { value: "bearer", label: t("connections.authBearer") },
               { value: "header", label: t("connections.authHeader") },
-              { value: "signature", label: t("connections.authSignature") },
+              ...(!ext ? [{ value: "signature" as const, label: t("connections.authSignature") }] : []),
             ]}
           />
         </Field>
@@ -227,18 +233,30 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
           </div>
           <Field label={t("connections.signHeaders")} hint={t("connections.signHeadersHint")}>
             <textarea
-              className={cx(textareaCls, "h-28 font-mono text-xs")}
-              value={JSON.stringify(auth.sign?.headers ?? {}, null, 1)}
+              className={cx(textareaCls, "h-28 font-mono text-xs", signHeadersInvalid && "border-red-400 focus:border-red-500 focus:ring-red-100")}
+              value={signHeadersValue}
               onChange={(e) => {
-                try {
-                  const headers = e.target.value.trim() ? JSON.parse(e.target.value) : {};
-                  set({ auth: { ...auth, type: "signature", sign: { ...(auth.sign ?? { signature: "", digest: "sm3", headers: {} }), headers: headers as Record<string, string> } } });
-                } catch {
-                  // JSON 没写完时先不回写，等服务端校验报错
+                const raw = e.target.value;
+                setSignHeadersDraft(raw);
+                if (!raw.trim()) {
+                  set({ auth: { ...auth, type: "signature", sign: { ...(auth.sign ?? { signature: "", digest: "sm3", headers: {} }), headers: {} } } });
+                  return;
                 }
+                try {
+                  const headers = JSON.parse(raw);
+                  if (headers && typeof headers === "object" && !Array.isArray(headers)) {
+                    set({ auth: { ...auth, type: "signature", sign: { ...(auth.sign ?? { signature: "", digest: "sm3", headers: {} }), headers: headers as Record<string, string> } } });
+                  }
+                } catch {
+                  // JSON 没写完时先保留草稿，提交前校验拦截
+                }
+              }}
+              onBlur={() => {
+                if (!signHeadersInvalid) setSignHeadersDraft(null);
               }}
               placeholder={'{\n "x-app-id": "my-app",\n "x-uid": "{{user.username}}",\n "x-timestamp": "{{ts_ms}}",\n "x-nonce": "{{nonce32}}"\n}'}
             />
+            {signHeadersInvalid && <p className="mt-1 text-xs text-red-600">{t("connections.invalidJsonObject")}</p>}
           </Field>
         </>
       )}
@@ -407,6 +425,7 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
   const [preview, setPreview] = useState(false);
   const [ownerOpen, setOwnerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [connJsonError, setConnJsonError] = useState(false);
   const [test, setTest] = useState<ConnTestResult | null>(null);
   const { busy, run } = useAction();
 
@@ -470,7 +489,8 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
       case "app":
         return {
           ...base,
-          ...(spec.launch === "dedicated" ? { meeting_sources: spec.meeting_sources, document_sources: spec.document_sources } : {}),
+          ...(spec.launch === "dedicated" ? { meeting_sources: spec.meeting_sources } : {}),
+          document_sources: spec.document_sources,
           persona: spec.persona,
           starters: (spec.starters ?? []).filter(Boolean),
           highlights: (spec.highlights ?? []).map((x) => x.trim()).filter(Boolean),
@@ -486,13 +506,27 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
         };
       case "connection":
         if (spec.type === "desktop") return { ...base, type: "desktop" };
-        return { ...base, type: spec.type, url: spec.url, auth: spec.auth, user_auth: spec.user_auth, instructions: spec.instructions, timeout_seconds: spec.timeout_seconds, ...(spec.type === "openapi" ? { openapi: spec.openapi } : {}), ...(spec.extension ? { extension: spec.extension } : {}) };
+        return {
+          ...base,
+          type: spec.type,
+          url: spec.url,
+          auth: spec.auth,
+          user_auth: spec.user_auth,
+          instructions: spec.instructions,
+          timeout_seconds: spec.timeout_seconds,
+          ...(spec.inject ? { inject: spec.inject } : {}),
+          ...(spec.identity_map ? { identity_map: spec.identity_map } : {}),
+          ...(spec.type === "openapi" ? { openapi: spec.openapi } : {}),
+          ...(spec.extension ? { extension: spec.extension } : {}),
+        };
     }
   };
 
   const submit = async () => {
     setError(null);
     if (kind === "app" && parseWorkbench(wbText).error) return setError(t("appWorkbench.badJson", { error: parseWorkbench(wbText).error }));
+    if (kind === "app" && parseTables(tablesText).error) return setError(t("appWorkbench.badJson", { error: parseTables(tablesText).error }));
+    if (kind === "connection" && connJsonError) return setError(t("connections.invalidJsonObject"));
     const s = cleanSpec();
     const r = await run(async () => {
       if (editing) {
@@ -513,7 +547,9 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
   };
 
   const runTest = async () => {
+    setError(null);
     setTest(null);
+    if (kind === "connection" && connJsonError) return setError(t("connections.invalidJsonObject"));
     const r = await run(() => api.testConnection(cleanSpec(), secret || undefined, editing ? Number(id) : undefined, editing ? undefined : slug.trim()));
     if (r.ok) setTest(r.value);
     else setError(r.error);
@@ -629,9 +665,9 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
             {spec.launch === "dedicated" && <MultiPick label={t("editor.meetingSources")} values={spec.meeting_sources ?? []}
               options={[{ value: "feishu", label: t("editor.feishuMinutes") }, { value: "tencent", label: t("editor.tencentRecording") }]}
               onChange={(v) => set({ meeting_sources: v })} />}
-            {spec.launch === "dedicated" && <MultiPick label={t("editor.documentSources")} values={spec.document_sources ?? []}
+            <MultiPick label={t("editor.documentSources")} values={spec.document_sources ?? []}
               options={assets.filter(a => a.kind === "connection" && a.spec.type === "desktop" && a.live_version > 0).map(a => ({ value: a.slug, label: a.spec.title }))}
-              onChange={(v) => set({ document_sources: v })} />}
+              onChange={(v) => set({ document_sources: v })} />
             {/* 插件需要写代码，只有已经用到插件的应用或管理员才看到这一项 */}
             {(can("plugins.manage") || (spec.plugins?.length ?? 0) > 0) && (
               <MultiPick label={t("editor.plugins")} values={spec.plugins ?? []} options={pluginOptions} onChange={(v) => set({ plugins: v })} />
@@ -681,7 +717,7 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
                 <option value="feishu-docs">{t("editor.feishuDocs")}</option><option value="tencent-docs">{t("editor.tencentDocs")}</option>
               </select>
             </Field> : <>
-            <ConnectionFields spec={spec} set={set} secret={secret} setSecret={setSecret} secretHint={existing.data?.asset.secret_hint} slug={slug} assetId={editing ? Number(id) : undefined} />
+            <ConnectionFields spec={spec} set={set} secret={secret} setSecret={setSecret} secretHint={existing.data?.asset.secret_hint} slug={slug} assetId={editing ? Number(id) : undefined} onJsonError={setConnJsonError} />
             <div className="flex flex-wrap items-center gap-3">
               <Button type="button" variant="secondary" disabled={busy} onClick={runTest}>
                 {busy ? t("connections.testing") : t("connections.test")}

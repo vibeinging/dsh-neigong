@@ -650,6 +650,7 @@ function AssetDetail() {
       />
       {opts.roles && (
         <ToolRolesDialog
+          key={rolesFor?.name ?? "closed"}
           tool={rolesFor}
           roles={opts.roles}
           departments={departments}

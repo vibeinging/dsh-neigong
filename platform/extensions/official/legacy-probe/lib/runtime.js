@@ -34,12 +34,24 @@ export function satisfiesNodeRange(version, range) {
   if (current === undefined) return false
   if (typeof range !== 'string' || range.trim() === '') return true
   return range.split('||').some((branch) => {
-    const parts = branch.trim().split(/\s+/).filter(Boolean)
+    const normalized = branch
+      .trim()
+      .replace(/(>=|<=|>|<|~|\^)\s+/g, '$1')
+    if (normalized === '' || normalized === '*' || normalized.toLowerCase() === 'x') return true
+    const parts = normalized.split(/\s+/).filter(Boolean)
     if (parts.length === 0) return false
     return parts.every((token) => {
-      const m = /^(>=|>|<=|<|~|\^)?v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(token)
+      if (token === '*' || token.toLowerCase() === 'x') return true
+      const wild = /^v?(\d+)(?:\.(\d+|x|X|\*))?(?:\.(\d+|x|X|\*))?$/.exec(token)
+      if (wild && (!wild[2] || /^[xX*]$/.test(wild[2]) || /^[xX*]$/.test(wild[3] ?? ''))) {
+        const major = Number(wild[1])
+        if (!wild[2] || /^[xX*]$/.test(wild[2])) return current[0] === major
+        return current[0] === major && current[1] === Number(wild[2])
+      }
+      const m = /^(>=|>|<=|<|~|\^)?v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(token)
       if (!m) return false
       const op = m[1] ?? '='
+      const hasMinor = m[3] !== undefined
       const floor = [Number(m[2]), Number(m[3] ?? 0), Number(m[4] ?? 0)]
       const ord = compareVersion(current, floor)
       switch (op) {
@@ -51,7 +63,10 @@ export function satisfiesNodeRange(version, range) {
           if (floor[0] > 0) return ord >= 0 && current[0] === floor[0]
           if (floor[1] > 0) return ord >= 0 && current[0] === 0 && current[1] === floor[1]
           return ord === 0
-        case '~': return ord >= 0 && current[0] === floor[0] && current[1] === floor[1]
+        case '~':
+          return hasMinor
+            ? ord >= 0 && current[0] === floor[0] && current[1] === floor[1]
+            : ord >= 0 && current[0] === floor[0]
         default: return ord === 0
       }
     })
@@ -133,14 +148,18 @@ export function resolveNodeInterpreter(options = {}) {
 
   const exe = platform === 'win32' ? 'node.exe' : 'node'
   const candidates = []
+  const normalizeCommand = (value) => {
+    const trimmed = value.trim()
+    return /[\\/]/.test(trimmed) ? resolvePath(trimmed) : trimmed
+  }
   const push = (value, isElectron = false) => {
     if (typeof value !== 'string' || value.trim() === '') return
-    const p = resolvePath(value.trim())
+    const p = normalizeCommand(value)
     if (!candidates.some((c) => c.path === p)) candidates.push({ path: p, isElectron })
   }
 
   const explicit = typeof config.nodeCommand === 'string' && config.nodeCommand.trim() !== ''
-    ? resolvePath(config.nodeCommand.trim())
+    ? normalizeCommand(config.nodeCommand)
     : ''
   if (explicit) push(explicit, false)
   if (typeof env.DSH_NEIGONG_LEGACY_PROBE_NODE === 'string' && env.DSH_NEIGONG_LEGACY_PROBE_NODE.trim() !== '') {
@@ -173,12 +192,12 @@ export function resolveNodeInterpreter(options = {}) {
 
   const rejected = []
   for (const candidate of candidates) {
-    if (!exists(candidate.path)) continue
+    if (/[\\/]/.test(candidate.path) && !exists(candidate.path)) continue
     const ver = candidate.path === resolvePath(execPath) && versions?.node
       ? `v${versions.node}`
       : probeVersion(candidate.path, candidate.isElectron)
     if (!ver) continue
-    if (candidate.path === explicit || satisfiesNodeRange(ver, requiredRange)) {
+    if (satisfiesNodeRange(ver, requiredRange)) {
       return {
         ok: true,
         path: candidate.path,

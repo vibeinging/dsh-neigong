@@ -200,4 +200,84 @@ it('workbench table supports inline search filtering and row detail drawer with 
   expect(buttons.length).toBe(2) // row cell button + expanded detail drawer button
   fireEvent.click(buttons[1]!)
   expect(send).toHaveBeenCalledTimes(1)
+  const colSpan = filtered.container.querySelector('.ent-row-actions-col') as HTMLElement | null
+  const hintSpan = filtered.container.querySelector('.ent-row-actions-hint') as HTMLElement | null
+  const drawerDiv = filtered.container.querySelector('.ent-row-actions-drawer') as HTMLElement | null
+  expect(colSpan?.style.display).toBe('')
+  expect(hintSpan?.style.display).toBe('')
+  expect(drawerDiv?.style.display).toBe('')
+})
+
+it('searches beyond row 50, uses stable rowKey against cross-row delete hijack, and renders 5-slice pie / percent charts', async () => {
+  const send = vi.fn()
+  const manyRows = {
+    items: Array.from({ length: 65 }, (_, i) => ({
+      id: i + 1,
+      name: i === 59 ? '第60号精密主轴' : `物料-${i + 1}`,
+      status: '进行中',
+    })),
+  }
+  const pane: WorkbenchPane = {
+    id: 'stress',
+    type: 'panel',
+    title: '压力测试面板',
+    widgets: [
+      {
+        type: 'table',
+        title: '长表检索',
+        source: { connection: 'app', tool: 'rows', table: 'items' },
+        rows: 'items',
+        columns: [{ field: 'name', title: '物料' }, { field: 'status', title: '状态', format: 'status' }],
+        row_actions: [{ label: '删除', table: 'items', delete: true, prompt: '' }],
+      },
+      {
+        type: 'chart',
+        chart: 'pie',
+        title: '五分类饼图',
+        source: { connection: 'erp', tool: 'pie' },
+        rows: 'items',
+        x: 'cat',
+        y: [{ field: 'val', title: '数量' }],
+      },
+      {
+        type: 'chart',
+        chart: 'bar',
+        title: '转化率',
+        source: { connection: 'erp', tool: 'rate' },
+        rows: 'items',
+        x: 'day',
+        y: [{ field: 'rate', title: '比率', format: 'percent' }],
+      },
+    ],
+  }
+  let filter = '第60号'
+  let armedKey = '0:row:id:1:0' // row id 1 armed, NOT id 60!
+  const handlers: PanelHandlers = {
+    refresh: vi.fn(),
+    send,
+    sending: new Set<string>(),
+    armed: k => k === armedKey,
+    formValues: () => ({}),
+    setFormValue: vi.fn(),
+    formError: () => '',
+    setFormError: vi.fn(),
+    tableFilter: () => filter,
+    setTableFilter: (_i, v) => { filter = v },
+  }
+  const res = render(panelView(createElement, pane, {
+    data: {
+      0: { status: 'ready', value: manyRows },
+      1: { status: 'ready', value: { items: [{ cat: 'A', val: 10 }, { cat: 'B', val: 20 }, { cat: 'C', val: 30 }, { cat: 'D', val: 20 }, { cat: 'E', val: 20 }] } },
+      2: { status: 'ready', value: { items: [{ day: '周一', rate: 0.12 }, { day: '周二', rate: 0.18 }] } },
+    },
+  }, handlers))
+
+  // Search finds row #60 (beyond slice 50)
+  expect(res.container.textContent).toContain('第60号精密主轴')
+  // Even though row id:1 was armed at index 0 before filtering, filtered index 0 is id:60 -> NOT armed!
+  expect(res.container.textContent).not.toContain('确认删除')
+  expect(res.getByRole('button', { name: '删除' })).toBeTruthy()
+  // Percent chart renders 12% / 18% instead of 0
+  expect(res.container.textContent).toContain('12%')
+  expect(res.container.textContent).toContain('18%')
 })

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -98,5 +98,139 @@ test('isAllowedWorkingDir 按完整路径段严格校验白名单', () => {
     assert.equal(isAllowedWorkingDir(link, [allow]), false)
   } finally {
     rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test('apply 遵循 Cordis inject 约束：未注入 tools 的根 ctx 上触发 agent/created 不抛异常，注入后正常掩码', async () => {
+  const { apply } = await import('../index.js')
+  const registeredTools = []
+  const listeners = new Map()
+  const injects = []
+  const toolsService = {
+    register(spec) {
+      registeredTools.push(spec)
+      return () => {}
+    },
+    schemas() {
+      return registeredTools.map((s) => ({ name: s.name, description: s.description ?? '' }))
+    },
+  }
+
+  const strictCtx = {
+    on(event, fn) {
+      if (!listeners.has(event)) listeners.set(event, [])
+      listeners.get(event).push(fn)
+    },
+    inject(deps, fn) {
+      injects.push({ deps, fn })
+    },
+    effect() {},
+  }
+  Object.defineProperty(strictCtx, 'tools', {
+    get() {
+      throw new Error('cannot get property "tools" without inject')
+    },
+  })
+
+  apply(strictCtx)
+
+  // 1) 在 inject(['tools']) 回调尚未运行前，触发 agent/created 不应抛出未注入异常
+  const agent = createFakeAgent('session-strict')
+  assert.doesNotThrow(() => {
+    for (const fn of listeners.get('agent/created') ?? []) fn({ agent })
+  })
+
+  // 2) 当 inject(['tools']) 生效并重同步后，已跟踪会话应自动掩码本地勘测工具
+  const disposers = []
+  for (const item of injects) {
+    if (item.deps.includes('tools')) {
+      const dispose = item.fn({ tools: toolsService })
+      if (typeof dispose === 'function') disposers.push(dispose)
+    }
+  }
+  assert.ok(agent.denied.includes('legacy_probe_sanitize_har'))
+
+  // 3) 若 uninjected strictCtx 被直接传入 SessionProbeGate，也不应抛异常
+  const strictGate = new SessionProbeGate({ ctx: strictCtx, serverName: 'legacy_probe' })
+  assert.deepEqual(strictGate.managedTools(), [])
+  assert.doesNotThrow(() => strictGate.trackAgent(createFakeAgent('session-fallback')))
+
+  for (const d of disposers) d()
+})
+
+test('untrackAgent 在会话最后一个 Agent 关闭时清理档位并触发空闲回收回调，HTTP 接口忽略伪造 body.cwd', async () => {
+  const changes = []
+  const gate = new SessionProbeGate({
+    serverName: 'legacy_probe',
+    cwdAllow: ['/work/allowed'],
+    onStateChange: (ev) => changes.push(ev),
+  })
+  const agent = {
+    id: 'agent-close-1',
+    session: { id: 'session-close', header: { cwd: '/work/allowed' } },
+    ctx: { tools: { restrict: () => () => {} } },
+  }
+  gate.trackAgent(agent)
+  assert.equal(gate.getSessionCwd('session-close'), '/work/allowed')
+  gate.setProfile('session-close', 'web')
+  assert.equal(gate.activeSessionCount, 1)
+
+  gate.untrackAgent(agent)
+  assert.equal(gate.activeSessionCount, 0)
+  assert.equal(gate.getProfile('session-close'), 'off')
+  assert.equal(changes.at(-1).current, 'off')
+})
+
+test('daemon 将 stderr 与 stdout 分流，不会因 stderr 混入破坏 URL 解析', async () => {
+  const { EventEmitter } = await import('node:events')
+  const { LazyReaDaemon } = await import('../lib/daemon.js')
+  const { satisfiesNodeRange } = await import('../lib/runtime.js')
+
+  assert.equal(satisfiesNodeRange('v24.23.0', '>= 22.0.0'), true)
+  assert.equal(satisfiesNodeRange('v24.23.0', '24.x'), true)
+  assert.equal(satisfiesNodeRange('v22.23.4', '~22'), true)
+
+  const dir = mkdtempSync(join(tmpdir(), 'legacy-probe-daemon-'))
+  try {
+    mkdirSync(join(dir, 'scripts'), { recursive: true })
+    writeFileSync(join(dir, 'scripts', 'rea.mjs'), '// stub\n')
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'rea-agents', version: '7.0.0', engines: { node: '>=22.0.0' } }))
+
+    const fakeChild = new EventEmitter()
+    fakeChild.stdout = new EventEmitter()
+    fakeChild.stderr = new EventEmitter()
+    fakeChild.exitCode = null
+    fakeChild.kill = () => {
+      fakeChild.exitCode = 0
+      fakeChild.emit('exit', 0, null)
+    }
+
+    const daemon = new LazyReaDaemon({
+      config: { agentsPath: dir, nodeCommand: process.execPath },
+      spawn: () => {
+        setTimeout(() => {
+          fakeChild.stderr.emit('data', Buffer.from('partial-stderr-without-newline'))
+          fakeChild.stdout.emit('data', Buffer.from('{"url":"http://127.0.0.1:49999/mcp"}\n'))
+        }, 10)
+        return fakeChild
+      },
+      fetch: async (_url, init) => {
+        const req = JSON.parse(init?.body || '{}')
+        if (req.method === 'initialize') {
+          return new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: { capabilities: {} } }), { status: 200 })
+        }
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: { tools: [{ name: 't1' }] } }), { status: 200 })
+      },
+      registerMcp: () => () => {},
+      queryMcpStatus: () => ({ status: { state: 'connected', toolCount: 1 } }),
+    })
+
+    const res = await daemon.ensureStarted()
+    assert.equal(res.ok, true)
+    assert.equal(res.stage, 'connected')
+    assert.equal(daemon.toolCount, 1)
+    await daemon.stop()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

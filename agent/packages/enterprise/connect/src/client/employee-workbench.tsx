@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode,
+} from 'react'
 import {
   Button, IconAppsAddOutlineRegular, IconArchiveOutlineRegular, IconCheckOutlineRegular,
-  IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
-  IconDataOutlineRegular, IconEditOutlineRegular, IconFolderOpenOutlineRegular,
+  IconChevronRightOutlineRegular, IconCloseOutlineRegular,
+  IconDataOutlineRegular, IconDragHandleOutlineRegular, IconEditOutlineRegular, IconFolderOpenOutlineRegular,
   IconPluginPinwheelOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular,
   IconSlidersTwoOutlineRegular, IconSparkleRegular, IconUserOutlineRegular,
   IconUsersOutlineRegular,
@@ -10,6 +13,10 @@ import {
 import type { WorkbenchAction } from '../workbench.js'
 import type { WidgetData, WidgetRequest } from '../workbench-host.js'
 import { entryAction, type StoreApp } from './app-store.js'
+import {
+  clampCols, clampHeight, colsToSize, computeResizedCols, findDropTargetIndex,
+  GRID_COLS, reorderSlots, resolveSlotCols, type LastSwap, type WidgetRect,
+} from './dashboard-layout.js'
 import {
   appIconFallback, AppLiveWidgetBody, clearDashboardLayout, discoverAppWidgets,
   loadDashboardLayout, saveDashboardLayout, WidgetGalleryModal,
@@ -63,8 +70,20 @@ interface Props {
   children?: ReactNode
 }
 
-const SIZES: readonly WidgetSize[] = ['sm', 'md', 'lg']
-const SIZE_LABELS: Record<WidgetSize, string> = { sm: 'S', md: 'M', lg: 'L' }
+type WidgetStyle = CSSProperties & { '--wb-cols'?: string }
+type ResizeEdge = 'right' | 'bottom' | 'corner'
+
+interface MoveOverlayState {
+  id: string
+  title: string
+  sourceLabel?: string
+  icon: ReactNode
+  cols: number
+  width: number
+  height: number
+  left: number
+  top: number
+}
 
 const APP_SHOWROOM_ORDER = [
   'nocodb-erp-workbench',
@@ -140,100 +159,158 @@ function Rows({ items, empty }: {
 function WidgetShell({
   id,
   size,
+  cols,
+  height,
   title,
   sourceLabel,
   icon,
   headerAction,
   compactAction,
   editing,
-  canMoveLeft,
-  canMoveRight,
-  onResize,
-  onMove,
+  isDragging,
+  isResizing,
+  onStartMove,
+  onStartResize,
+  onResetHeight,
+  onKeyMove,
+  onKeyResize,
   onRemove,
   children,
 }: {
   id: string
   size: WidgetSize
+  cols: number
+  height?: number
   title: string
   sourceLabel?: string
   icon: ReactNode
   headerAction?: ReactNode
   compactAction?: ReactNode
   editing: boolean
-  canMoveLeft: boolean
-  canMoveRight: boolean
-  onResize: (next: WidgetSize) => void
-  onMove: (delta: -1 | 1) => void
+  isDragging?: boolean
+  isResizing?: boolean
+  onStartMove?: (event: ReactPointerEvent<HTMLElement>) => void
+  onStartResize?: (edge: ResizeEdge, event: ReactPointerEvent<HTMLElement>) => void
+  onResetHeight?: () => void
+  onKeyMove?: (delta: -1 | 1) => void
+  onKeyResize?: (deltaCols: number, deltaHeight: number, resetHeight?: boolean) => void
   onRemove: () => void
   children: ReactNode
 }) {
-  const compact = size === 'sm' && !editing
+  const compact = size === 'sm'
+  const widgetStyle: WidgetStyle = {
+    '--wb-cols': String(cols),
+    ...(height !== undefined ? { height: `${height}px` } : {}),
+  }
+
   return <section
     className={`${css.widget}${editing ? ` ${css.widgetEditing}` : ''}${compact ? ` ${css.widgetCompact}` : ''}`}
     data-widget-id={id}
     data-size={size}
+    data-cols={cols}
+    data-custom-height={height !== undefined ? 'true' : undefined}
+    data-dragging={isDragging ? 'true' : undefined}
+    data-resizing={isResizing ? 'true' : undefined}
+    style={widgetStyle}
     aria-label={title}
+    tabIndex={editing ? 0 : undefined}
+    aria-roledescription={editing ? '可拖动小组件' : undefined}
+    onPointerDown={editing ? onStartMove : undefined}
+    onKeyDown={editing ? (event) => {
+      if (event.currentTarget !== event.target) return
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        onKeyMove?.(-1)
+      } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+        event.preventDefault()
+        onKeyMove?.(1)
+      }
+    } : undefined}
   >
+    {editing && (
+      <button
+        type="button"
+        className={css.removeBadge}
+        data-no-drag="true"
+        aria-label={`移除 ${title}`}
+        title="移除小组件"
+        onPointerDown={(event) => { event.stopPropagation() }}
+        onClick={(event) => { event.stopPropagation(); onRemove() }}
+      >
+        <IconCloseOutlineRegular size={11} aria-hidden="true" />
+      </button>
+    )}
     <header className={css.widgetHead}>
       <div className={css.widgetTitleWrap}>
+        {editing && (
+          <span className={css.dragGrip} aria-hidden="true">
+            <IconDragHandleOutlineRegular size={14} />
+          </span>
+        )}
         <span className={css.widgetIcon} aria-hidden="true">{icon}</span>
         <div className={css.widgetTitles}>
           <h2 title={title}>{title}</h2>
           {!compact && sourceLabel && <span className={css.widgetSource}>{sourceLabel}</span>}
         </div>
       </div>
-      {editing
-        ? <div className={css.editBar}>
-            <div className={css.sizePicker} role="group" aria-label={`调整 ${title} 尺寸`}>
-              {SIZES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={css.sizeBtn}
-                  aria-pressed={size === s}
-                  onClick={() => { onResize(s) }}
-                >
-                  {SIZE_LABELS[s]}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className={css.iconCtrl}
-              disabled={!canMoveLeft}
-              aria-label={`前移 ${title}`}
-              title="前移"
-              onClick={() => { onMove(-1) }}
-            >
-              <IconChevronLeftOutlineRegular size={13} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className={css.iconCtrl}
-              disabled={!canMoveRight}
-              aria-label={`后移 ${title}`}
-              title="后移"
-              onClick={() => { onMove(1) }}
-            >
-              <IconChevronRightOutlineRegular size={13} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className={`${css.iconCtrl} ${css.iconCtrlDanger}`}
-              aria-label={`移除 ${title}`}
-              title="移除小组件"
-              onClick={onRemove}
-            >
-              <IconCloseOutlineRegular size={13} aria-hidden="true" />
-            </button>
-          </div>
-        : compact
+      {!editing && (
+        compact
           ? (compactAction && <div className={css.widgetAction}>{compactAction}</div>)
-          : (headerAction && <div className={css.widgetAction}>{headerAction}</div>)}
+          : (headerAction && <div className={css.widgetAction}>{headerAction}</div>)
+      )}
     </header>
     <div className={css.widgetBody}>{children}</div>
     {compact && sourceLabel && <footer className={css.widgetFoot}><span>{sourceLabel}</span></footer>}
+    {editing && (
+      <>
+        <div
+          className={`${css.resizeHandle} ${css.resizeHandleRight}`}
+          data-no-drag="true"
+          data-resize-handle="right"
+          aria-hidden="true"
+          onPointerDown={(event) => { event.stopPropagation(); onStartResize?.('right', event) }}
+        >
+          <span className={css.resizePillV} />
+        </div>
+        <div
+          className={`${css.resizeHandle} ${css.resizeHandleBottom}`}
+          data-no-drag="true"
+          data-resize-handle="bottom"
+          aria-hidden="true"
+          onPointerDown={(event) => { event.stopPropagation(); onStartResize?.('bottom', event) }}
+          onDoubleClick={(event) => { event.stopPropagation(); onResetHeight?.() }}
+        >
+          <span className={css.resizePillH} />
+        </div>
+        <div
+          className={`${css.resizeHandle} ${css.resizeHandleCorner}`}
+          role="separator"
+          tabIndex={0}
+          data-no-drag="true"
+          data-resize-handle="corner"
+          aria-label={`拖动调整 ${title} 大小`}
+          title="拖动调整大小（双击恢复自动高度）"
+          onPointerDown={(event) => { event.stopPropagation(); onStartResize?.('corner', event) }}
+          onDoubleClick={(event) => { event.stopPropagation(); onResetHeight?.() }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowRight') { event.preventDefault(); onKeyResize?.(1, 0) }
+            else if (event.key === 'ArrowLeft') { event.preventDefault(); onKeyResize?.(-1, 0) }
+            else if (event.key === 'ArrowDown') { event.preventDefault(); onKeyResize?.(0, 32) }
+            else if (event.key === 'ArrowUp') { event.preventDefault(); onKeyResize?.(0, -32) }
+            else if (event.key === '0' || event.key === 'Enter') { event.preventDefault(); onKeyResize?.(0, 0, true) }
+          }}
+        >
+          <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">
+            <path d="M5 15 A10 10 0 0 0 15 5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          </svg>
+        </div>
+        {isResizing && (
+          <span className={css.resizeBadge} aria-live="polite">
+            {cols}/{GRID_COLS} 列{height !== undefined ? ` · ${height}px` : ''}
+          </span>
+        )}
+      </>
+    )}
   </section>
 }
 
@@ -269,12 +346,27 @@ export function EmployeeWorkbench({
   const [editing, setEditing] = useState(false)
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [customSlots, setCustomSlots] = useState<DashboardSlot[] | undefined>(() => loadDashboardLayout(owner ?? ''))
+  const [draftSlots, setDraftSlots] = useState<DashboardSlot[] | null>(null)
+  const [moveOverlay, setMoveOverlay] = useState<MoveOverlayState | null>(null)
+  const [resizingId, setResizingId] = useState<string | null>(null)
+
+  const pageRef = useRef<HTMLElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const flipRectsRef = useRef<Map<string, DOMRect>>(new Map())
+  const cleanupInteractionRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
+    cleanupInteractionRef.current?.()
     setCustomSlots(loadDashboardLayout(owner ?? ''))
     setEditing(false)
     setGalleryOpen(false)
   }, [owner])
+
+  useEffect(() => {
+    if (!editing) cleanupInteractionRef.current?.()
+  }, [editing])
+
+  useEffect(() => () => { cleanupInteractionRef.current?.() }, [])
 
   useEffect(() => {
     let active = true
@@ -418,30 +510,64 @@ export function EmployeeWorkbench({
     return source.filter((slot) => slot.id.startsWith('sys:') || appWidgetMap.has(slot.id))
   }, [appWidgetMap, customSlots, defaultSlots])
 
+  const displayedSlots = draftSlots ?? activeSlots
   const pinnedIds = useMemo(() => new Set(activeSlots.map(slot => slot.id)), [activeSlots])
 
-  const commitSlots = (next: DashboardSlot[]) => {
-    setCustomSlots(next)
-    if (owner) saveDashboardLayout(owner, next)
-  }
+  const commitSlots = useCallback((next: DashboardSlot[]) => {
+    let merged = [...next]
+    if ((appsLoading || appsFailed) && customSlots) {
+      const seen = new Set(merged.map(s => s.id))
+      for (const prev of customSlots) {
+        if (!prev.id.startsWith('sys:') && !appWidgetMap.has(prev.id) && !seen.has(prev.id)) {
+          seen.add(prev.id)
+          merged.push(prev)
+        }
+      }
+    }
+    setCustomSlots(merged)
+    if (owner) saveDashboardLayout(owner, merged)
+  }, [appWidgetMap, appsFailed, appsLoading, customSlots, owner])
 
-  const resizeSlot = (id: string, size: WidgetSize) => {
-    commitSlots(activeSlots.map(slot => (slot.id === id ? { ...slot, size } : slot)))
-  }
+  const resetSlotHeight = useCallback((id: string) => {
+    commitSlots(activeSlots.map((slot) => {
+      if (slot.id !== id) return slot
+      const { height: _omit, ...rest } = slot
+      return rest
+    }))
+  }, [activeSlots, commitSlots])
 
-  const moveSlot = (index: number, delta: -1 | 1) => {
+  const keyResizeSlot = useCallback((
+    id: string,
+    deltaCols: number,
+    deltaHeight: number,
+    resetHeight?: boolean,
+  ) => {
+    commitSlots(activeSlots.map((slot) => {
+      if (slot.id !== id) return slot
+      const nextCols = deltaCols !== 0
+        ? clampCols(resolveSlotCols(slot) + deltaCols)
+        : resolveSlotCols(slot)
+      const next: DashboardSlot = { ...slot, cols: nextCols, size: colsToSize(nextCols) }
+      if (resetHeight) {
+        delete next.height
+      } else if (deltaHeight !== 0) {
+        const cardEl = gridRef.current?.querySelector(`[data-widget-id="${CSS.escape(id)}"]`) as HTMLElement | null
+        const baseHeight = slot.height ?? cardEl?.getBoundingClientRect().height ?? 180
+        next.height = clampHeight(baseHeight + deltaHeight)
+      }
+      return next
+    }))
+  }, [activeSlots, commitSlots])
+
+  const keyMoveSlot = useCallback((index: number, delta: -1 | 1) => {
     const target = index + delta
     if (target < 0 || target >= activeSlots.length) return
-    const next = [...activeSlots]
-    const current = next[index]!
-    next[index] = next[target]!
-    next[target] = current
-    commitSlots(next)
-  }
+    commitSlots(reorderSlots(activeSlots, index, target))
+  }, [activeSlots, commitSlots])
 
-  const removeSlot = (id: string) => {
+  const removeSlot = useCallback((id: string) => {
     commitSlots(activeSlots.filter(slot => slot.id !== id))
-  }
+  }, [activeSlots, commitSlots])
 
   const toggleGalleryItem = (item: GalleryWidgetItem) => {
     if (pinnedIds.has(item.id)) {
@@ -452,9 +578,366 @@ export function EmployeeWorkbench({
   }
 
   const resetLayout = () => {
+    cleanupInteractionRef.current?.()
     if (owner) clearDashboardLayout(owner)
     setCustomSlots(undefined)
   }
+
+  const startMove = useCallback((
+    meta: { id: string; title: string; sourceLabel?: string; icon: ReactNode; cols: number },
+    event: ReactPointerEvent<HTMLElement>,
+  ) => {
+    if (!editing || event.button !== 0) return
+    const target = event.target as HTMLElement | null
+    if (target?.closest('[data-no-drag]')) return
+
+    const cardEl = event.currentTarget
+    const originRect = cardEl.getBoundingClientRect()
+    event.preventDefault()
+
+    cleanupInteractionRef.current?.()
+
+    const startX = event.clientX
+    const startY = event.clientY
+    const activePointerId = event.pointerId
+    const hadButtons = event.buttons !== 0
+    const offsetX = startX - originRect.left
+    const offsetY = startY - originRect.top
+    const initialIds = activeSlots.map(s => s.id)
+    let workingSlots = [...activeSlots]
+    let lastSwap: LastSwap | null = null
+    let activated = false
+    let latestX = startX
+    let latestY = startY
+    let rafId = 0
+
+    const stopAutoScroll = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+    }
+
+    const evaluateSwap = (clientX: number, clientY: number) => {
+      const rects = measureRects()
+      const decision = findDropTargetIndex(rects, meta.id, clientX, clientY, lastSwap)
+      if (!decision) return
+      if (decision.clearLastSwap) {
+        lastSwap = null
+        return
+      }
+      const currentIndex = workingSlots.findIndex(s => s.id === meta.id)
+      if (currentIndex < 0 || decision.targetIndex === currentIndex) return
+
+      const grid = gridRef.current
+      if (grid) {
+        const snapshot = new Map<string, DOMRect>()
+        for (const el of grid.querySelectorAll('[data-widget-id]')) {
+          const wid = (el as HTMLElement).dataset.widgetId
+          if (wid && wid !== meta.id) snapshot.set(wid, el.getBoundingClientRect())
+        }
+        flipRectsRef.current = snapshot
+      }
+
+      workingSlots = reorderSlots(workingSlots, currentIndex, decision.targetIndex)
+      lastSwap = decision.targetId ? { targetId: decision.targetId, x: clientX, y: clientY } : null
+      setDraftSlots(workingSlots)
+    }
+
+    const stepAutoScroll = () => {
+      const container = pageRef.current
+      if (!container || !activated) {
+        rafId = 0
+        return
+      }
+      const rect = container.getBoundingClientRect()
+      const threshold = 48
+      let delta = 0
+      if (latestY < rect.top + threshold) {
+        delta = -Math.ceil(((rect.top + threshold - latestY) / threshold) * 14)
+      } else if (latestY > rect.bottom - threshold) {
+        delta = Math.ceil(((latestY - (rect.bottom - threshold)) / threshold) * 14)
+      }
+      if (delta !== 0) {
+        const before = container.scrollTop
+        container.scrollTop += delta
+        if (container.scrollTop !== before) evaluateSwap(latestX, latestY)
+        rafId = requestAnimationFrame(stepAutoScroll)
+      } else {
+        rafId = 0
+      }
+    }
+
+    const measureRects = (): WidgetRect[] => {
+      const grid = gridRef.current
+      if (!grid) return []
+      const gridRect = grid.getBoundingClientRect()
+      const useLayoutOffsets = grid.offsetWidth > 0
+      const map = new Map<string, { left: number; right: number; top: number; bottom: number; width: number; height: number }>()
+      for (const el of grid.querySelectorAll('[data-widget-id]')) {
+        const node = el as HTMLElement
+        const wid = node.dataset.widgetId
+        if (!wid) continue
+        // Read transform-free layout coordinates so active FLIP transitions do not keep swapped siblings under the pointer.
+        if (useLayoutOffsets && node.offsetParent === grid && node.offsetWidth > 0) {
+          const left = gridRect.left + node.offsetLeft
+          const top = gridRect.top + node.offsetTop
+          const width = node.offsetWidth
+          const height = node.offsetHeight
+          map.set(wid, { left, right: left + width, top, bottom: top + height, width, height })
+        } else {
+          const rect = node.getBoundingClientRect()
+          map.set(wid, { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height })
+        }
+      }
+      const out: WidgetRect[] = []
+      workingSlots.forEach((slot, index) => {
+        const r = map.get(slot.id)
+        if (!r) return
+        out.push({
+          id: slot.id,
+          index,
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom,
+          width: r.width,
+          height: r.height,
+        })
+      })
+      return out
+    }
+
+    const cleanup = () => {
+      stopAutoScroll()
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('blur', onCancel)
+      window.removeEventListener('keydown', onKeyDown)
+      flipRectsRef.current.clear()
+      setMoveOverlay(null)
+      setDraftSlots(null)
+      if (cleanupInteractionRef.current === cleanup) {
+        cleanupInteractionRef.current = null
+      }
+    }
+
+    const onUp = (e?: PointerEvent) => {
+      if (e && activePointerId !== undefined && e.pointerId !== undefined && e.pointerId !== activePointerId) return
+      const didActivate = activated
+      const finalSlots = workingSlots
+      cleanup()
+      if (!didActivate) return
+      const changed = finalSlots.some((s, i) => s.id !== initialIds[i])
+      if (changed) commitSlots(finalSlots)
+    }
+
+    const onMove = (e: PointerEvent) => {
+      if (activePointerId !== undefined && e.pointerId !== undefined && e.pointerId !== activePointerId) return
+      if (hadButtons && e.buttons === 0 && activated) {
+        onUp()
+        return
+      }
+      latestX = e.clientX
+      latestY = e.clientY
+      if (!activated) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) < 5) return
+        activated = true
+        setDraftSlots(workingSlots)
+      }
+
+      setMoveOverlay({
+        id: meta.id,
+        title: meta.title,
+        sourceLabel: meta.sourceLabel,
+        icon: meta.icon,
+        cols: meta.cols,
+        width: originRect.width,
+        height: originRect.height,
+        left: e.clientX - offsetX,
+        top: e.clientY - offsetY,
+      })
+
+      if (!rafId) rafId = requestAnimationFrame(stepAutoScroll)
+      evaluateSwap(e.clientX, e.clientY)
+    }
+
+    const onCancel = (e?: Event) => {
+      if (e instanceof PointerEvent && activePointerId !== undefined && e.pointerId !== undefined && e.pointerId !== activePointerId) return
+      cleanup()
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        cleanup()
+      }
+    }
+
+    cleanupInteractionRef.current = cleanup
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('blur', onCancel)
+    window.addEventListener('keydown', onKeyDown)
+  }, [activeSlots, commitSlots, editing])
+
+  const startResize = useCallback((
+    id: string,
+    edge: ResizeEdge,
+    event: ReactPointerEvent<HTMLElement>,
+  ) => {
+    if (!editing || event.button !== 0) return
+    const slot = activeSlots.find(s => s.id === id)
+    const gridEl = gridRef.current
+    const cardEl = event.currentTarget.closest('[data-widget-id]') as HTMLElement | null
+    if (!slot || !gridEl || !cardEl) return
+
+    event.preventDefault()
+    cleanupInteractionRef.current?.()
+
+    const startX = event.clientX
+    const startY = event.clientY
+    const activePointerId = event.pointerId
+    const hadButtons = event.buttons !== 0
+    const startCols = resolveSlotCols(slot)
+    const startHeight = cardEl.getBoundingClientRect().height
+    const hadExplicitHeight = slot.height !== undefined
+    const gridWidth = gridEl.getBoundingClientRect().width
+    const computedGap = Number.parseFloat(getComputedStyle(gridEl).columnGap)
+    const gap = Number.isFinite(computedGap) ? computedGap : 14
+
+    let workingSlots = [...activeSlots]
+    let didMove = false
+    setResizingId(id)
+    setDraftSlots(workingSlots)
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('blur', onCancel)
+      window.removeEventListener('keydown', onKeyDown)
+      setResizingId(null)
+      setDraftSlots(null)
+      if (cleanupInteractionRef.current === cleanup) {
+        cleanupInteractionRef.current = null
+      }
+    }
+
+    const onUp = (e?: PointerEvent) => {
+      if (e && activePointerId !== undefined && e.pointerId !== undefined && e.pointerId !== activePointerId) return
+      const finalSlots = workingSlots
+      const moved = didMove
+      cleanup()
+      if (!moved) return
+      const before = slot
+      const after = finalSlots.find(item => item.id === id)
+      const changed = after && (resolveSlotCols(before) !== resolveSlotCols(after) || before.height !== after.height)
+      if (changed) commitSlots(finalSlots)
+    }
+
+    const onMove = (e: PointerEvent) => {
+      if (activePointerId !== undefined && e.pointerId !== undefined && e.pointerId !== activePointerId) return
+      if (hadButtons && e.buttons === 0 && didMove) {
+        onUp()
+        return
+      }
+      const dx = e.clientX - startX
+      const dy = e.clientY - startY
+      if (!didMove && Math.hypot(dx, dy) < 2) return
+      didMove = true
+
+      const nextCols = edge === 'right' || edge === 'corner'
+        ? computeResizedCols(startCols, dx, gridWidth, gap)
+        : startCols
+
+      let nextHeight: number | undefined = slot.height
+      if (edge === 'bottom') {
+        nextHeight = clampHeight(startHeight + dy)
+      } else if (edge === 'corner') {
+        if (hadExplicitHeight || Math.abs(dy) >= 12) {
+          nextHeight = clampHeight(startHeight + dy)
+        } else {
+          nextHeight = undefined
+        }
+      }
+
+      workingSlots = workingSlots.map((item) => {
+        if (item.id !== id) return item
+        const updated: DashboardSlot = { ...item, cols: nextCols, size: colsToSize(nextCols) }
+        if (nextHeight !== undefined) updated.height = nextHeight
+        else delete updated.height
+        return updated
+      })
+      setDraftSlots(workingSlots)
+    }
+
+    const onCancel = (e?: Event) => {
+      if (e instanceof PointerEvent && activePointerId !== undefined && e.pointerId !== undefined && e.pointerId !== activePointerId) return
+      cleanup()
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        cleanup()
+      }
+    }
+
+    cleanupInteractionRef.current = cleanup
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('blur', onCancel)
+    window.addEventListener('keydown', onKeyDown)
+  }, [activeSlots, commitSlots, editing])
+
+  const displayedOrderKey = displayedSlots.map(s => s.id).join(',')
+  useLayoutEffect(() => {
+    const prev = flipRectsRef.current
+    if (prev.size === 0) return
+    flipRectsRef.current = new Map()
+
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return
+    }
+    const grid = gridRef.current
+    if (!grid) return
+
+    const animations: HTMLElement[] = []
+    for (const el of grid.querySelectorAll('[data-widget-id]')) {
+      const node = el as HTMLElement
+      const wid = node.dataset.widgetId
+      if (!wid) continue
+      const oldRect = prev.get(wid)
+      if (!oldRect) continue
+      node.style.transition = 'none'
+      node.style.transform = ''
+      const newRect = node.getBoundingClientRect()
+      const dx = oldRect.left - newRect.left
+      const dy = oldRect.top - newRect.top
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) {
+        node.style.transition = ''
+        continue
+      }
+      node.style.transform = `translate3d(${dx}px, ${dy}px, 0)`
+      animations.push(node)
+    }
+
+    if (animations.length === 0) return
+    void grid.offsetHeight
+    for (const node of animations) {
+      node.style.transition = 'transform 180ms cubic-bezier(0.2, 0, 0, 1)'
+      node.style.transform = ''
+      const onEnd = () => {
+        node.style.transition = ''
+        node.removeEventListener('transitionend', onEnd)
+      }
+      node.addEventListener('transitionend', onEnd)
+    }
+  }, [displayedOrderKey])
 
   const galleryItems = useMemo<GalleryWidgetItem[]>(() => {
     const sys: GalleryWidgetItem[] = [
@@ -465,7 +948,7 @@ export function EmployeeWorkbench({
         groupKey: 'system',
         groupLabel: '系统组件',
         kindLabel: '启动器',
-        defaultSize: 'md',
+        defaultSize: 'lg',
         icon: <IconAppsAddOutlineRegular size={16} />,
       },
       {
@@ -573,25 +1056,41 @@ export function EmployeeWorkbench({
     : undefined
 
   const renderSlot = (slot: DashboardSlot, index: number) => {
-    const commonShell = {
+    const cols = resolveSlotCols(slot)
+    const makeShellProps = (meta: { title: string; sourceLabel?: string; icon: ReactNode }) => ({
       id: slot.id,
       size: slot.size,
+      cols,
+      height: slot.height,
+      title: meta.title,
+      sourceLabel: meta.sourceLabel,
+      icon: meta.icon,
       editing,
-      canMoveLeft: index > 0,
-      canMoveRight: index < activeSlots.length - 1,
-      onResize: (next: WidgetSize) => { resizeSlot(slot.id, next) },
-      onMove: (delta: -1 | 1) => { moveSlot(index, delta) },
+      isDragging: moveOverlay?.id === slot.id,
+      isResizing: resizingId === slot.id,
+      onStartMove: (event: ReactPointerEvent<HTMLElement>) => {
+        startMove({ id: slot.id, title: meta.title, sourceLabel: meta.sourceLabel, icon: meta.icon, cols }, event)
+      },
+      onStartResize: (edge: ResizeEdge, event: ReactPointerEvent<HTMLElement>) => {
+        startResize(slot.id, edge, event)
+      },
+      onResetHeight: () => { resetSlotHeight(slot.id) },
+      onKeyMove: (delta: -1 | 1) => { keyMoveSlot(index, delta) },
+      onKeyResize: (deltaCols: number, deltaHeight: number, resetHeight?: boolean) => {
+        keyResizeSlot(slot.id, deltaCols, deltaHeight, resetHeight)
+      },
       onRemove: () => { removeSlot(slot.id) },
-    }
+    })
 
     const liveWidget = appWidgetMap.get(slot.id)
     if (liveWidget) {
       return <WidgetShell
         key={slot.id}
-        {...commonShell}
-        title={liveWidget.title}
-        sourceLabel={liveWidget.appTitle}
-        icon={appIconFallback(liveWidget.appEntry.app)}
+        {...makeShellProps({
+          title: liveWidget.title,
+          sourceLabel: liveWidget.appTitle,
+          icon: appIconFallback(liveWidget.appEntry.app),
+        })}
         compactAction={<button
           type="button"
           className={css.compactOpenBtn}
@@ -625,10 +1124,11 @@ export function EmployeeWorkbench({
       case 'sys:apps':
         return <WidgetShell
           key={slot.id}
-          {...commonShell}
-          title="企业应用样板间"
-          sourceLabel={appsFailed || appsLoading ? undefined : `${orderedApps.length} 个已就绪`}
-          icon={<IconAppsAddOutlineRegular size={16} />}
+          {...makeShellProps({
+            title: '企业应用样板间',
+            sourceLabel: appsFailed || appsLoading ? undefined : `${orderedApps.length} 个已就绪`,
+            icon: <IconAppsAddOutlineRegular size={16} />,
+          })}
           headerAction={<Button variant="ghost" size="sm" className={css.widgetLink} onClick={browse}>
             全部应用<IconChevronRightOutlineRegular size={13} aria-hidden="true" />
           </Button>}
@@ -684,9 +1184,10 @@ export function EmployeeWorkbench({
       case 'sys:quota':
         return <WidgetShell
           key={slot.id}
-          {...commonShell}
-          title={costQuotaActive ? '专属预算与能力概况' : '用量与能力概况'}
-          icon={<IconDataOutlineRegular size={16} />}
+          {...makeShellProps({
+            title: costQuotaActive ? '专属预算与能力概况' : '用量与能力概况',
+            icon: <IconDataOutlineRegular size={16} />,
+          })}
         >
           <div className={css.quotaWrap}>
             {costQuotaActive ? (
@@ -751,9 +1252,10 @@ export function EmployeeWorkbench({
       case 'sys:sessions':
         return <WidgetShell
           key={slot.id}
-          {...commonShell}
-          title="最近会话"
-          icon={<IconFolderOpenOutlineRegular size={16} />}
+          {...makeShellProps({
+            title: '最近会话',
+            icon: <IconFolderOpenOutlineRegular size={16} />,
+          })}
         >
           <Rows
             items={recentSessions.slice(0, 5).map((item) => ({
@@ -772,9 +1274,10 @@ export function EmployeeWorkbench({
       case 'sys:starters':
         return <WidgetShell
           key={slot.id}
-          {...commonShell}
-          title="快捷任务"
-          icon={<IconSparkleRegular size={16} />}
+          {...makeShellProps({
+            title: '快捷任务',
+            icon: <IconSparkleRegular size={16} />,
+          })}
         >
           {starters.length > 0
             ? <div className={css.starterChips}>
@@ -798,9 +1301,10 @@ export function EmployeeWorkbench({
       case 'sys:team':
         return <WidgetShell
           key={slot.id}
-          {...commonShell}
-          title="我部门的应用"
-          icon={<IconUsersOutlineRegular size={16} />}
+          {...makeShellProps({
+            title: '我部门的应用',
+            icon: <IconUsersOutlineRegular size={16} />,
+          })}
           headerAction={<Button variant="ghost" size="sm" className={css.widgetLink} onClick={browse}>
             全部<IconChevronRightOutlineRegular size={13} aria-hidden="true" />
           </Button>}
@@ -814,9 +1318,10 @@ export function EmployeeWorkbench({
       case 'sys:company':
         return <WidgetShell
           key={slot.id}
-          {...commonShell}
-          title="全公司在用"
-          icon={<IconUsersOutlineRegular size={16} />}
+          {...makeShellProps({
+            title: '全公司在用',
+            icon: <IconUsersOutlineRegular size={16} />,
+          })}
         >
           <Rows items={activity?.picks_scope === 'company' ? picks : []} empty={!activity ? missing : '暂无全公司推荐。'} />
         </WidgetShell>
@@ -824,9 +1329,10 @@ export function EmployeeWorkbench({
       case 'sys:built':
         return <WidgetShell
           key={slot.id}
-          {...commonShell}
-          title="我创建的应用"
-          icon={<IconEditOutlineRegular size={16} />}
+          {...makeShellProps({
+            title: '我创建的应用',
+            icon: <IconEditOutlineRegular size={16} />,
+          })}
         >
           <Rows
             items={(authored?.assets ?? []).map(a => ({ key: String(a.id), title: a.title || a.slug, detail: `${a.users} 人使用` }))}
@@ -837,9 +1343,10 @@ export function EmployeeWorkbench({
       case 'sys:plugins':
         return <WidgetShell
           key={slot.id}
-          {...commonShell}
-          title="我安装的插件"
-          icon={<IconPluginPinwheelOutlineRegular size={16} />}
+          {...makeShellProps({
+            title: '我安装的插件',
+            icon: <IconPluginPinwheelOutlineRegular size={16} />,
+          })}
         >
           <Rows
             items={(activity?.installed ?? []).map(p => ({
@@ -854,9 +1361,10 @@ export function EmployeeWorkbench({
       case 'sys:shares':
         return <WidgetShell
           key={slot.id}
-          {...commonShell}
-          title="我分享的插件"
-          icon={<IconArchiveOutlineRegular size={16} />}
+          {...makeShellProps({
+            title: '我分享的插件',
+            icon: <IconArchiveOutlineRegular size={16} />,
+          })}
         >
           <Rows
             items={(activity?.contributions ?? []).map(p => ({ key: p.name, title: p.title || p.name, detail: `${p.users} 位同事在用` }))}
@@ -871,7 +1379,13 @@ export function EmployeeWorkbench({
 
   const displayName = username && /^trial_/i.test(username) ? '星河体验官' : username
 
-  return <section className={css.page} data-ent-workbench aria-label="我的工作台">
+  return <section
+    ref={pageRef}
+    className={css.page}
+    data-ent-workbench
+    data-dragging={moveOverlay ? 'true' : undefined}
+    aria-label="我的工作台"
+  >
     <div className={css.content}>
       <header className={css.topbar}>
         <div className={css.greeting}>
@@ -926,7 +1440,7 @@ export function EmployeeWorkbench({
       </header>
 
       {editing && <div className={css.editBanner} role="status">
-        <span>正在编辑工作台布局：可切换小组件尺寸（S / M / L）、左右排序或移除不需要的卡片。</span>
+        <span>正在编辑工作台布局：拖动卡片调整位置，拖动右侧、底边或右下角调整大小，点击左上角 × 移除卡片。</span>
         <div className={css.editBannerActions}>
           <Button variant="ghost" size="sm" onClick={resetLayout}>恢复默认</Button>
           <Button variant="primary" size="sm" onClick={() => { setEditing(false) }}>完成</Button>
@@ -935,7 +1449,7 @@ export function EmployeeWorkbench({
 
       {notice && <p className={css.noticeBanner} role="status">{notice}</p>}
 
-      {activeSlots.length === 0
+      {displayedSlots.length === 0
         ? <div className={css.emptyDashboard}>
             <IconSparkleRegular size={24} aria-hidden="true" />
             <h2>工作台目前为空</h2>
@@ -945,10 +1459,47 @@ export function EmployeeWorkbench({
               <Button variant="outline" size="sm" onClick={resetLayout}>恢复默认布局</Button>
             </div>
           </div>
-        : <div className={css.bento}>
-            {activeSlots.map((slot, index) => renderSlot(slot, index))}
+        : <div
+            ref={gridRef}
+            className={css.bento}
+            data-editing={editing ? 'true' : undefined}
+            data-interacting={moveOverlay || resizingId ? 'true' : undefined}
+          >
+            {editing && (
+              <div className={css.gridGuides} aria-hidden="true">
+                {Array.from({ length: GRID_COLS }, (_, colIndex) => (
+                  <span key={colIndex} className={css.gridGuideCol} />
+                ))}
+              </div>
+            )}
+            {displayedSlots.map((slot, index) => renderSlot(slot, index))}
           </div>}
     </div>
+
+    {moveOverlay && (
+      <div
+        className={css.dragOverlay}
+        aria-hidden="true"
+        style={{
+          left: `${moveOverlay.left}px`,
+          top: `${moveOverlay.top}px`,
+          width: `${moveOverlay.width}px`,
+          height: `${moveOverlay.height}px`,
+        }}
+      >
+        <div className={css.dragOverlayHead}>
+          <span className={css.dragGrip}>
+            <IconDragHandleOutlineRegular size={14} />
+          </span>
+          <span className={css.widgetIcon}>{moveOverlay.icon}</span>
+          <div className={css.widgetTitles}>
+            <strong>{moveOverlay.title}</strong>
+            {moveOverlay.sourceLabel && <span className={css.widgetSource}>{moveOverlay.sourceLabel}</span>}
+          </div>
+          <span className={css.dragOverlayCols}>{moveOverlay.cols}/{GRID_COLS} 列</span>
+        </div>
+      </div>
+    )}
 
     <WidgetGalleryModal
       open={galleryOpen}

@@ -84,3 +84,4 @@ description: 对接没有接口文档的传统老系统（ERP / OA / CRM / MES /
 1. 声明式 / 端侧扩展必须通过 `dsh-neigong extension check <目录> --json`（`ok: true`）；服务扩展须通过 `dsh-neigong extension test`；端侧扩展须通过 `npm test`。
 2. 复查所有生成文件，确认**零真实 Cookie / Token / 密码 / 个人隐私数据残留**。
 3. 输出面向管理员的交付说明，单独列出「观测证据来源」「写操作清单」「需管理员或老系统团队确认的未知项」，并提醒研发执行 `/probe off` 关闭当前会话勘测。
+4. 管理员将扩展安装成企业连接后，可继续通过对话调用技能 `ent-app-design` 为业务部门搭建微应用工作台，并为 1～2 个核心只读组件标注 `"home": true` 直出到员工桌面首页。

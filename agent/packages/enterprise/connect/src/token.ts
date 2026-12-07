@@ -248,10 +248,16 @@ export class TokenManager {
 
   private recoverRefreshLock(file: string): void {
     try {
-      if (Date.now() - fs.statSync(file).mtimeMs <= REFRESH_LOCK_STALE_MS) return
+      const stat = fs.statSync(file)
+      if (Date.now() - stat.mtimeMs <= REFRESH_LOCK_STALE_MS) return
       const record = fs.readFileSync(file, 'utf8')
       const pid = Number(record.split('\n', 1)[0])
-      if (!Number.isSafeInteger(pid) || pid < 1 || pid > 0x7fffffff) return
+      if (record.trim().length === 0 || !Number.isSafeInteger(pid) || pid < 1 || pid > 0x7fffffff) {
+        if (fs.statSync(file).mtimeMs === stat.mtimeMs) {
+          fs.rmSync(file, { force: true })
+        }
+        return
+      }
       try {
         process.kill(pid, 0)
         return

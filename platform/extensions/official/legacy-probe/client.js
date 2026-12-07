@@ -173,6 +173,15 @@ window.__ModuleLoader__.load({
         if (isOpen && tab === 'doctor' && !doctor) void runDoctor()
       }, [isOpen, tab])
 
+      React.useEffect(() => {
+        if (!isOpen) return
+        const onKeyDown = (e) => {
+          if (e.key === 'Escape') closeModal(sid)
+        }
+        window.addEventListener('keydown', onKeyDown)
+        return () => window.removeEventListener('keydown', onKeyDown)
+      }, [isOpen, sid])
+
       const buildPreview = async (andInsert = false) => {
         if (!activeWf) return
         setBusy(true)
@@ -189,10 +198,15 @@ window.__ModuleLoader__.load({
             return
           }
           setPreview(res.prompt || '')
-          if (andInsert && inputActions?.setDraft) {
-            inputActions.setDraft(draft ? `${draft}\n\n${res.prompt}` : res.prompt)
-            await refreshStatus()
-            closeModal(sid)
+          if (andInsert) {
+            if (inputActions?.setDraft) {
+              inputActions.setDraft(draft ? `${draft}\n\n${res.prompt}` : res.prompt)
+              await refreshStatus()
+              closeModal(sid)
+            } else {
+              await refreshStatus()
+              setError('未能自动填入当前输入框，请复制上方生成的工程指令。')
+            }
           }
         } catch (err) {
           setError(String(err?.message ?? err))
@@ -324,7 +338,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'inputTriggers'],
+      inject: ['slots'],
       apply(ctx) {
         const style = document.createElement('style')
         style.dataset.plugin = '@dsh-neigong/legacy-probe'
@@ -335,36 +349,41 @@ window.__ModuleLoader__.load({
         }, 'legacy-probe: styles')
 
         ctx.get('slots').inject('conversation.input.left', () => ctx.get('slots').register(
-          { name: 'conversation.input.left', id: 'legacy-probe-chip', order: 25 },
+          {
+            name: 'conversation.input.left',
+            id: 'legacy-probe-chip',
+            order: 25,
+            inject: (sessionId) => ({ sessionId: String(sessionId || 'default') }),
+          },
           (props) => h(ProbeControl, props),
         ))
 
         ctx.effect(() => {
-          const triggers = ctx.get('inputTriggers')
-          if (!triggers || typeof triggers.registerSource !== 'function') return () => {}
-          const source = {
-            trigger: '/',
-            name: 'legacy-probe',
-            order: 4,
-            async candidates(session, { query }) {
-              if (shared.cachedWorkflows.length === 0) {
-                const res = await callApi(`${API.status}?sessionId=${encodeURIComponent(session?.sessionId || 'default')}`).catch(() => null)
-                if (Array.isArray(res?.workflows)) shared.cachedWorkflows = res.workflows
-              }
-              const needle = String(query ?? '').toLowerCase()
-              return shared.cachedWorkflows
-                .filter((w) => w.slashKey.toLowerCase().includes(needle) || w.title.toLowerCase().includes(needle))
-                .map((w) => ({ name: w.slashKey, description: `${w.title} — ${w.description}` }))
-            },
-            onPick(pick) {
-              const sid = pick?.session?.sessionId || 'default'
-              const key = String(pick?.candidate?.name ?? '')
-              const wf = shared.cachedWorkflows.find((w) => w.slashKey === key)
-              openModal(sid, 'workflow', wf?.id ?? '')
-              return 'handled'
-            },
-          }
           try {
+            const triggers = ctx.get('inputTriggers')
+            if (!triggers || typeof triggers.registerSource !== 'function') return () => {}
+            const source = {
+              trigger: '/',
+              name: 'legacy-probe',
+              order: 4,
+              async candidates(session, { query }) {
+                if (shared.cachedWorkflows.length === 0) {
+                  const res = await callApi(`${API.status}?sessionId=${encodeURIComponent(session?.sessionId || 'default')}`).catch(() => null)
+                  if (Array.isArray(res?.workflows)) shared.cachedWorkflows = res.workflows
+                }
+                const needle = String(query ?? '').toLowerCase()
+                return shared.cachedWorkflows
+                  .filter((w) => w.slashKey.toLowerCase().includes(needle) || w.title.toLowerCase().includes(needle))
+                  .map((w) => ({ name: w.slashKey, description: `${w.title} — ${w.description}` }))
+              },
+              onPick(pick) {
+                const sid = pick?.session?.sessionId || 'default'
+                const key = String(pick?.candidate?.name ?? '')
+                const wf = shared.cachedWorkflows.find((w) => w.slashKey === key)
+                openModal(sid, 'workflow', wf?.id ?? '')
+                return 'handled'
+              },
+            }
             return triggers.registerSource(source)
           } catch {
             return () => {}

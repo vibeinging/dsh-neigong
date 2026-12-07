@@ -13,7 +13,9 @@
     "./gate": "./lib/gate.js",
     "./daemon": "./lib/daemon.js",
     "./workflows": "./lib/workflows.js",
-    "./command": "./lib/command.js"
+    "./command": "./lib/command.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
   },
   "files": [
     "index.js",
@@ -36,11 +38,10 @@
       "patch": "./cordis.patch.yml"
     },
     "client": {
-      "entry": "./client.js",
       "platform": "web",
-      "immediately": true,
       "inject": [
-        "@deepseek-ai/dsh-client-ui-conversation"
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-slots"
       ]
     }
   },

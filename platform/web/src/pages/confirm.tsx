@@ -37,6 +37,10 @@ function toolName(c: WriteConfirmation) {
  */
 export default function ConfirmPage() {
   const { id = "" } = useParams();
+  return <ConfirmDetail key={id} id={id} />;
+}
+
+function ConfirmDetail({ id }: { id: string }) {
   const num = Number(id);
   const { t } = useTranslation();
   const { user, logout } = useAuth();

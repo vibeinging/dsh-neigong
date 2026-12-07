@@ -100,6 +100,44 @@ export async function logout(page) {
   await page.evaluate(() => fetch("/api/auth/logout", { method: "POST" }));
 }
 
+/** 模拟普通员工在 PC 客户端走设备码授权登录，返回统一接入令牌（含 token / access_token）。 */
+export async function employeeDeviceLogin(username, password, clientName = "e2e-dsh") {
+  const started = await fetch(`${BASE}/api/device/code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_name: clientName, client_os: "E2E macOS" }),
+  });
+  assertEq(started.status, 200, "发起设备登录");
+  const dev = await started.json();
+
+  const auth = await fetch(`${BASE}/api/auth/authorize-login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  assertEq(auth.status, 200, `员工授权登录 ${username}`);
+  const sc = auth.headers.get("set-cookie");
+  assert(sc, "员工授权登录应返回会话 Cookie");
+  const cookie = sc.split(";")[0];
+
+  const approved = await fetch(`${BASE}/api/device/${dev.user_code}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ approve: true }),
+  });
+  assertEq(approved.status, 200, "批准设备授权");
+
+  const tok = await fetch(`${BASE}/api/device/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ device_code: dev.device_code }),
+  });
+  assertEq(tok.status, 200, "领取设备令牌");
+  const granted = await tok.json();
+  assert(granted.access_token, "设备令牌响应缺少 access_token");
+  return { ...granted, token: granted.access_token };
+}
+
 /** 在页面里用当前会话调接口（同源，带 cookie）。 */
 export async function api(page, method, url, body) {
   return page.evaluate(

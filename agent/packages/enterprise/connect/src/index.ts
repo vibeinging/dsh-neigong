@@ -24,6 +24,7 @@ import { MeetingCLI } from './meeting-cli.js'
 import { registerDocumentConnectors } from './document-connectors.js'
 import { registerExpertSessions } from './expert-sessions.js'
 import type { DshContext, PluginConfig } from './dsh.js'
+import type { JsonValue } from './types.js'
 
 export const name = 'dsh-enterprise-connect'
 export const inject = {
@@ -102,8 +103,9 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
     const meetings = new MeetingCLI(path.join(dshHome(), 'dsh-ent', 'personal-meetings'))
     ctx.effect(() => () => meetings.dispose())
     const experts = registerExpertSessions(ctx, config, http, meetings)
-    const documentConnection = registerDocumentConnectors(ctx, http, meetings, experts.binding, sessions.isAppSession,
-      async () => (await skillsReady).documentSources())
+    const documentConnection = registerDocumentConnectors(ctx, http, meetings, experts.binding, sessions.binding,
+      async () => (await skillsReady).documentSources(),
+      (sessionId, record) => writes.record(sessionId, record))
     const bindings = async () => sessions.bindings((await directory()).owner)
     const checkedIdentity = async <T extends { me: { user_id?: number; username: string } }>(read: () => Promise<T>) => {
       const scope = await http.scope()
@@ -127,7 +129,7 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
       appSessionMatches: async ({ name, sessionId }) => sessionMatches((await directory()).owner, name, sessionId),
       readCapabilities: () => readCapabilityCatalog(http, config),
       meetingConnection: request => experts.meetingConnection(request),
-      documentConnection,
+      documentConnection: request => documentConnection(request) as unknown as Promise<JsonValue>,
       readConnections: () => readConnections(http, config),
       requestAccess: async (request) => { await requestAccess(http, request); return true },
       startExpert: async ({ name, workspaceId }) => {
@@ -140,14 +142,14 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
       expertLabel: async ({ sessionId }) => experts.label(sessionId) ?? sessions.label(sessionId),
       setSkillSubscription: async (name, enabled) => {
         const result = await setAppSubscription(http, name, enabled, 'skills')
-        if (result.ok) await skills?.refreshNow()
+        if (result.ok) await skills?.refreshNow(true)
         return result
       },
       readApps: async () => (await skillsReady).readApps(),
       readAvailableApps: async () => (await skillsReady).readAvailableApps(),
       setAppSubscription: async (name, enabled) => {
         const result = await setAppSubscription(http, name, enabled)
-        if (result.ok) await skills?.refreshNow()
+        if (result.ok) await skills?.refreshNow(true)
         return result
       },
       readAppBindings: async () => (await bindings()).list(),
@@ -157,7 +159,12 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
         return sessions.bindings(owner).bind(name, sessionId)
       },
       unbindApp: async name => (await bindings()).unbind(name),
-      workbenchData: async request => readWidgetData(await (await skillsReady).readApps(), bridge, request),
+      workbenchData: async request => readWidgetData(await (await skillsReady).readApps(), {
+        hasTool: name => bridge.hasTool(name),
+        isReadOnlyTool: name => bridge.isReadOnlyTool(name),
+        callTool: (name, args) => bridge.callTool(name, args),
+        waitReady: () => bridge.waitInitialSync(5000),
+      }, request),
       insertFormRow: async request => insertFormRow(await (await skillsReady).readApps(), bridge, request),
       writeTableRow: async request => writeTableRow(await (await skillsReady).readApps(), bridge, request),
       vote: async (request) => {

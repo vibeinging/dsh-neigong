@@ -26,7 +26,7 @@ export interface WriteConfirmation {
   expired: boolean;
 }
 
-export type WriteConfirmMode = "off" | "non_agent" | "always";
+export type WriteConfirmMode = "off" | "non_dsh" | "always";
 
 // ---- 字段与访问规则（server/internal/access、api/fields.go）----
 

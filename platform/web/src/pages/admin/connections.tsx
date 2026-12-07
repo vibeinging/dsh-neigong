@@ -1,34 +1,86 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { PackageOpen, Plus } from "lucide-react";
-import { api } from "../../lib/api";
+import { FileText, PackageOpen, Plus, Server, SlidersHorizontal } from "lucide-react";
+import { api, type HubAsset } from "../../lib/api";
 import { useApi } from "../../lib/use-api";
+import { useAuth } from "../../lib/auth";
 import { useStore } from "../../lib/store";
 import { assetPath, scopeSummary } from "../../lib/hub";
 import { LoadState } from "../../components/api-ui";
-import { useScopeOptions } from "../../components/scope-dialog";
-import { Badge, Button, Card, Notice, PageHeader, Empty } from "../../components/ui";
+import { ScopeDialog, useScopeOptions } from "../../components/scope-dialog";
+import { Badge, Button, Card, Notice, PageHeader, Empty, Toggle } from "../../components/ui";
 import { EeJwtKeysCard, PermissionLevelBadge } from "../../components/connection-identity";
 import { InstallExtensionButton } from "../../components/extension-install";
 
 const DEMO_CONN_READONLY_MSG = "当前为公开体验环境，暂不开放新增连接；3 分钟私有部署后即可接入任意企业内部系统。";
 
+const DESKTOP_DOC_PROVIDERS = [
+  { slug: "feishu-docs", titleKey: "editor.feishuDocs", descKey: "connections.docFeishuDesc" },
+  { slug: "tencent-docs", titleKey: "editor.tencentDocs", descKey: "connections.docTencentDesc" },
+] as const;
+
 export default function AdminConnections() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { can } = useAuth();
   const { notify } = useStore();
   const hub = useApi(api.hub);
   const info = useApi(api.connectInfo);
   const authMethods = useApi(api.authMethods);
   const opts = useScopeOptions();
   const conns = (hub.data?.assets ?? []).filter((a) => a.kind === "connection");
+  const bySlug = new Map(conns.map((c) => [c.slug, c]));
+  const systemConns = conns.filter((c) => c.spec.type !== "desktop");
+  const canManage = can("connections.manage");
   const isDemo = !!authMethods.data?.demo;
   const [demoTip, setDemoTip] = useState(false);
+  const [busySlug, setBusySlug] = useState<string | null>(null);
+  const [scopeTarget, setScopeTarget] = useState<HubAsset | null>(null);
 
   const showDemoReadOnly = () => {
     setDemoTip(true);
     notify(DEMO_CONN_READONLY_MSG);
+  };
+
+  const toggleDocProvider = async (
+    slug: "feishu-docs" | "tencent-docs",
+    title: string,
+    description: string,
+    next: boolean,
+  ) => {
+    if (isDemo) {
+      showDemoReadOnly();
+      return;
+    }
+    if (!canManage || busySlug) return;
+    setBusySlug(slug);
+    try {
+      const existing = bySlug.get(slug);
+      if (next) {
+        if (!existing) {
+          await api.createAsset({
+            kind: "connection",
+            slug,
+            delivery: "auto",
+            scope: { all: true, roles: [], users: [], departments: [] },
+            spec: { type: "desktop", title, description },
+          });
+          notify(t("connections.docEnabledToast", { name: title }));
+        } else {
+          await api.patchAsset(existing.id, { status: "active" });
+          notify(t("connections.docReenabledToast", { name: title }));
+        }
+      } else if (existing) {
+        await api.patchAsset(existing.id, { status: "unpublished", note: t("connections.docDisableNote") });
+        notify(t("connections.docDisabledToast", { name: title }));
+      }
+      await hub.reload();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusySlug(null);
+    }
   };
 
   return (
@@ -61,9 +113,107 @@ export default function AdminConnections() {
           {t("asset.howConnection", { server: info.data.server_name, slug: "<…>" })}
         </p>
       )}
+      <section className="mb-6">
+        <div className="mb-3">
+          <h2 className="text-[15px] font-semibold text-neutral-900">{t("connections.docSectionTitle")}</h2>
+          <p className="mt-0.5 text-sm text-neutral-500">{t("connections.docSectionDesc")}</p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {DESKTOP_DOC_PROVIDERS.map(({ slug, titleKey, descKey }) => {
+            const title = t(titleKey);
+            const description = t(descKey);
+            const existing = bySlug.get(slug);
+            const active = existing?.status === "active";
+            return (
+              <Card key={slug} className="flex flex-col justify-between p-5">
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                        <FileText size={16} />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-neutral-900">{title}</div>
+                        <div className="font-mono text-xs text-neutral-500">{slug}</div>
+                      </div>
+                    </div>
+                    <Toggle
+                      checked={active}
+                      disabled={!canManage || busySlug === slug}
+                      aria-label={t("connections.docToggleAria", { name: title })}
+                      onChange={(v) => void toggleDocProvider(slug, title, description, v)}
+                    />
+                  </div>
+                  <p className="mt-3 text-sm leading-relaxed text-neutral-600">{description}</p>
+                </div>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-600">
+                    {!existing ? (
+                      <Badge tone="slate">{t("connections.docNotEnabled")}</Badge>
+                    ) : existing.status === "unpublished" ? (
+                      <Badge tone="red">{t("hub.unpublishedBadge")}</Badge>
+                    ) : (
+                      <Badge tone="green">{t("users.active")}</Badge>
+                    )}
+                    {existing && (
+                      <>
+                        <span>{scopeSummary(t, existing.scope, opts.roleName)}</span>
+                        {existing.delivery === "auto" && <Badge tone="brand">{t("hub.autoBadge")}</Badge>}
+                      </>
+                    )}
+                  </div>
+                  {existing && (
+                    <div className="flex items-center gap-1">
+                      {canManage && !existing.owner_department_id && (
+                        <Button variant="ghost" size="sm" onClick={() => setScopeTarget(existing)}>
+                          <SlidersHorizontal size={13} /> {t("connections.docScopeBtn")}
+                        </Button>
+                      )}
+                      <Link
+                        to={assetPath(existing.id)}
+                        className="rounded px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
+                      >
+                        {t("connections.docDetailBtn")}
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+          <Card className="flex flex-col justify-between border-dashed p-5">
+            <div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-700">
+                    <Server size={16} />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-neutral-900">{t("connections.docCustomTitle")}</div>
+                    <div className="text-xs text-neutral-500">{t("connections.docCustomBadge")}</div>
+                  </div>
+                </div>
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-neutral-600">{t("connections.docCustomDesc")}</p>
+            </div>
+            <div className="mt-4 flex items-center justify-end border-t border-neutral-100 pt-3">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => (isDemo ? showDemoReadOnly() : navigate("/assets/new?kind=connection"))}
+              >
+                <Plus size={14} /> {t("connections.docCustomAction")}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      </section>
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-[15px] font-semibold text-neutral-900">{t("connections.systemSectionTitle")}</h2>
+      </div>
       <Card>
         <LoadState loading={hub.loading && !hub.data} error={hub.data ? null : hub.error} onRetry={hub.reload}>
-          {conns.length === 0 ? (
+          {systemConns.length === 0 ? (
             <Empty>{t("connections.empty")}</Empty>
           ) : (
             <div className="overflow-x-auto">
@@ -80,7 +230,7 @@ export default function AdminConnections() {
                   </tr>
                 </thead>
                 <tbody>
-                  {conns.map((c) => (
+                  {systemConns.map((c) => (
                     <tr
                       key={c.id}
                       className="cursor-pointer border-t border-neutral-100 hover:bg-neutral-50"
@@ -126,6 +276,30 @@ export default function AdminConnections() {
         </LoadState>
       </Card>
       {conns.some((c) => c.spec.user_auth?.mode === "ee_jwt") && <EeJwtKeysCard />}
+      {scopeTarget && (
+        <ScopeDialog
+          open={!!scopeTarget}
+          onOpenChange={(v) => {
+            if (!v) setScopeTarget(null);
+          }}
+          title={t("asset.editScope")}
+          scope={scopeTarget.pending_scope ?? scopeTarget.scope}
+          delivery={scopeTarget.delivery}
+          canDelivery={canManage}
+          labels={{
+            auto: t("asset.deliveryAuto"),
+            optional: t("asset.deliveryOptional"),
+            autoHint: t("editor.deliveryAutoHint"),
+            optionalHint: t("editor.deliveryOptionalHint"),
+          }}
+          onSave={async (scope, delivery) => {
+            await api.patchAsset(scopeTarget.id, canManage ? { scope, delivery } : { scope });
+            notify(t("asset.scopeSaved"));
+            setScopeTarget(null);
+            await hub.reload();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -3,6 +3,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -222,16 +223,48 @@ func applyBodyLockWithUser(sp *assetSpec, v viewer, uv map[string]string, m map[
 		uv = userVars(v)
 	}
 	vars := sign.Vars{User: uv, Session: sessionOf(v), StrictUserVars: v.user != nil}
+	var renderNode func(v any) (any, error)
+	renderNode = func(v any) (any, error) {
+		switch x := v.(type) {
+		case string:
+			return sign.Render(x, vars)
+		case map[string]any:
+			out := make(map[string]any, len(x))
+			for k, val := range x {
+				rv, err := renderNode(val)
+				if err != nil {
+					return nil, err
+				}
+				out[k] = rv
+			}
+			return out, nil
+		case []any:
+			out := make([]any, len(x))
+			for i, val := range x {
+				rv, err := renderNode(val)
+				if err != nil {
+					return nil, err
+				}
+				out[i] = rv
+			}
+			return out, nil
+		default:
+			return v, nil
+		}
+	}
 	renderObj := func(name string, raw json.RawMessage) (map[string]any, error) {
-		rendered, err := sign.Render(string(raw), vars)
+		var obj map[string]any
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		if err := dec.Decode(&obj); err != nil || obj == nil {
+			return nil, fmt.Errorf("%s 不是 JSON 对象：%w", name, err)
+		}
+		rendered, err := renderNode(obj)
 		if err != nil {
 			return nil, fmt.Errorf("%s 渲染：%w", name, err)
 		}
-		var obj map[string]any
-		if err := json.Unmarshal([]byte(rendered), &obj); err != nil {
-			return nil, fmt.Errorf("%s 渲染后不是 JSON 对象：%w", name, err)
-		}
-		return obj, nil
+		out, _ := rendered.(map[string]any)
+		return out, nil
 	}
 	var bodyLock map[string]any
 	if len(sp.Inject.BodyLock) > 0 {
@@ -250,7 +283,8 @@ func applyBodyLockWithUser(sp *assetSpec, v viewer, uv map[string]string, m map[
 	}
 	if len(ops) > 0 {
 		var queryLock map[string]any
-		if len(sp.Inject.QueryLock) > 0 {
+		explicitQueryLock := len(sp.Inject.QueryLock) > 0
+		if explicitQueryLock {
 			var err error
 			queryLock, err = renderObj("query_lock", sp.Inject.QueryLock)
 			if err != nil {
@@ -260,24 +294,66 @@ func applyBodyLockWithUser(sp *assetSpec, v viewer, uv map[string]string, m map[
 			queryLock = bodyLock
 		}
 		if len(queryLock) > 0 {
-			for _, p := range ops[0].Params {
-				if p.In != "query" {
-					continue
-				}
-				lv, ok := queryLock[p.Name]
-				if !ok || lv == nil {
-					continue
+			setScalar := func(k string, lv any) {
+				if lv == nil {
+					return
 				}
 				switch lv.(type) {
 				case map[string]any, []any:
-					continue
+					return
 				default:
-					m[p.Name] = lv
+					m[k] = lv
+				}
+			}
+			if explicitQueryLock {
+				for k, lv := range queryLock {
+					setScalar(k, lv)
+				}
+			} else {
+				for _, p := range ops[0].Params {
+					if p.In != "query" {
+						continue
+					}
+					if lv, ok := queryLock[p.Name]; ok {
+						setScalar(p.Name, lv)
+					}
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// appendLockedQueryParams 把显式声明在 query_lock 里、但 OpenAPI 文档未列出的标量 query 参数追加到 op.Params，确保能实际发往上游。
+func appendLockedQueryParams(op *openapi.Operation, m map[string]any, rawQueryLock json.RawMessage) {
+	if op == nil || len(rawQueryLock) == 0 {
+		return
+	}
+	var ql map[string]any
+	if json.Unmarshal(rawQueryLock, &ql) != nil || len(ql) == 0 {
+		return
+	}
+	hasQuery := map[string]bool{}
+	for _, p := range op.Params {
+		if p.In == "query" {
+			hasQuery[p.Name] = true
+		}
+	}
+	for k := range ql {
+		if hasQuery[k] {
+			continue
+		}
+		val, ok := m[k]
+		if !ok || val == nil {
+			continue
+		}
+		switch val.(type) {
+		case map[string]any, []any:
+			continue
+		}
+		op.Params = append(op.Params, openapi.Param{Name: k, In: "query"})
+		hasQuery[k] = true
+	}
 }
 
 // deepMergeLocked 以 lock 为准合并：两边都是 map 递归，其余（含数组）lock 整值替换，模型独有的键保留。

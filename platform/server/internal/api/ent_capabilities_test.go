@@ -277,3 +277,79 @@ func TestApplicationLaunchModeVersions(t *testing.T) {
 	code, body, _ = agent.do("GET", "/api/agent/apps/minutes/session", nil, nil)
 	expect(t, "新会话遵守当前打开方式", code, 404, body)
 }
+
+func TestNormalAppDocumentSources(t *testing.T) {
+	f := newPrincipalFixture(t)
+	user := f.user(t, "normal-app-doc-user", nil)
+	prepareDepartmentPublisher(t, f.st, user.ID)
+	f.token(t, user.ID, "ent_at_normal_doc_test", []string{"hub"}, nil, nil)
+	agent := entClient{t: t, base: f.ts.URL, token: "ent_at_normal_doc_test"}
+
+	code, body := f.admin.do("POST", "/api/hub", map[string]any{
+		"kind": "connection", "slug": "feishu-docs", "delivery": "auto",
+		"spec": map[string]any{"title": "飞书文档", "type": "desktop"},
+	}, nil)
+	expect(t, "发布飞书文档连接器", code, 201, body)
+	docID := decodeAs[struct{ Asset struct{ ID int64 } }](t, body).Asset.ID
+
+	appSpec := map[string]any{
+		"title":            "普通文档助手",
+		"description":      "整理飞书文档",
+		"launch":           "new",
+		"persona":          "协助读取和沉淀飞书文档。",
+		"document_sources": []string{"feishu-docs"},
+	}
+	code, body = f.admin.do("POST", "/api/hub", map[string]any{
+		"kind": "app", "slug": "doc-helper", "delivery": "auto", "spec": appSpec,
+	}, nil)
+	expect(t, "创建带文档源的普通微应用", code, 201, body)
+	appID := decodeAs[struct{ Asset struct{ ID int64 } }](t, body).Asset.ID
+	publishTestVersion(t, f.admin, appID, 1)
+
+	code, body, _ = agent.do("GET", "/api/agent/catalog", nil, nil)
+	expect(t, "读取普通微应用目录", code, 200, body)
+	catalog := decodeAs[struct {
+		DocumentSources []string `json:"document_sources"`
+		Apps            []struct {
+			Name            string   `json:"name"`
+			DocumentSources []string `json:"document_sources"`
+		} `json:"apps"`
+	}](t, body)
+	if !slices.Equal(catalog.DocumentSources, []string{"feishu-docs"}) {
+		t.Fatalf("expected catalog document_sources [feishu-docs], got %v", catalog.DocumentSources)
+	}
+	if !slices.ContainsFunc(catalog.Apps, func(app struct {
+		Name            string   `json:"name"`
+		DocumentSources []string `json:"document_sources"`
+	}) bool {
+		return app.Name == "doc-helper" && slices.Equal(app.DocumentSources, []string{"feishu-docs"})
+	}) {
+		t.Fatalf("expected normal app document_sources, got %+v", catalog.Apps)
+	}
+
+	code, body, _ = agent.do("GET", "/api/agent/apps/doc-helper/session?check=document", nil, nil)
+	expect(t, "普通微应用检查文档来源", code, 200, body)
+	if !strings.Contains(string(body), `"document_sources":["feishu-docs"]`) {
+		t.Fatalf("expected feishu-docs in session check, got %s", body)
+	}
+
+	code, body, _ = agent.do("GET", "/api/agent/skills/doc-helper", nil, nil)
+	expect(t, "普通微应用技能正文含文档指引", code, 200, body)
+	if !strings.Contains(string(body), "read_shared_document") || !strings.Contains(string(body), "search_documents") {
+		t.Fatalf("expected document tool instructions in app content, got %s", body)
+	}
+
+	finance := store.Department{Name: "法务部"}
+	if err := f.st.SaveDepartment(context.Background(), &finance); err != nil {
+		t.Fatal(err)
+	}
+	code, body = f.admin.do("PATCH", "/api/hub/"+itoa(docID), map[string]any{
+		"scope": map[string]any{"departments": []string{"法务部"}},
+	}, nil)
+	expect(t, "收回文档连接器范围", code, 200, body)
+	code, body, _ = agent.do("GET", "/api/agent/apps/doc-helper/session?check=document", nil, nil)
+	expect(t, "收回后普通微应用不再暴露该文档来源", code, 200, body)
+	if strings.Contains(string(body), "feishu-docs") || !strings.Contains(string(body), `"restricted":true`) {
+		t.Fatalf("expected restricted empty document_sources after scope revoke, got %s", body)
+	}
+}

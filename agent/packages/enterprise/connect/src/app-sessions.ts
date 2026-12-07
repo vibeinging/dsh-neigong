@@ -19,6 +19,8 @@ interface AppSessionRecord {
   name: string
   title?: string
   version?: number
+  asset_id?: number
+  document_sources?: import('./document-source.js').DocumentSource[]
   content?: string
 }
 
@@ -38,7 +40,10 @@ export function registerAppSessions(
     try {
       return JSON.parse(fs.readFileSync(path.join(records, id), 'utf8')) as AppSessionRecord
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ENOENT') return undefined
+      if (error instanceof SyntaxError) return undefined
+      throw error
     }
   }
   const fetchAppContent = async (name: string): Promise<string> => {
@@ -85,6 +90,7 @@ export function registerAppSessions(
   }
   return {
     bindings, matches,
+    binding: (id: string) => record(id),
     isAppSession: (id: string) => !!record(id) || legacy.has(id),
     ownerOf: (id: string) => record(id)?.owner ?? '',
     label: (id: string) => {
@@ -106,17 +112,24 @@ export function registerAppSessions(
       const store = bindings(owner)
       if (resumeId && store.list()[name]?.sessionId === resumeId && matches(owner, name, resumeId)) {
         const saved = record(resumeId)
-        if (saved && (!saved.content || !saved.title)) {
-          const content = saved.content || await fetchAppContent(name)
-          const updated: AppSessionRecord = {
-            owner, name,
-            title: saved.title || app.title,
-            version: saved.version ?? app.version,
-            ...(content ? { content } : {}),
+        if (saved && saved.version === app.version) {
+          if (!saved.content || !saved.title || saved.asset_id !== app.asset_id || JSON.stringify(saved.document_sources ?? null) !== JSON.stringify(app.document_sources ?? null)) {
+            const content = saved.content || await fetchAppContent(name)
+            const updated: AppSessionRecord = {
+              owner, name,
+              title: saved.title || app.title,
+              version: app.version,
+              ...(app.asset_id ? { asset_id: app.asset_id } : {}),
+              ...(app.document_sources?.length ? { document_sources: app.document_sources } : {}),
+              ...(content ? { content } : {}),
+            }
+            const file = path.join(records, resumeId)
+            const tmp = `${file}.${process.pid}.tmp`
+            fs.writeFileSync(tmp, JSON.stringify(updated), { mode: 0o600 })
+            fs.renameSync(tmp, file)
           }
-          fs.writeFileSync(path.join(records, resumeId), JSON.stringify(updated), { mode: 0o600 })
+          return resumeId
         }
-        return resumeId
       }
       const sessions = ctx.get('sessionController')
       if (!sessions) throw new Error('请升级 Agent 后打开企业应用')
@@ -126,15 +139,23 @@ export function registerAppSessions(
         owner, name,
         title: app.title,
         version: app.version,
+        ...(app.asset_id ? { asset_id: app.asset_id } : {}),
+        ...(app.document_sources?.length ? { document_sources: app.document_sources } : {}),
         ...(content ? { content } : {}),
       }
       fs.mkdirSync(records, { recursive: true, mode: 0o700 })
-      fs.writeFileSync(path.join(records, id), JSON.stringify(payload), { mode: 0o600, flag: 'wx' })
-      const created = await sessions.create({ sessionId: id, workspaceId })
-      if (created.sessionId !== id) throw new Error('宿主未能创建独立的应用会话')
-      if (owner !== (await directory()).owner) throw changed()
-      store.bind(name, id)
-      return id
+      const file = path.join(records, id)
+      fs.writeFileSync(file, JSON.stringify(payload), { mode: 0o600, flag: 'wx' })
+      try {
+        const created = await sessions.create({ sessionId: id, workspaceId })
+        if (created.sessionId !== id) throw new Error('宿主未能创建独立的应用会话')
+        if (owner !== (await directory()).owner) throw changed()
+        store.bind(name, id)
+        return id
+      } catch (error) {
+        fs.rmSync(file, { force: true })
+        throw error
+      }
     },
   }
 }

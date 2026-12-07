@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Button, IconAppsAddOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
   IconDataOutlineRegular, IconPinOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular,
@@ -11,13 +11,15 @@ import {
 } from '../workbench.js'
 import type { WidgetData, WidgetRequest } from '../workbench-host.js'
 import type { StoreApp } from './app-store.js'
+import {
+  clearDashboardLayout, colsToSize, DEFAULT_COLS_BY_SIZE, loadDashboardLayout, resolveSlotCols,
+  saveDashboardLayout, type DashboardSlot, type WidgetSize,
+} from './dashboard-layout.js'
 import css from './employee-workbench.module.css'
 
-export type WidgetSize = 'sm' | 'md' | 'lg'
-
-export interface DashboardSlot {
-  id: string
-  size: WidgetSize
+export {
+  clearDashboardLayout, colsToSize, DEFAULT_COLS_BY_SIZE, loadDashboardLayout, resolveSlotCols,
+  saveDashboardLayout, type DashboardSlot, type WidgetSize,
 }
 
 export interface AppWidgetDescriptor {
@@ -100,47 +102,6 @@ export function discoverAppWidgets(apps: readonly StoreApp[]): AppWidgetDescript
   return result
 }
 
-function storageKey(owner: string): string {
-  return `ent-dashboard-v2:${owner}`
-}
-
-export function loadDashboardLayout(owner: string): DashboardSlot[] | undefined {
-  if (!owner) return undefined
-  try {
-    const raw = localStorage.getItem(storageKey(owner))
-    if (!raw) return undefined
-    const parsed = JSON.parse(raw) as unknown
-    if (!Array.isArray(parsed)) return undefined
-    const valid = parsed.filter((item): item is DashboardSlot =>
-      Boolean(item)
-      && typeof item === 'object'
-      && typeof (item as DashboardSlot).id === 'string'
-      && ((item as DashboardSlot).size === 'sm' || (item as DashboardSlot).size === 'md' || (item as DashboardSlot).size === 'lg'),
-    )
-    return valid.length > 0 ? valid : undefined
-  } catch {
-    return undefined
-  }
-}
-
-export function saveDashboardLayout(owner: string, slots: readonly DashboardSlot[]): void {
-  if (!owner) return
-  try {
-    localStorage.setItem(storageKey(owner), JSON.stringify(slots))
-  } catch {
-    // Ignore storage quota or sandbox restrictions.
-  }
-}
-
-export function clearDashboardLayout(owner: string): void {
-  if (!owner) return
-  try {
-    localStorage.removeItem(storageKey(owner))
-  } catch {
-    // Ignore storage restrictions.
-  }
-}
-
 type LoadState =
   | { status: 'loading' }
   | { status: 'ready'; value: unknown }
@@ -154,51 +115,80 @@ function CompactChart({ widget, value }: { widget: WorkbenchWidget; value: unkno
     return <p className={css.widgetEmpty}>{widget.empty?.text || '暂无图表数据'}</p>
   }
   const values = firstSeries.values
-  const max = Math.max(...values, 1)
+  const rawMax = Math.max(...values.map(v => Math.max(v, 0)))
+  const max = rawMax > 0 ? rawMax : 1
 
   if (widget.chart === 'pie') {
-    const total = values.reduce((sum, n) => sum + Math.max(n, 0), 0)
+    const clean = values.map(v => Math.max(v, 0))
+    const total = clean.reduce((sum, n) => sum + n, 0)
     if (total <= 0) return <p className={css.widgetEmpty}>{widget.empty?.text || '暂无图表数据'}</p>
     const radius = 32
     const circumference = 2 * Math.PI * radius
+    let slices: { label: string; value: number }[]
+    if (clean.length <= 4) {
+      slices = data.labels.map((label, idx) => ({ label, value: clean[idx] ?? 0 }))
+    } else {
+      const rest = clean.slice(3).reduce((sum, n) => sum + n, 0)
+      slices = [
+        ...data.labels.slice(0, 3).map((label, idx) => ({ label, value: clean[idx] ?? 0 })),
+        { label: '其他', value: rest },
+      ]
+    }
     let offset = 0
-    return <div className={css.pieWrap}>
-      <svg className={css.pieSvg} viewBox="0 0 88 88" aria-hidden="true">
-        {values.slice(0, 4).map((n, index) => {
-          const share = Math.max(n, 0) / total
-          const dash = share * circumference
-          const seg = <circle
-            key={index}
-            cx="44"
-            cy="44"
-            r={radius}
-            fill="none"
-            stroke={CHART_STROKES[index % CHART_STROKES.length]}
-            strokeWidth="12"
-            strokeDasharray={`${dash} ${circumference}`}
-            strokeDashoffset={-offset}
-            transform="rotate(-90 44 44)"
-          />
-          offset += dash
-          return seg
-        })}
-      </svg>
-      <ul className={css.pieLegend}>
-        {data.labels.slice(0, 4).map((label, index) => (
-          <li key={index}>
-            <span className={css.legendDot} style={{ background: CHART_STROKES[index % CHART_STROKES.length] }} />
-            <span className={css.legendName}>{label}</span>
-            <span className={css.legendVal}>{Math.round((Math.max(values[index] ?? 0, 0) / total) * 100)}%</span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    const mergedCount = clean.length > 4 ? clean.length - 3 : 0
+    return <>
+      <div className={css.pieWrap}>
+        <svg className={css.pieSvg} viewBox="0 0 88 88" aria-hidden="true">
+          {slices.map((slice, index) => {
+            const share = slice.value / total
+            const dash = share * circumference
+            const seg = <circle
+              key={index}
+              cx="44"
+              cy="44"
+              r={radius}
+              fill="none"
+              stroke={CHART_STROKES[index % CHART_STROKES.length]}
+              strokeWidth="12"
+              strokeDasharray={`${dash} ${circumference}`}
+              strokeDashoffset={-offset}
+              transform="rotate(-90 44 44)"
+            />
+            offset += dash
+            return seg
+          })}
+        </svg>
+        <ul className={css.pieLegend}>
+          {slices.map((slice, index) => (
+            <li key={index}>
+              <span className={css.legendDot} style={{ background: CHART_STROKES[index % CHART_STROKES.length] }} />
+              <span className={css.legendName}>{slice.label}</span>
+              <span className={css.legendVal}>{Math.round((slice.value / total) * 100)}%</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {mergedCount > 0 && <p className={css.widgetHint}>已合并其余 {mergedCount} 项，点开应用查看完整分布</p>}
+    </>
   }
 
   if (widget.chart === 'line') {
     const count = values.length
+    if (count === 1) {
+      const cy = 76 - (Math.max(values[0] ?? 0, 0) / max) * 62
+      return <div className={css.chartBox}>
+        <svg className={css.sparkSvg} viewBox="0 0 220 84" preserveAspectRatio="none" aria-hidden="true">
+          <line x1="8" x2="212" y1={cy.toFixed(1)} y2={cy.toFixed(1)} className={css.sparkLine} strokeWidth="2" strokeDasharray="4 4" />
+          <circle cx="110" cy={cy.toFixed(1)} r="4" fill={CHART_STROKES[0]} />
+        </svg>
+        <div className={css.chartAxis}>
+          <span>{data.labels[0]}</span>
+          <span>{firstSeries.title ? `${firstSeries.title} · ` : ''}{formatValue(values[0], firstSeries.format)}</span>
+        </div>
+      </div>
+    }
     const points = values.map((v, i) => {
-      const x = count === 1 ? 110 : 8 + (i / (count - 1)) * 204
+      const x = 8 + (i / (count - 1)) * 204
       const y = 76 - (Math.max(v, 0) / max) * 62
       return `${x.toFixed(1)},${y.toFixed(1)}`
     }).join(' ')
@@ -220,8 +210,9 @@ function CompactChart({ widget, value }: { widget: WorkbenchWidget; value: unkno
   const sliceCount = Math.min(data.labels.length, 8)
   const barLabels = data.labels.slice(0, sliceCount)
   const seriesList = data.series.slice(0, 2)
-  const allVals = seriesList.flatMap(s => s.values.slice(0, sliceCount))
-  const groupMax = Math.max(...allVals, 1)
+  const allVals = seriesList.flatMap(s => s.values.slice(0, sliceCount).map(v => Math.max(v, 0)))
+  const rawGroupMax = Math.max(...allVals)
+  const groupMax = rawGroupMax > 0 ? rawGroupMax : 1
   return <div className={css.barChart}>
     <div className={css.barCols}>
       {barLabels.map((label, index) => {
@@ -278,10 +269,14 @@ export function AppLiveWidgetBody({
   onRunAction?: (entry: StoreApp, action: WorkbenchAction) => void
 }) {
   const { widget, appEntry, paneId, widgetIndex } = descriptor
-  const [state, setState] = useState<LoadState | undefined>(() => (widget.source ? { status: 'loading' } : undefined))
+  const sourceKey = JSON.stringify(widget.source ?? null)
+  const hasSource = Boolean(widget.source)
+  const reqSeqRef = useRef(0)
+  const [state, setState] = useState<LoadState | undefined>(() => (hasSource ? { status: 'loading' } : undefined))
 
   const fetchNow = useCallback(async () => {
-    if (!widget.source) return
+    if (!hasSource) return
+    const seq = ++reqSeqRef.current
     if (!readWidgetData) {
       setState({ status: 'error', error: '当前环境不支持小组件实时取数' })
       return
@@ -289,17 +284,26 @@ export function AppLiveWidgetBody({
     setState({ status: 'loading' })
     try {
       const result = await readWidgetData({ app: appEntry.app.name, pane: paneId, widget: widgetIndex })
-      if ('forbidden' in result) setState({ status: 'forbidden' })
-      else if ('error' in result) setState({ status: 'error', error: String(result.error) })
-      else setState({ status: 'ready', value: result.value })
+      if (seq !== reqSeqRef.current) return
+      if (!result || typeof result !== 'object') {
+        setState({ status: 'error', error: '数据源返回格式异常' })
+      } else if ('forbidden' in result) {
+        setState({ status: 'forbidden' })
+      } else if ('error' in result) {
+        setState({ status: 'error', error: String(result.error) })
+      } else {
+        setState({ status: 'ready', value: result.value })
+      }
     } catch (error) {
+      if (seq !== reqSeqRef.current) return
       setState({ status: 'error', error: error instanceof Error ? error.message : '取数失败' })
     }
-  }, [appEntry.app.name, paneId, readWidgetData, widget.source, widgetIndex])
+  }, [appEntry.app.name, hasSource, paneId, readWidgetData, sourceKey, widgetIndex])
 
   useEffect(() => {
-    if (widget.source) void fetchNow()
-  }, [fetchNow, revision, widget.source])
+    if (hasSource) void fetchNow()
+    else setState(undefined)
+  }, [fetchNow, hasSource, revision])
 
   if (widget.source) {
     if (!state || state.status === 'loading') {
@@ -309,7 +313,10 @@ export function AppLiveWidgetBody({
       </div>
     }
     if (state.status === 'forbidden') {
-      return <p className={css.widgetMuted}>暂无该数据源权限，请联系管理员开通。</p>
+      return <div className={css.widgetError}>
+        <span className={css.widgetMuted}>暂无该数据源权限，请联系管理员开通。</span>
+        <Button variant="ghost" size="sm" onClick={() => void fetchNow()} icon={<IconRefreshOutlineRegular size={13} />}>重试</Button>
+      </div>
     }
     if (state.status === 'error') {
       return <div className={css.widgetError}>
@@ -347,37 +354,44 @@ export function AppLiveWidgetBody({
     case 'table': {
       const maxRows = size === 'lg' ? 6 : 5
       const maxCols = size === 'lg' ? 6 : size === 'md' ? 4 : 2
-      const rows = tableRows(value, widget.rows).rows.slice(0, maxRows)
+      const allRows = tableRows(value, widget.rows, Infinity).rows
+      const rows = allRows.slice(0, maxRows)
       const cols = (widget.columns ?? []).slice(0, maxCols)
       if (!rows.length) return <p className={css.widgetEmpty}>{widget.empty?.text || '暂无数据'}</p>
-      return <div className={css.miniTableWrap}>
-        <table className={css.miniTable}>
-          <thead>
-            <tr>
-              {cols.map((col) => {
-                const numeric = col.format === 'money' || col.format === 'number' || col.format === 'compact'
-                return <th key={col.field} style={numeric ? { textAlign: 'right' } : undefined}>{col.title}</th>
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row: unknown, rowIndex: number) => (
-              <tr key={rowIndex} onClick={() => onOpenApp(appEntry)}>
+      const hintParts: string[] = []
+      if (allRows.length > rows.length) hintParts.push(`已显示前 ${rows.length}/${allRows.length} 条`)
+      if ((widget.row_actions?.length ?? 0) > 0) hintParts.push(`含 ${widget.row_actions!.length} 项行操作，点开应用执行`)
+      return <>
+        <div className={css.miniTableWrap}>
+          <table className={css.miniTable}>
+            <thead>
+              <tr>
                 {cols.map((col) => {
-                  const cellVal = getPath(row, col.field)
-                  const text = formatValue(cellVal, col.format === 'status' ? undefined : col.format)
                   const numeric = col.format === 'money' || col.format === 'number' || col.format === 'compact'
-                  return <td key={col.field} style={numeric ? { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } : undefined} title={text}>
-                    {col.format === 'status' && text !== '—'
-                      ? <Tag tone={STATUS_TONES[statusTone(cellVal)]}>{text}</Tag>
-                      : text}
-                  </td>
+                  return <th key={col.field} style={numeric ? { textAlign: 'right' } : undefined}>{col.title}</th>
                 })}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.map((row: unknown, rowIndex: number) => (
+                <tr key={rowIndex} onClick={() => onOpenApp(appEntry)}>
+                  {cols.map((col) => {
+                    const cellVal = getPath(row, col.field)
+                    const text = formatValue(cellVal, col.format === 'status' ? undefined : col.format)
+                    const numeric = col.format === 'money' || col.format === 'number' || col.format === 'compact'
+                    return <td key={col.field} style={numeric ? { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } : undefined} title={text}>
+                      {col.format === 'status' && text !== '—'
+                        ? <Tag tone={STATUS_TONES[statusTone(cellVal)]}>{text}</Tag>
+                        : text}
+                    </td>
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {hintParts.length > 0 && <p className={css.widgetHint}>{hintParts.join(' · ')}</p>}
+      </>
     }
     case 'checklist': {
       const items = checklistItems(widget, value).slice(0, 5)
@@ -451,9 +465,15 @@ export function WidgetGalleryModal({
     return [...map.entries()]
   }, [items])
 
+  const activeGroup = group === 'all' || groups.some(([key]) => key === group) ? group : 'all'
+
+  useEffect(() => {
+    if (group !== activeGroup) setGroup('all')
+  }, [activeGroup, group])
+
   const keyword = query.trim().toLocaleLowerCase()
   const visible = items.filter((item) => {
-    if (group !== 'all' && item.groupKey !== group) return false
+    if (activeGroup !== 'all' && item.groupKey !== activeGroup) return false
     if (!keyword) return true
     return `${item.title} ${item.description} ${item.groupLabel} ${item.kindLabel}`.toLocaleLowerCase().includes(keyword)
   })
@@ -483,7 +503,7 @@ export function WidgetGalleryModal({
         <button
           type="button"
           role="tab"
-          aria-selected={group === 'all'}
+          aria-selected={activeGroup === 'all'}
           className={css.galleryTab}
           onClick={() => { setGroup('all') }}
         >
@@ -494,7 +514,7 @@ export function WidgetGalleryModal({
             key={key}
             type="button"
             role="tab"
-            aria-selected={group === key}
+            aria-selected={activeGroup === key}
             className={css.galleryTab}
             onClick={() => { setGroup(key) }}
           >
@@ -521,7 +541,7 @@ export function WidgetGalleryModal({
               </div>
               <p className={css.galleryDesc}>{item.description}</p>
               <div className={css.galleryCardFoot}>
-                <span className={css.sizeTag}>默认 {item.defaultSize === 'sm' ? 'S' : item.defaultSize === 'md' ? 'M' : 'L'}</span>
+                <span className={css.sizeTag}>默认 {DEFAULT_COLS_BY_SIZE[item.defaultSize]} 列</span>
                 <Button
                   size="sm"
                   variant={added ? 'outline' : 'primary'}

@@ -116,7 +116,7 @@
         "audience": { "type": "string", "description": "只用于 ee_jwt：令牌的 aud，对方验签时核对。不写就用连接名。", "examples": ["oa"] },
         "claims": {
           "type": "array",
-          "items": { "enum": ["dept", "roles", "idp_sub"] },
+          "items": { "enum": ["dept", "roles", "idp_sub", "departments", "ext_id", "fields"] },
           "description": "只用于 ee_jwt：除了 id、用户名、姓名、邮箱，还带哪些员工信息。用不上就不要写。"
         },
         "hint": { "$ref": "#/$defs/text", "description": "只用于 user_secret：告诉员工这个凭据去哪里拿。" },

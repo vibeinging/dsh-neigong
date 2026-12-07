@@ -12,6 +12,7 @@ export interface ToolCaller {
   hasTool(serverName: string): boolean
   isReadOnlyTool(serverName: string): boolean
   callTool(serverName: string, args: unknown): Promise<any>
+  waitReady?: () => Promise<void>
 }
 
 export interface WidgetRequest {
@@ -37,6 +38,9 @@ export async function readWidgetData(apps: CatalogApp[], tools: ToolCaller, requ
   const widget = findWidget(apps, request)
   if (!widget?.source) return { error: '目录里没有这个组件' }
   const name = `${widget.source.connection}__${widget.source.tool}`
+  if (!tools.hasTool(name) && tools.waitReady) {
+    await tools.waitReady().catch(() => undefined)
+  }
   if (!tools.hasTool(name)) return { forbidden: true }
   if (!tools.isReadOnlyTool(name)) return { error: '这个数据源不是只读工具，面板不能用它取数' }
   try {
@@ -53,7 +57,8 @@ export async function insertFormRow(apps: CatalogApp[], tools: ToolCaller, reque
   if (!table) return { error: '这个表单没有配置提交到表' }
   const allowed = new Set((widget!.fields ?? []).map(field => field.name))
   const row: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(request.values ?? {})) {
+  for (const [key, rawValue] of Object.entries(request.values ?? {})) {
+    const value = typeof rawValue === 'string' ? rawValue.trim() : rawValue
     if (allowed.has(key) && value !== '' && value !== undefined) row[key] = value
   }
   try {
@@ -73,14 +78,15 @@ export async function writeTableRow(apps: CatalogApp[], tools: ToolCaller, reque
   const action = widget?.type === 'table' && Number.isInteger(request?.action) ? widget.row_actions?.[request.action] : undefined
   const write = action ? rowWriteOf(action) : undefined
   const table = widget?.source?.table
+  const targetApp = typeof widget?.source?.args?.app === 'string' && widget.source.args.app ? widget.source.args.app : request.app
   if (!action || !write || !table || action.table !== table) return { error: '这个按钮不能改表' }
   if (!Number.isInteger(request.id) || request.id <= 0) return { error: '这一行没有编号' }
   try {
     if (write === 'set') {
-      toolValue(await tools.callTool('app__write', { action: 'update', app: request.app, table, id: request.id, row: action.set }))
+      toolValue(await tools.callTool('app__write', { action: 'update', app: targetApp, table, id: request.id, row: action.set }))
       return { ok: true }
     }
-    const args = { action: 'delete', app: request.app, table, ids: [request.id] }
+    const args = { action: 'delete', app: targetApp, table, ids: [request.id] }
     const preview = toolValue(await tools.callTool('app__write', args))
     if (preview?.confirm) toolValue(await tools.callTool('app__write', { ...args, confirm: preview.confirm }))
     return { ok: true }
