@@ -24,6 +24,7 @@ import (
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/openapi"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/secret"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/sign"
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/sqlconn"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/store"
 )
 
@@ -217,6 +218,33 @@ func (s *Server) connClient(ctx context.Context, a *store.Asset, version int, sp
 func (s *Server) discoverTools(ctx context.Context, sp *assetSpec, client *mcp.Client) ([]*store.ConnectionTool, string, error) {
 	var out []*store.ConnectionTool
 	switch sp.Type {
+	case "sql":
+		schemaDesc := "查询已授权只读数据库中的表和视图字段结构"
+		if sp.SQL != nil && len(sp.SQL.AllowedTables) > 0 {
+			schemaDesc += "（白名单表：" + strings.Join(sp.SQL.AllowedTables, ", ") + "）"
+		}
+		queryDesc := "执行只读 SELECT / WITH 查询语句（系统自动加只读事务、超时保护与行数上限"
+		if sp.SQL != nil && sp.SQL.RowScopeColumn != "" {
+			queryDesc += fmt.Sprintf("；强制按 %s 自动行级隔离", sp.SQL.RowScopeColumn)
+		}
+		queryDesc += "）"
+		out = []*store.ConnectionTool{
+			{
+				Name:        "sql_schema",
+				Description: schemaDesc,
+				InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+				ReadOnly:    true,
+				Enabled:     true,
+			},
+			{
+				Name:        "sql_query",
+				Description: queryDesc,
+				InputSchema: json.RawMessage(`{"type":"object","required":["query"],"properties":{"query":{"type":"string","description":"只读 SELECT 或 WITH 查询 SQL，例如 SELECT id, title FROM orders"}}}`),
+				ReadOnly:    true,
+				Enabled:     true,
+			},
+		}
+		return out, "", nil
 	case "desktop":
 		// The document reader runs on the employee device; do not register a server tool.
 		return nil, "", nil
@@ -484,6 +512,17 @@ func (s *Server) validateToolArgs(ctx context.Context, a *store.Asset, t *store.
 			return err
 		}
 		return openapi.ValidateSchemaRequired(t.InputSchema, m)
+	case "sql":
+		if _, err := s.resolveConnIdentity(ctx, a, sp, v); err != nil {
+			return err
+		}
+		if t.Name == "sql_query" {
+			q, _ := m["query"].(string)
+			if _, err := sqlconn.ValidateReadOnlySQL(q); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	return nil
 }
@@ -628,6 +667,57 @@ func (s *Server) doConnectionCall(ctx context.Context, a *store.Asset, t *store.
 			return mcp.TextResult(fmt.Sprintf("HTTP %d\n%s", status, scrubInternalURLs(text)), true), mode, ext, nil
 		}
 		return mcp.TextResult(text, false), mode, ext, nil
+	case "sql":
+		uv, _, err := s.resolveUserVars(ctx, a, sp, v)
+		if err != nil {
+			return nil, mode, ext, err
+		}
+		dsn, err := s.connSecret(ctx, a.ID, sp, nil)
+		if err != nil || strings.TrimSpace(dsn) == "" {
+			if err != nil {
+				return nil, mode, ext, err
+			}
+			return nil, mode, ext, errors.New("受控只读 SQL 连接未配置数据库 DSN 凭据")
+		}
+		var scopeVal string
+		if sp.SQL != nil && sp.SQL.RowScopeColumn != "" {
+			tpl := sp.SQL.RowScopeVar
+			if tpl == "" {
+				tpl = "{{user.department}}"
+			}
+			vars := sign.Vars{User: uv, Session: sessionOf(v), StrictUserVars: v.user != nil}
+			scopeVal, err = sign.Render(tpl, vars)
+			if err != nil {
+				return nil, mode, ext, err
+			}
+			mode = "sql_row_scope"
+		}
+		cfg := sqlConfigFromSpec(sp, scopeVal)
+		switch t.Name {
+		case "sql_schema":
+			info, err := sqlconn.IntrospectSchema(ctx, dsn, cfg)
+			if err != nil {
+				return nil, mode, ext, err
+			}
+			raw, _ := json.Marshal(info)
+			return limitMCPResult(mcp.TextResult(string(raw), false), connResultLimit), mode, ext, nil
+		case "sql_query":
+			var m map[string]any
+			if len(args) > 0 {
+				if err := json.Unmarshal(args, &m); err != nil {
+					return nil, mode, ext, errors.New("参数不是 JSON 对象")
+				}
+			}
+			q, _ := m["query"].(string)
+			res, err := sqlconn.ExecuteReadOnlyQuery(ctx, dsn, cfg, q)
+			if err != nil {
+				return mcp.TextResult(err.Error(), true), mode, ext, nil
+			}
+			raw, _ := json.Marshal(res)
+			return limitMCPResult(mcp.TextResult(string(raw), false), connResultLimit), mode, ext, nil
+		default:
+			return nil, mode, ext, fmt.Errorf("未知 SQL 工具 %q", t.Name)
+		}
 	}
 	return nil, mode, ext, errors.New("未知的连接类型")
 }
@@ -842,6 +932,31 @@ func (s *Server) handleConnTest(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	start := time.Now()
+	if sp.Type == "sql" {
+		dsn, derr := s.connSecret(ctx, req.ID, sp, req.Secret)
+		if derr != nil || strings.TrimSpace(dsn) == "" {
+			msg := "请输入只读数据库连接 DSN（postgres://...）"
+			if derr != nil {
+				msg = derr.Error()
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": msg, "latency_ms": time.Since(start).Milliseconds()})
+			return
+		}
+		info, serr := sqlconn.IntrospectSchema(ctx, dsn, sqlConfigFromSpec(sp, ""))
+		if serr != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": serr.Error(), "latency_ms": time.Since(start).Milliseconds()})
+			return
+		}
+		tools, _, _ := s.discoverTools(ctx, sp, nil)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":           true,
+			"tools":        tools,
+			"schema":       info,
+			"instructions": fmt.Sprintf("已连接 PostgreSQL（%s），发现 %d 张只读表/视图。", info.Schema, len(info.Tables)),
+			"latency_ms":   time.Since(start).Milliseconds(),
+		})
+		return
+	}
 	tools, instructions, err := s.discoverTools(ctx, sp, client)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error(), "latency_ms": time.Since(start).Milliseconds()})
@@ -866,4 +981,27 @@ func (s *Server) callerBase(r *http.Request) string {
 		return ""
 	}
 	return base
+}
+
+func sqlConfigFromSpec(sp *assetSpec, rowScopeVal string) sqlconn.Config {
+	cfg := sqlconn.Config{
+		Dialect:       "postgres",
+		Schema:        "public",
+		RowScopeValue: rowScopeVal,
+	}
+	if sp != nil {
+		cfg.TimeoutSec = sp.TimeoutSec
+		if sp.SQL != nil {
+			if sp.SQL.Dialect != "" {
+				cfg.Dialect = sp.SQL.Dialect
+			}
+			if sp.SQL.Schema != "" {
+				cfg.Schema = sp.SQL.Schema
+			}
+			cfg.AllowedTables = sp.SQL.AllowedTables
+			cfg.MaxRows = sp.SQL.MaxRows
+			cfg.RowScopeColumn = sp.SQL.RowScopeColumn
+		}
+	}
+	return cfg
 }

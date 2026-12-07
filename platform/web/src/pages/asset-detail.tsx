@@ -566,7 +566,21 @@ function AssetDetail() {
             <Info label={t("asset.usage")}>{t("asset.usageValue", { uses: a.uses, users: a.users })}</Info>
             {a.kind === "connection" && a.can_manage && (
               <>
-                <Info label={t("connections.type")}>{a.spec.type === "desktop" ? t("connections.typeDesktop") : a.spec.type === "openapi" ? t("connections.typeOpenapi") : t("connections.typeMcp")}</Info>
+                <Info label={t("connections.type")}>{a.spec.type === "desktop" ? t("connections.typeDesktop") : a.spec.type === "sql" ? t("connections.typeSql") : a.spec.type === "openapi" ? t("connections.typeOpenapi") : t("connections.typeMcp")}</Info>
+                {a.spec.type === "sql" && a.spec.sql && (
+                  <>
+                    <Info label={t("connections.sqlSummarySchema")}><span className="font-mono text-xs">{a.spec.sql.schema || "public"}</span></Info>
+                    <Info label={t("connections.sqlSummaryTables")}>
+                      {a.spec.sql.allowed_tables?.length ? <span className="font-mono text-xs">{a.spec.sql.allowed_tables.join(", ")}</span> : t("connections.sqlSummaryAllTables")}
+                    </Info>
+                    <Info label={t("connections.sqlSummaryMaxRows")}>{a.spec.sql.max_rows || 100}</Info>
+                    {a.spec.sql.row_scope_column && (
+                      <Info label={t("connections.sqlSummaryRowScope")}>
+                        <span className="font-mono text-xs">{a.spec.sql.row_scope_column} = {a.spec.sql.row_scope_var || "{{user.department}}"}</span>
+                      </Info>
+                    )}
+                  </>
+                )}
                 {a.spec.extension && (
                   <Info label={t("extensions.from", { identity: "" }).trim()}>
                     <span className="font-mono text-xs break-all">

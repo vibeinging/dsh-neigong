@@ -18,6 +18,7 @@ import (
 
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/rbac"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/registry"
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/sqlconn"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/store"
 )
 
@@ -63,11 +64,12 @@ type assetSpec struct {
 	// 微应用：「它能帮你做什么」的要点，最多 3 条
 	Highlights []string `json:"highlights,omitempty"`
 
-	// 连接：mcp（上游 MCP 服务地址）或 openapi（接口根地址 + 文档）
+	// 连接：mcp（上游 MCP 服务地址）、openapi（接口根地址 + 文档）或 sql（受控只读 SQL）
 	Type         string    `json:"type,omitempty"`
 	URL          string    `json:"url,omitempty"`
 	Auth         *connAuth `json:"auth,omitempty"`
 	OpenAPI      string    `json:"openapi,omitempty"`
+	SQL          *connSQL  `json:"sql,omitempty"`
 	Instructions string    `json:"instructions,omitempty"`
 	TimeoutSec   int       `json:"timeout_seconds,omitempty"`
 	// 连接：员工身份（ee_jwt / user_secret），和上面的共享凭据并存；见 user_identity.go
@@ -125,6 +127,16 @@ type connSign struct {
 type connInject struct {
 	BodyLock  json.RawMessage `json:"body_lock,omitempty"`
 	QueryLock json.RawMessage `json:"query_lock,omitempty"`
+}
+
+// connSQL 是受控只读 SQL 连接（PostgreSQL）的配置；数据库 DSN 凭据通过 secret 加密存储。
+type connSQL struct {
+	Dialect        string   `json:"dialect,omitempty"`
+	Schema         string   `json:"schema,omitempty"`
+	AllowedTables  []string `json:"allowed_tables,omitempty"`
+	MaxRows        int      `json:"max_rows,omitempty"`
+	RowScopeColumn string   `json:"row_scope_column,omitempty"`
+	RowScopeVar    string   `json:"row_scope_var,omitempty"`
 }
 
 func limitRunes(s string, n int) bool { return len([]rune(s)) <= n }
@@ -276,9 +288,26 @@ func validateSpec(kind string, sp *assetSpec) string {
 			*sp = assetSpec{Title: sp.Title, Description: sp.Description, Type: "desktop"}
 			return ""
 		}
-		if sp.Type != "mcp" && sp.Type != "openapi" {
-			return "连接类型只能是 mcp 或 openapi"
+		if sp.Type == "sql" {
+			if msg := validateSQLSpec(sp); msg != "" {
+				return msg
+			}
+			if !limitRunes(sp.Instructions, 2000) {
+				return "使用说明最多 2000 个字符"
+			}
+			if sp.TimeoutSec < 0 || sp.TimeoutSec > 120 {
+				return "超时应在 1–120 秒之间"
+			}
+			sp.URL, sp.OpenAPI, sp.Auth, sp.UserAuth, sp.Extension, sp.Inject, sp.IdentityMap = "", "", nil, nil, nil, nil, nil
+			sp.Body, sp.WhenToUse, sp.ModelInvocable = "", "", nil
+			sp.Persona, sp.Starters, sp.Skills, sp.Connections, sp.Plugins = "", nil, nil, nil, nil
+			sp.Icon, sp.Launch, sp.Workbench, sp.Template = "", "", nil, false
+			return ""
 		}
+		if sp.Type != "mcp" && sp.Type != "openapi" {
+			return "连接类型只能是 mcp、openapi 或 sql"
+		}
+		sp.SQL = nil
 		sp.URL = strings.TrimSpace(sp.URL)
 		if sp.Type == "openapi" && sp.URL == "" && strings.TrimSpace(sp.OpenAPI) != "" {
 			// 没填根地址时用文档里 servers 的第一项，在导入时补上
@@ -555,10 +584,74 @@ func toolAllowed(v viewer, t *store.ConnectionTool) bool {
 	return false
 }
 
+func validateSQLSpec(sp *assetSpec) string {
+	if sp.SQL == nil {
+		sp.SQL = &connSQL{}
+	}
+	sp.SQL.Dialect = strings.ToLower(strings.TrimSpace(sp.SQL.Dialect))
+	if sp.SQL.Dialect == "" {
+		sp.SQL.Dialect = "postgres"
+	}
+	if sp.SQL.Dialect != "postgres" {
+		return "当前受控只读 SQL 仅支持 postgres"
+	}
+	sp.SQL.Schema = strings.TrimSpace(sp.SQL.Schema)
+	if sp.SQL.Schema == "" {
+		sp.SQL.Schema = "public"
+	}
+	if !sqlconn.ValidateIdentifier(sp.SQL.Schema) {
+		return "Schema 名称不合法，只能包含字母、数字和下划线"
+	}
+	if len(sp.SQL.AllowedTables) > 100 {
+		return "允许查询的表名最多 100 个"
+	}
+	cleaned := make([]string, 0, len(sp.SQL.AllowedTables))
+	seen := make(map[string]bool, len(sp.SQL.AllowedTables))
+	for _, raw := range sp.SQL.AllowedTables {
+		tbl := strings.TrimSpace(raw)
+		if tbl == "" {
+			continue
+		}
+		if !sqlconn.ValidateIdentifier(tbl) {
+			return fmt.Sprintf("表名 %q 不合法，只能包含字母、数字和下划线", tbl)
+		}
+		if !seen[tbl] {
+			seen[tbl] = true
+			cleaned = append(cleaned, tbl)
+		}
+	}
+	sp.SQL.AllowedTables = cleaned
+	if sp.SQL.MaxRows < 0 || sp.SQL.MaxRows > 500 {
+		return "最大返回行数应在 1–500 之间"
+	}
+	sp.SQL.RowScopeColumn = strings.TrimSpace(sp.SQL.RowScopeColumn)
+	sp.SQL.RowScopeVar = strings.TrimSpace(sp.SQL.RowScopeVar)
+	if sp.SQL.RowScopeColumn != "" {
+		if !sqlconn.ValidateIdentifier(sp.SQL.RowScopeColumn) {
+			return "行级权限过滤列名不合法，只能包含字母、数字和下划线"
+		}
+		if sp.SQL.RowScopeVar == "" {
+			sp.SQL.RowScopeVar = "{{user.department}}"
+		}
+		if len(sp.SQL.RowScopeVar) > 120 {
+			return "行级权限变量模板过长"
+		}
+	} else {
+		sp.SQL.RowScopeVar = ""
+	}
+	return ""
+}
+
 // connectionPermissionLevel 评估一个连接的保权等级，用于在管理台与审计视图中显式标识共享账号风险。
 func connectionPermissionLevel(sp *assetSpec, tools []*store.ConnectionTool) string {
 	if sp == nil {
 		return ""
+	}
+	if sp.Type == "sql" {
+		if sp.SQL != nil && strings.TrimSpace(sp.SQL.RowScopeColumn) != "" {
+			return "l2_gateway_lock"
+		}
+		return "l1_shared_readonly"
 	}
 	if sp.Type == "desktop" || sp.UserAuth != nil || (sp.IdentityMap != nil && strings.TrimSpace(sp.IdentityMap.ImpersonateHeader) != "") {
 		return "l3_user_identity"

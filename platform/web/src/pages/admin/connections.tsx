@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { FileText, PackageOpen, Plus, Server, SlidersHorizontal } from "lucide-react";
+import { Database, FileText, PackageOpen, Plus, Server, SlidersHorizontal, Sparkles } from "lucide-react";
 import { api, type HubAsset } from "../../lib/api";
 import { useApi } from "../../lib/use-api";
 import { useAuth } from "../../lib/auth";
@@ -12,6 +12,7 @@ import { ScopeDialog, useScopeOptions } from "../../components/scope-dialog";
 import { Badge, Button, Card, Notice, PageHeader, Empty, Toggle } from "../../components/ui";
 import { EeJwtKeysCard, PermissionLevelBadge } from "../../components/connection-identity";
 import { InstallExtensionButton } from "../../components/extension-install";
+import { openAdminAssistant } from "../../components/admin-assistant";
 
 const DEMO_CONN_READONLY_MSG = "当前为公开体验环境，暂不开放新增连接；3 分钟私有部署后即可接入任意企业内部系统。";
 
@@ -113,6 +114,35 @@ export default function AdminConnections() {
           {t("asset.howConnection", { server: info.data.server_name, slug: "<…>" })}
         </p>
       )}
+      <Card className="mb-6 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-[15px] font-semibold text-neutral-900">{t("connections.adaptiveTitle")}</h2>
+            <p className="mt-1 text-sm text-neutral-600">{t("connections.adaptiveDesc")}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" onClick={() => (isDemo ? showDemoReadOnly() : navigate("/assets/new?kind=connection&type=sql"))}>
+              <Database size={14} /> {t("connections.adaptiveQuickSql")}
+            </Button>
+            <Button size="sm" onClick={() => openAdminAssistant(t("connections.adaptiveAskPrompt"))}>
+              <Sparkles size={14} /> {t("connections.adaptiveAskBtn")}
+            </Button>
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {([
+            ["connections.adaptiveP1Title", "connections.adaptiveP1Desc"],
+            ["connections.adaptiveP2Title", "connections.adaptiveP2Desc"],
+            ["connections.adaptiveP3Title", "connections.adaptiveP3Desc"],
+            ["connections.adaptiveP4Title", "connections.adaptiveP4Desc"],
+          ] as const).map(([titleKey, descKey]) => (
+            <div key={titleKey} className="rounded-lg border border-neutral-100 bg-neutral-50/70 p-3">
+              <div className="text-xs font-semibold text-neutral-900">{t(titleKey)}</div>
+              <p className="mt-1 text-xs leading-relaxed text-neutral-600">{t(descKey)}</p>
+            </div>
+          ))}
+        </div>
+      </Card>
       <section className="mb-6">
         <div className="mb-3">
           <h2 className="text-[15px] font-semibold text-neutral-900">{t("connections.docSectionTitle")}</h2>
@@ -248,7 +278,7 @@ export default function AdminConnections() {
                           {c.spec.extension && <span className="ml-2">{c.spec.extension.id}@{c.spec.extension.version}</span>}
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-neutral-700">{c.spec.type === "desktop" ? t("connections.typeDesktop") : c.spec.type === "openapi" ? t("connections.typeOpenapi") : t("connections.typeMcp")}</td>
+                      <td className="px-5 py-3 text-neutral-700">{c.spec.type === "desktop" ? t("connections.typeDesktop") : c.spec.type === "sql" ? t("connections.typeSql") : c.spec.type === "openapi" ? t("connections.typeOpenapi") : t("connections.typeMcp")}</td>
                       <td className="px-5 py-3">
                         <PermissionLevelBadge level={c.permission_level} />
                       </td>

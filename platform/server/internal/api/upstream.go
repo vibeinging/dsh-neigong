@@ -377,7 +377,7 @@ func deepMergeLocked(lock, model map[string]any) map[string]any {
 // connSecret 从 connHeader 里抽出的解密链：优先命名共享凭据，回退 assets.secret_enc；
 // override 用于表单里改凭据时的试连。signature/bearer/header 三种模式共用。
 func (s *Server) connSecret(ctx context.Context, assetID int64, sp *assetSpec, override *string) (string, error) {
-	if sp.Auth == nil || sp.Auth.Type == "none" {
+	if sp.Type != "sql" && (sp.Auth == nil || sp.Auth.Type == "none") {
 		return "", nil
 	}
 	if override != nil {

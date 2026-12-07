@@ -1047,9 +1047,17 @@ export interface AssetSpec {
   skills?: string[];
   connections?: string[];
   plugins?: string[];
-  type?: "mcp" | "openapi" | "desktop";
+  type?: "mcp" | "openapi" | "sql" | "desktop";
   url?: string;
   auth?: { type: "none" | "bearer" | "header" | "signature"; header?: string; shared_name?: string; sign?: { sign_header?: string; signature: string; digest?: string; headers?: Record<string, string> } };
+  sql?: {
+    dialect?: "postgres";
+    schema?: string;
+    allowed_tables?: string[];
+    max_rows?: number;
+    row_scope_column?: string;
+    row_scope_var?: string;
+  };
   inject?: { body_lock?: unknown; query_lock?: unknown };
   /** 连接：员工身份，和共享凭据并存 */
   user_auth?: UserAuth;

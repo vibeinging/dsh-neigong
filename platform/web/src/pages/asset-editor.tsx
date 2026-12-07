@@ -89,6 +89,11 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
   const [bodyLockDraft, setBodyLockDraft] = useState<string | null>(null);
   const [queryLockDraft, setQueryLockDraft] = useState<string | null>(null);
   const [signHeadersDraft, setSignHeadersDraft] = useState<string | null>(null);
+  const [sqlTablesDraft, setSqlTablesDraft] = useState<string | null>(null);
+  const isSql = spec.type === "sql";
+  const sqlCfg = spec.sql ?? { dialect: "postgres" as const, schema: "public", max_rows: 100 };
+  const patchSql = (p: Partial<NonNullable<AssetSpec["sql"]>>) => set({ sql: { dialect: "postgres", schema: sqlCfg.schema || "public", ...sqlCfg, ...p } });
+  const sqlTablesValue = sqlTablesDraft ?? (sqlCfg.allowed_tables ?? []).join(", ");
   const patchInject = (key: "body_lock" | "query_lock", val: unknown) => {
     const next: { body_lock?: unknown; query_lock?: unknown } = { ...(spec.inject ?? {}) };
     if (val === undefined) delete next[key];
@@ -108,12 +113,64 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
       return true;
     }
   };
-  const bodyLockInvalid = isInvalidJsonObject(bodyLockValue);
-  const queryLockInvalid = isInvalidJsonObject(queryLockValue);
-  const signHeadersInvalid = auth.type === "signature" && !ext && isInvalidJsonObject(signHeadersValue);
+  const bodyLockInvalid = !isSql && isInvalidJsonObject(bodyLockValue);
+  const queryLockInvalid = !isSql && isInvalidJsonObject(queryLockValue);
+  const signHeadersInvalid = !isSql && auth.type === "signature" && !ext && isInvalidJsonObject(signHeadersValue);
   useEffect(() => {
     onJsonError?.(bodyLockInvalid || queryLockInvalid || signHeadersInvalid);
   }, [bodyLockInvalid, queryLockInvalid, signHeadersInvalid, onJsonError]);
+  if (isSql) {
+    return (
+      <>
+        <Notice>{t("connections.sqlSafetyNote")}</Notice>
+        <Field label={t("connections.sqlDsn")} hint={t("connections.sqlDsnHint")}>
+          <PasswordInput
+            label={t("connections.sqlDsn")}
+            className={cx(inputCls, "font-mono")}
+            autoComplete="new-password"
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+            placeholder={secretHint ? t("connections.secretSet", { hint: secretHint }) : "postgres://readonly:***@10.0.0.10:5432/erp?sslmode=disable"}
+          />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t("connections.sqlSchema")}>
+            <input className={cx(inputCls, "font-mono")} value={sqlCfg.schema ?? "public"} onChange={(e) => patchSql({ schema: e.target.value })} placeholder="public" />
+          </Field>
+          <Field label={t("connections.sqlMaxRows")}>
+            <input className={cx(inputBase, "w-28")} type="number" min={1} max={500} value={sqlCfg.max_rows ?? 100} onChange={(e) => patchSql({ max_rows: Number(e.target.value) })} />
+          </Field>
+        </div>
+        <Field label={t("connections.sqlAllowedTables")}>
+          <input
+            className={cx(inputCls, "font-mono")}
+            value={sqlTablesValue}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setSqlTablesDraft(raw);
+              patchSql({ allowed_tables: raw.split(",").map((s) => s.trim()).filter(Boolean) });
+            }}
+            onBlur={() => setSqlTablesDraft(null)}
+            placeholder="legacy_po_view, v_supplier_summary"
+          />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t("connections.sqlRowScopeCol")} hint={t("connections.sqlRowScopeHint")}>
+            <input className={cx(inputCls, "font-mono")} value={sqlCfg.row_scope_column ?? ""} onChange={(e) => patchSql({ row_scope_column: e.target.value })} placeholder="department" />
+          </Field>
+          <Field label={t("connections.sqlRowScopeVar")}>
+            <input className={cx(inputCls, "font-mono")} value={sqlCfg.row_scope_var ?? ""} onChange={(e) => patchSql({ row_scope_var: e.target.value })} placeholder="{{user.department}}" />
+          </Field>
+        </div>
+        <Field label={t("connections.instructions")} hint={t("connections.instructionsHint")}>
+          <textarea className={cx(textareaCls, "h-20")} value={spec.instructions ?? ""} onChange={(e) => set({ instructions: e.target.value })} />
+        </Field>
+        <Field label={t("connections.timeout")}>
+          <input className={cx(inputBase, "w-24")} type="number" min={1} max={120} value={spec.timeout_seconds ?? 30} onChange={(e) => set({ timeout_seconds: Number(e.target.value) })} />
+        </Field>
+      </>
+    );
+  }
   return (
     <>
       {ext && (
@@ -413,7 +470,14 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
   const owner = ownerDepartment(directory.data, department);
   const dedicatedLink = !editing && kind === "app" && params.get("entry") === "expert";
   const canManage = kind === "connection" ? can("connections.manage") : can("plugins.manage");
-  const [spec, setSpec] = useState<AssetSpec>(() => ({ ...emptySpec(kind), ...(dedicatedLink ? { launch: "dedicated" as const } : {}) }));
+  const initialConnType = !editing && kind === "connection" ? params.get("type") : null;
+  const [spec, setSpec] = useState<AssetSpec>(() => ({
+    ...emptySpec(kind),
+    ...(dedicatedLink ? { launch: "dedicated" as const } : {}),
+    ...(initialConnType === "openapi" || initialConnType === "sql" || initialConnType === "mcp"
+      ? { type: initialConnType, ...(initialConnType === "sql" ? { sql: { dialect: "postgres", schema: "public", max_rows: 100 } } : {}) }
+      : {}),
+  }));
   // 工作台在编辑框里是 JSON 文字，提交时再解析
   const [wbText, setWbText] = useState("");
   const [tablesText, setTablesText] = useState("");
@@ -506,6 +570,23 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
         };
       case "connection":
         if (spec.type === "desktop") return { ...base, type: "desktop" };
+        if (spec.type === "sql") {
+          const col = spec.sql?.row_scope_column?.trim();
+          const tables = (spec.sql?.allowed_tables ?? []).map((x) => x.trim()).filter(Boolean);
+          return {
+            ...base,
+            type: "sql",
+            sql: {
+              dialect: "postgres",
+              schema: spec.sql?.schema?.trim() || "public",
+              ...(tables.length > 0 ? { allowed_tables: tables } : {}),
+              ...(spec.sql?.max_rows ? { max_rows: spec.sql.max_rows } : {}),
+              ...(col ? { row_scope_column: col, row_scope_var: spec.sql?.row_scope_var?.trim() || "{{user.department}}" } : {}),
+            },
+            instructions: spec.instructions,
+            timeout_seconds: spec.timeout_seconds,
+          };
+        }
         return {
           ...base,
           type: spec.type,
@@ -703,9 +784,11 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
                 if (type === "desktop" && !editing) {
                   setSlug("feishu-docs");
                   set({ type, title: t("editor.feishuDocs") });
+                } else if (type === "sql") {
+                  set({ type, sql: spec.sql ?? { dialect: "postgres", schema: "public", max_rows: 100 } });
                 } else set({ type });
               }} options={[
-                { value: "mcp", label: t("connections.typeMcp") }, { value: "openapi", label: t("connections.typeOpenapi") },
+                { value: "mcp", label: t("connections.typeMcp") }, { value: "openapi", label: t("connections.typeOpenapi") }, { value: "sql", label: t("connections.typeSql") },
                 ...(!editing || ["feishu-docs", "tencent-docs"].includes(slug) ? [{ value: "desktop" as const, label: t("connections.typeDesktop") }] : []),
               ]} />
             </Field>}

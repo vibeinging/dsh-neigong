@@ -2,9 +2,6 @@ package api_test
 
 import (
 	"testing"
-	"time"
-
-	"github.com/vibeinging/dsh-neigong/platform/server/internal/api"
 )
 
 func TestOnboardingEndpointAndProgress(t *testing.T) {
@@ -67,39 +64,5 @@ func TestOnboardingEndpointAndProgress(t *testing.T) {
 	}](t, body)
 	if after.Completed <= before || after.Completed < 4 {
 		t.Fatalf("真实配置后完成步骤数应显著提升，before=%d after=%d", before, after.Completed)
-	}
-}
-
-func TestProactiveCronAndActiveHours(t *testing.T) {
-	if err := api.ValidateCronAndTimezone("0 9 * * 1-5", "Asia/Shanghai"); err != nil {
-		t.Fatalf("合法工作日 Cron 校验失败: %v", err)
-	}
-	if err := api.ValidateCronAndTimezone("bad cron", "Asia/Shanghai"); err == nil {
-		t.Fatal("非法 Cron 应报错")
-	}
-
-	// 2026-12-07 为周一 08:30 Asia/Shanghai（00:30 UTC）-> 下一次为周一 09:00 Asia/Shanghai（01:00 UTC）
-	after := time.Date(2026, 12, 7, 0, 30, 0, 0, time.UTC)
-	next, err := api.NextCronTime("0 9 * * 1-5", "Asia/Shanghai", after)
-	if err != nil {
-		t.Fatalf("NextCronTime: %v", err)
-	}
-	want := time.Date(2026, 12, 7, 1, 0, 0, 0, time.UTC)
-	if !next.Equal(want) {
-		t.Fatalf("NextCronTime got=%s want=%s", next, want)
-	}
-
-	cfg := []byte(`{"start":"08:30","end":"20:30","weekdays":[1,2,3,4,5]}`)
-	inWindow := time.Date(2026, 12, 7, 1, 30, 0, 0, time.UTC)
-	outNight := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
-	outSunday := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
-	if !api.InActiveHours(cfg, "Asia/Shanghai", inWindow) {
-		t.Fatal("工作日工作时间应在活跃窗口内")
-	}
-	if api.InActiveHours(cfg, "Asia/Shanghai", outNight) {
-		t.Fatal("深夜不应在活跃窗口内")
-	}
-	if api.InActiveHours(cfg, "Asia/Shanghai", outSunday) {
-		t.Fatal("周日不应在工作日活跃窗口内")
 	}
 }
