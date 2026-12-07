@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Tip } from "@/components/tip";
 import { CommandPalette, useHashFocus, useSearchShortcut } from "./command-palette";
 import { DemoBar } from "./demo-site";
-import { AdminAssistantPanel } from "./admin-assistant";
+import { AdminAssistantPanel, OPEN_ASSISTANT_EVENT } from "./admin-assistant";
 
 
 /** 个别页面在侧边栏上的附加状态（计数、已关闭、按设置隐藏），按 page_key 挂接。 */
@@ -223,7 +223,12 @@ export function AppLayout() {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onOpenEvent = () => setAssistantOpen(true);
+    window.addEventListener(OPEN_ASSISTANT_EVENT, onOpenEvent);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpenEvent);
+    };
   }, [toggleAssistant]);
   // 用块体：新版浏览器的 scrollTo 会返回 Promise，被当成 effect 的清理函数会报错
   useEffect(() => {

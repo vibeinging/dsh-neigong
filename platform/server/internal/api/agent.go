@@ -162,6 +162,7 @@ var agentExcluded = map[string]string{
 	"DELETE /api/admin/im/bindings/{id}":                  "解除 IM 身份绑定由管理员在网页操作",
 	"GET /api/me/im/bind/{code}":                          "IM 自助绑定确认页由员工本人在浏览器打开",
 	"POST /api/me/im/bind/{code}":                         "IM 自助绑定必须由员工本人在浏览器登录确认，Agent 不能代绑",
+	"GET /api/admin/onboarding":                           "管理台首页引导进度体检由网页渲染展示",
 	"GET /api/admin/report/monthly":                       "月度报告是给人看的可打印网页；同样的数据 Agent 用 ent_stats 读",
 	"PUT /api/admin/report/params":                        "报告的估算参数由管理员在报告页上调",
 	"POST /api/admin/login":                               "管理后台登录由人完成",

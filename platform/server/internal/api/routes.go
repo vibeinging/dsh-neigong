@@ -415,8 +415,9 @@ func (s *Server) routes() []route {
 		prm("DELETE /api/admin/agent-releases/{id}", s.handleDeleteAgentRelease, rbac.DistributionManage),
 		pub("/mcp", s.handleMCP),
 
-		// 管理员向导：首次部署清单、日常巡检、审核时读内容、连接申请
+		// 管理员向导：首次部署清单、Day-1 实时就绪体检、日常巡检、审核时读内容、连接申请
 		prm("GET /api/admin/setup-status", s.handleSetupStatus, rbac.SettingsManage),
+		prm("GET /api/admin/onboarding", s.handleAdminOnboarding, rbac.DashboardView, rbac.SettingsManage, rbac.ConnectionsManage, rbac.UsersManage, rbac.UsersView, rbac.PluginsManage, rbac.ProvidersManage, rbac.UpstreamManage),
 		prm("GET /api/admin/attention", s.handleAttention, rbac.DashboardView, rbac.PluginsManage, rbac.ConnectionsManage, rbac.QuotasManage, rbac.UsersManage, rbac.UsersView, rbac.UpstreamManage, rbac.ProvidersManage),
 		prm("GET /api/admin/review/inspect", s.handleInspectPackage, rbac.PluginsManage),
 		prm("GET /api/admin/hub/inspect", s.handleInspectAsset, rbac.PluginsManage, rbac.ConnectionsManage),

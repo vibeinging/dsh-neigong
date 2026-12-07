@@ -1825,6 +1825,7 @@ export const api = {
 
   /** tz 为本地时区相对 UTC 的分钟数（东八区 480），按本地日期分天。 */
   stats: (days: number, groupBy?: "token") => request<Stats>("GET", `/api/admin/stats?days=${days}&tz=${-new Date().getTimezoneOffset()}${groupBy ? `&group_by=${groupBy}` : ""}`),
+  adminOnboarding: () => request<OnboardingStatus>("GET", "/api/admin/onboarding"),
   myOverview: () => request<MyOverview>("GET", "/api/me/overview"),
   audit: (q: AuditQuery = {}) => {
     const params = new URLSearchParams();
@@ -2177,6 +2178,21 @@ export interface IMUserBinding {
   source: "auto" | "bind_code" | "admin";
   created_at: string;
   updated_at: string;
+}
+
+export interface OnboardingStep {
+  key: string;
+  done: boolean;
+  detail: string;
+  target_page: string;
+  assistant_prompt: string;
+}
+
+export interface OnboardingStatus {
+  completed: number;
+  total: number;
+  percent: number;
+  steps: OnboardingStep[];
 }
 
 export interface IMBindCodeInfo {

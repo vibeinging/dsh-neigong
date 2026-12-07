@@ -539,6 +539,13 @@ function readSavedPanelWidth(): number {
   return DEFAULT_PANEL_WIDTH;
 }
 
+export const OPEN_ASSISTANT_EVENT = "dsh-neigong:open-assistant";
+
+export function openAdminAssistant(prompt?: string) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(OPEN_ASSISTANT_EVENT, { detail: { prompt: prompt ?? "" } }));
+}
+
 export function AdminAssistantPanel({
   open,
   onOpenChange,
@@ -620,6 +627,32 @@ export function AdminAssistantPanel({
       abortMapRef.current.clear();
     };
   }, []);
+
+  useEffect(() => {
+    const onOpenAssistant = (e: Event) => {
+      const prompt = (e as CustomEvent<{ prompt?: string }>).detail?.prompt?.trim() ?? "";
+      if (!prompt) return;
+      setView("chat");
+      const cur = tabsRef.current;
+      const blank = cur.find(
+        (tb) => tb.sessionId === null && tb.messages.length === 0 && !tb.sending && !tb.draft.trim() && !tb.attachedFile,
+      );
+      if (blank) {
+        setTabs((prev) => prev.map((tb) => (tb.key === blank.key ? { ...tb, draft: prompt, error: "" } : tb)));
+        setActiveTabKey(blank.key);
+      } else {
+        const next: AssistantTabState = {
+          ...makeBlankTab(status?.default_model || ""),
+          draft: prompt,
+        };
+        setTabs((prev) => [...prev, next]);
+        setActiveTabKey(next.key);
+      }
+      requestAnimationFrame(() => inputRef.current?.focus());
+    };
+    window.addEventListener(OPEN_ASSISTANT_EVENT, onOpenAssistant);
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpenAssistant);
+  }, [status?.default_model]);
 
   const startResizeDrag = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {

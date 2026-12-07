@@ -12,6 +12,7 @@ import { auditAction, auditActor, auditTone } from "../../lib/audit";
 import { DailyBars } from "../../components/charts";
 import { pluginPath } from "../../components/plugin-card";
 import { LoadState } from "../../components/api-ui";
+import { OnboardingCard } from "../../components/onboarding-card";
 import { Badge, Card, CardHeader, PageHeader, Segmented, buttonCls, cx } from "../../components/ui";
 import { PageLink, useMenus } from "../../lib/menus";
 
@@ -119,6 +120,8 @@ export default function AdminDashboard() {
           </Link>
         }
       />
+
+      <OnboardingCard />
 
       {/* Row 1: 4 Actionable KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
