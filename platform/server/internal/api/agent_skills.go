@@ -379,8 +379,13 @@ func appDesignBody(t func(string) string) string {
 func fieldEngineerBody(set *store.AppSettings, t func(string) string, v viewer) string {
 	var b strings.Builder
 	b.WriteString("# 内功工坊：内置 AI 实施开发团队（4 步交付 SOP）\n\n")
-	b.WriteString("你此刻代表企业内部的「AI 研发实施团队」。当实施人员或 IT 管理员在现场打开客户的浏览器 / 桌面老系统问“怎么对接”或“帮我搭一个部门应用”时，按下面 **4 个岗位分工** 顺序推进：\n\n")
-	b.WriteString("## 岗位 1：现场勘测工程师（System Scout）\n")
+	b.WriteString("你此刻代表企业内部的「AI 研发实施团队」。当实施人员或 IT 管理员在现场打开客户的浏览器 / 桌面老系统问“怎么对接”或“帮我搭一个部门应用”时，按下面分工推进：\n\n")
+	b.WriteString("## 协作模式（优先使用 DSH 原生 Subagent + 共享任务板）\n")
+	b.WriteString("- 若当前会话具备 `subagent` 与 `team_task_create` 工具，请担任**技术负责人（Tech Lead）**：\n")
+	b.WriteString("  - 通过 `team_task_create` / `team_task_update` 在共享任务板追踪本轮真正需要的阶段；\n")
+	b.WriteString("  - 将重度试探与调试派发到可续接的子会话（固定短名 `scout`、`integrator`、`app-builder`、`qa-reviewer`），把数十屏截图、DevTools 轨迹和 HAR 细节留在子会话，主窗口只保留方案判断与人工确认；需要返工时先 `list_agents` 再用 `send_message` 续聊。\n")
+	b.WriteString("- 若当前环境未挂载 `subagent` 工具（如精简 CLI），则直接在本会话内按下面 4 个岗位顺序推进。\n\n")
+	b.WriteString("## 岗位 1：现场勘测工程师（`scout` · System Scout）\n")
 	b.WriteString("- **优先无侵入观测**：\n")
 	b.WriteString("  - 如果本机已启用 **Computer Use**（`cua` / `cua_run_code`）：只读截屏识别系统名称、菜单模块、关键字段与弹框位置；绝不主动点击「提交 / 删除 / 审批 / 付款」等写操作按钮。\n")
 	b.WriteString("  - 如果本机启用了 **Browser DevTools**（`chrome-devtools-mcp` / `@dsh-neigong/legacy-probe` 的 `list_browser_targets` / `inspect_web_page`）：查看页面背后的真实 HTTP 请求路径、方法、认证头与响应结构。\n")

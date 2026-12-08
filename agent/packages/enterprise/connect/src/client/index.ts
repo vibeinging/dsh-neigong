@@ -9,11 +9,13 @@ import { z } from 'zod'
 import type { OverviewSnapshot } from '../overview.js'
 import { EnterpriseHeaderView, EnterprisePanelView, enterpriseTabKind, registerEnterpriseStatus, type DoctorViewData } from '../status-view.js'
 import { registerApps } from '../apps-client.js'
+import { registerBuilderStudio } from '../builder-studio-client.js'
 import { registerWorkbench } from '../workbench-client.js'
 import { registerVotes } from '../votes.js'
 import { registerEntSave } from '../ee-save.js'
 import { registerServerSettings, settingsSectionId } from '../settings-view.js'
 import { registerTurnWrites } from '../turn-writes-client.js'
+import { createWebOpener } from '../web-link.js'
 import { EnterpriseIdentity } from './account-identity.js'
 import { EnterpriseModelsSettings } from './model-settings.js'
 
@@ -70,6 +72,15 @@ const clientRemote = createTypertRemoteInfo({
     'dshEnt/insertFormRow': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/writeTableRow': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/vote': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/builderCapabilities': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/builderProjects': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/createBuilderProject': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/updateBuilderProject': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/deleteBuilderProject': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/builderLabel': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/builderDeliverables': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/builderWidgetData': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/submitBuilderApp': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
   },
 }, z)
 
@@ -93,11 +104,13 @@ function createOverviewStore(remote: any) {
   let checking = false
   let nextStatusCheck = 0
   const listeners = new Set<() => void>()
+  const overviewListeners = new Set<(snap: OverviewSnapshot) => void>()
   const loginListeners = new Set<(owner: string) => void>()
   const update = (patch: Partial<OverviewSnapshot>) => {
     const oldOwner = snapshot.data?.me.owner
     snapshot = { ...snapshot, ...patch }
     for (const listener of listeners) listener()
+    for (const listener of overviewListeners) listener(snapshot)
     if (oldOwner !== snapshot.data?.me.owner) for (const listener of loginListeners) listener(snapshot.data?.me.owner ?? '')
   }
   /** quiet：后台轮询用，不把界面切到「忙」，免得按钮每 5 秒闪一下。 */
@@ -169,6 +182,10 @@ function createOverviewStore(remote: any) {
     loginListeners.add(listener)
     return () => { loginListeners.delete(listener) }
   }
+  const onOverview = (listener: (snap: OverviewSnapshot) => void) => {
+    overviewListeners.add(listener)
+    return () => { overviewListeners.delete(listener) }
+  }
   const reset = () => {
     revision++
     inflight = undefined
@@ -176,7 +193,7 @@ function createOverviewStore(remote: any) {
     update({ data: undefined, failed: false, failure: undefined })
     return refresh()
   }
-  return { use, refresh: () => refresh(), snapshot: () => snapshot, reset, pollLogin, onLogin }
+  return { use, refresh: () => refresh(), snapshot: () => snapshot, reset, pollLogin, onLogin, onOverview }
 }
 
 function quotaKey({ data }: OverviewSnapshot) {
@@ -366,6 +383,22 @@ export async function apply(ctx: any): Promise<void> {
     })
     const workbench = registerWorkbench(ctx, { remote, unwrapRemote, ownerNow: apps.ownerNow, appsNow: apps.appsNow, appsLoaded: apps.appsLoaded, loadApps: apps.loadApps, subscribeApps: apps.subscribeApps })
     apps.setWorkbenchOpener(workbench.openWorkbench)
+    registerBuilderStudio(ctx, {
+      remote,
+      unwrapRemote,
+      useOverview,
+      snapshotOverview: overview.snapshot,
+      onOverview: (listener) => {
+        if (!overview.snapshot().data) void overview.refresh()
+        return overview.onOverview(listener)
+      },
+      openWeb: createWebOpener(remote, unwrapRemote),
+      openCapabilities: () => {
+        const nav = typeof ctx.get === 'function' ? ctx.get('pluginNavigation') as { openTab?: (id: string) => void } | undefined : undefined
+        if (nav?.openTab) nav.openTab('installed')
+        else try { ctx.layout?.selectPanel?.('plugins') } catch { /* ignore */ }
+      },
+    })
     registerVotes(ctx, remote, unwrapRemote)
     registerEntSave(ctx)
     // 一轮末尾的「已留痕」提示不能拖死后面的功能：宿主没有这个槽位时 inject 会一直等着，不会抛错

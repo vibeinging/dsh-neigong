@@ -81,8 +81,8 @@ func TestFieldEngineerCapabilityGateAndMultiProtocolConnect(t *testing.T) {
 	if !slices.Contains(engCli.catalog().skillNames(), "ent-field-engineer") {
 		t.Fatalf("实施工程师应可见 ent-field-engineer 技能: %v", engCli.catalog().skillNames())
 	}
-	if sCode, sBody, _ := engCli.do("GET", "/api/agent/skills/ent-field-engineer", nil, nil); sCode != 200 || !strings.Contains(string(sBody), "ent_connect") {
-		t.Fatalf("读取 ent-field-engineer 失败: %d %s", sCode, sBody)
+	if sCode, sBody, _ := engCli.do("GET", "/api/agent/skills/ent-field-engineer", nil, nil); sCode != 200 || !strings.Contains(string(sBody), "ent_connect") || !strings.Contains(string(sBody), "subagent") || !strings.Contains(string(sBody), "team_task_create") {
+		t.Fatalf("读取 ent-field-engineer 失败或缺少协作指引: %d %s", sCode, sBody)
 	}
 
 	// 3. 若配置了本地测试 Postgres，端到端验证 ent_connect replay + create + ent_hub validate SQL 微应用

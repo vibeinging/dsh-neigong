@@ -23,19 +23,12 @@ import { readCapabilityCatalog, readConnections, requestAccess } from './capabil
 import { MeetingCLI } from './meeting-cli.js'
 import { registerDocumentConnectors } from './document-connectors.js'
 import { registerExpertSessions } from './expert-sessions.js'
+import { registerBuilderSessions } from './builder-sessions.js'
 import type { DshContext, PluginConfig } from './dsh.js'
 import type { JsonValue } from './types.js'
 
 export const name = 'dsh-enterprise-connect'
-export const inject = {
-  skills: { required: true },
-  tools: { required: true },
-  credentials: { required: false },
-  commands: { required: false },
-  systemPrompt: { required: false },
-  sessionController: { required: false },
-  pluginManager: { required: false },
-}
+export const inject = ['skills', 'tools'] as const
 
 export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
   const config = normalizeConfig(input)
@@ -54,6 +47,8 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
   })
   ctx.provide('enterpriseModelGateway', modelGateway(http, config.version))
   bridge.registerLocal('ent_plugins.upload', args => uploadPackage(http, args))
+  let builderGuard: ((exec: any, next: () => Promise<unknown>) => Promise<unknown>) | undefined
+  ctx.on('tools/pre-execute', (exec: any, next: () => Promise<unknown>) => (builderGuard ? builderGuard(exec, next) : next()))
   registerApproval(ctx, bridge)
 
   ctx.effect(async () => {
@@ -103,6 +98,8 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
     const meetings = new MeetingCLI(path.join(dshHome(), 'dsh-ent', 'personal-meetings'))
     ctx.effect(() => () => meetings.dispose())
     const experts = registerExpertSessions(ctx, config, http, meetings)
+    const builder = registerBuilderSessions(ctx, config, http, bridge)
+    builderGuard = builder.preExecuteGuard
     const documentConnection = registerDocumentConnectors(ctx, http, meetings, experts.binding, sessions.binding,
       async () => (await skillsReady).documentSources(),
       (sessionId, record) => writes.record(sessionId, record))
@@ -124,9 +121,21 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
         const current = await directory()
         return { ...current, bindings: sessions.bindings(current.owner).list() }
       },
-      appSessionOwner: id => experts.label(id)?.owner ?? sessions.ownerOf(id),
+      appSessionOwner: id => experts.label(id)?.owner ?? (builder.ownerOf(id) || sessions.ownerOf(id)),
       openAppSession: request => sessions.open(request),
       appSessionMatches: async ({ name, sessionId }) => sessionMatches((await directory()).owner, name, sessionId),
+      builderCapabilities: () => builder.capabilities() as unknown as Promise<JsonValue>,
+      builderProjects: () => builder.list() as unknown as Promise<JsonValue>,
+      createBuilderProject: request => builder.create(request) as unknown as Promise<JsonValue>,
+      updateBuilderProject: request => builder.update(request) as unknown as Promise<JsonValue>,
+      deleteBuilderProject: request => builder.remove(request) as unknown as Promise<JsonValue>,
+      builderLabel: async ({ sessionId }) => {
+        await builder.flush(sessionId)
+        return builder.label(sessionId) as unknown as JsonValue
+      },
+      builderDeliverables: request => builder.deliverables(request) as unknown as Promise<JsonValue>,
+      builderWidgetData: request => builder.widgetData(request) as unknown as Promise<JsonValue>,
+      submitBuilderApp: request => builder.submitApp(request) as unknown as Promise<JsonValue>,
       readCapabilities: () => readCapabilityCatalog(http, config),
       meetingConnection: request => experts.meetingConnection(request),
       documentConnection: request => documentConnection(request) as unknown as Promise<JsonValue>,

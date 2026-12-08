@@ -530,45 +530,20 @@ it('shows zero-blank onboarding cards when apps are empty and routes actions cle
   expect(browse).toHaveBeenCalledTimes(2)
 })
 
-it('shows Built-in AI Field Engineering Team panel only for authorized implementers and launches missions', async () => {
+it('keeps EmployeeWorkbench purely focused on employee productivity without engineering studio cards', async () => {
   localStorage.clear()
-  const launchFieldEngineer = vi.fn(async () => {})
-
-  const normal = render(<EmployeeWorkbench
+  const page = render(<EmployeeWorkbench
     owner="emp-normal"
     username="李员工"
     apps={[]}
     appsLoading={false}
     appsFailed={false}
-    isFieldEngineer={false}
-    launchFieldEngineer={launchFieldEngineer}
     read={async () => ({ me: { owner: 'emp-normal' }, activity: null, authored: null })}
     refreshApps={vi.fn()}
     launch={vi.fn(async () => '')}
     browse={vi.fn()}
   />)
-  await normal.findByText('本机文件就地分析')
-  expect(normal.queryByText('内功工坊 · 内置 AI 实施开发团队')).toBeNull()
-  expect(normal.queryByRole('button', { name: /AI 实施团队/ })).toBeNull()
-  normal.unmount()
-
-  const eng = render(<EmployeeWorkbench
-    owner="emp-eng"
-    username="陈实施"
-    apps={[]}
-    appsLoading={false}
-    appsFailed={false}
-    isFieldEngineer
-    launchFieldEngineer={launchFieldEngineer}
-    read={async () => ({ me: { owner: 'emp-eng' }, activity: null, authored: null })}
-    refreshApps={vi.fn()}
-    launch={vi.fn(async () => '')}
-    browse={vi.fn()}
-  />)
-  expect(await eng.findByText('内功工坊 · 内置 AI 实施开发团队')).toBeTruthy()
-  fireEvent.click(eng.getByText('看屏对接当前系统'))
-  fireEvent.click(eng.getByText('接入接口 / 只读库'))
-  fireEvent.click(eng.getByText('一句话装岗位微应用'))
-  expect(launchFieldEngineer).toHaveBeenCalledTimes(3)
-  expect(launchFieldEngineer.mock.calls.map(c => c[0])).toEqual(['screen-scout', 'connect-system', 'build-app'])
+  await page.findByText('本机文件就地分析')
+  expect(page.queryByText(/内功工坊/)).toBeNull()
+  expect(page.queryByRole('button', { name: /AI 实施团队/ })).toBeNull()
 })

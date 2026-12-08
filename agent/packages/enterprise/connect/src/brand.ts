@@ -1,16 +1,24 @@
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { DshContext } from './dsh.js'
-import type { DocumentConnectionRequest, JsonValue } from './types.js'
+import type { AccountRequest, DocumentConnectionRequest, FieldEngineerMissionId, JsonValue } from './types.js'
 
 import type { AccessRequest } from './capabilities.js'
 import type { OpenAppRequest } from './app-sessions.js'
-import type { AccountRequest } from './types.js'
 
 export interface ClientServiceActions {
   appDirectory: () => Promise<any>
   openAppSession: (request: OpenAppRequest) => Promise<string>
   appSessionOwner: (sessionId: string) => string
   appSessionMatches: (request: { name: string; sessionId: string }) => Promise<boolean>
+  builderCapabilities: () => Promise<JsonValue>
+  builderProjects: () => Promise<JsonValue>
+  createBuilderProject: (request: { title?: string; mission?: FieldEngineerMissionId; workspaceId: string; linkedAppId?: number; linkedAppSlug?: string }) => Promise<JsonValue>
+  updateBuilderProject: (request: { sessionId: string; title?: string; linkedAppId?: number; linkedAppSlug?: string }) => Promise<JsonValue>
+  deleteBuilderProject: (request: { sessionId: string }) => Promise<JsonValue>
+  builderLabel: (request: { sessionId: string }) => Promise<JsonValue>
+  builderDeliverables: (request: { sessionId?: string; appId?: number }) => Promise<JsonValue>
+  builderWidgetData: (request: { assetId: number; pane: string; widget: number }) => Promise<JsonValue>
+  submitBuilderApp: (request: { id: number; version: number }) => Promise<JsonValue>
   readCapabilities: () => Promise<any>
   meetingConnection: (request: { name: string; owner: string; source: 'feishu' | 'tencent'; connect: boolean }) => Promise<JsonValue>
   documentConnection: (request: DocumentConnectionRequest) => Promise<JsonValue>
@@ -266,6 +274,51 @@ export class DshEntClientService extends TypertRemoteService {
   @Remote
   async vote(request: { app: string; session: string; message: string; vote: 1 | -1; note: string }): Promise<JsonValue> {
     return this.actions.vote(request)
+  }
+
+  @Remote
+  async builderCapabilities(): Promise<JsonValue> {
+    return this.actions.builderCapabilities()
+  }
+
+  @Remote
+  async builderProjects(): Promise<JsonValue> {
+    return this.actions.builderProjects()
+  }
+
+  @Remote
+  async createBuilderProject(request: { title?: string; mission?: FieldEngineerMissionId; workspaceId: string; linkedAppId?: number; linkedAppSlug?: string }): Promise<JsonValue> {
+    return this.actions.createBuilderProject(request)
+  }
+
+  @Remote
+  async updateBuilderProject(request: { sessionId: string; title?: string; linkedAppId?: number; linkedAppSlug?: string }): Promise<JsonValue> {
+    return this.actions.updateBuilderProject(request)
+  }
+
+  @Remote
+  async deleteBuilderProject(request: { sessionId: string }): Promise<JsonValue> {
+    return this.actions.deleteBuilderProject(request)
+  }
+
+  @Remote
+  async builderLabel(request: { sessionId: string }): Promise<JsonValue> {
+    return this.actions.builderLabel(request)
+  }
+
+  @Remote
+  async builderDeliverables(request: { sessionId?: string; appId?: number }): Promise<JsonValue> {
+    return this.actions.builderDeliverables(request ?? {})
+  }
+
+  @Remote
+  async builderWidgetData(request: { assetId: number; pane: string; widget: number }): Promise<JsonValue> {
+    return this.actions.builderWidgetData(request)
+  }
+
+  @Remote
+  async submitBuilderApp(request: { id: number; version: number }): Promise<JsonValue> {
+    return this.actions.submitBuilderApp(request)
   }
 }
 

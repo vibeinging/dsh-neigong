@@ -56,3 +56,6 @@ export interface DocumentConnectionRequest {
 
 /** 任意 JSON 值：给 Remote 边界一个具体的、公开导出的类型（分析器拒绝裸 any / unknown）。 */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+
+/** Mission scenario presets supported when creating a Creative Mode project session. */
+export type FieldEngineerMissionId = 'general' | 'upgrade-app' | 'build-app' | 'custom-plugin' | 'screen-scout' | 'connect-system'
