@@ -159,7 +159,7 @@ Rather than a bare chat window, the DSH Neigong Desktop Client ships a **customi
 | **Legacy Integration** | Heavy middleware & UI rewrite, 3–12 months | Basic webhooks; complex auth needs custom glue | **Zero legacy rewrite**: wrap OpenAPI / API samples into MCP tools with native SM3 / AK-SK signing |
 | **Data & Write Safety** | Bespoke RBAC & approval plumbing per system | Shared workspace keys, data leaves intranet | **Intranet-only · Zero client secrets**: `body_lock` + `ee_jwt` enforce org scope; **writes pause for human sign-off** |
 | **Local File Fusion** | Requires building & maintaining a desktop app | Browser-only; cannot read local sheets or PDFs | **Local-first execution**: reads local Excel / PDF / code / notes alongside live ERP / CRM panels |
-| **Department Apps** | Slow backlog & fragile cross-env upgrades | Plain chat box; staff still re-type into old UIs | **Skill-assembled `.ent-app.json` micro-apps** (Agent + Live Panels + Confirm Card) pushed in 3 minutes |
+| **Department Apps** | Slow backlog & fragile cross-env upgrades | Plain chat box; staff still re-type into old UIs | **Creative Mode (AI Dev Team for Everyone)**: pure-chat intent routing for UI scouting, connector wiring, and creating/upgrading `.ent-app.json` micro-apps with a live deliverable canvas—approved & pushed in 3 minutes |
 | **Industry Governance** | No unified ecosystem; heavy intranet ops | Unvetted public plugin sprawl & security risks | **4 industry packs + 42 verified plugins** (`neigong-market` at [market.neigong.mediaprogram.cn](https://market.neigong.mediaprogram.cn)): **L1/L2/L3 tiers, 1 built-in RW + multi external RO registries, `.tar` offline ferry & spend caps** |
 
 ---
@@ -183,7 +183,7 @@ Take a classic **Legacy ERP Inventory & Procurement module (custom dev quote ¥3
 
 1. **Server Protocol Wrap (`platform/`)**: Import 5 read + 1 write OpenAPI / API samples → auto-wrap into standard MCP tools → verify live via `replay`.
 2. **3 Server Security Valves (0 Client Secrets)**: **Encrypted SM3 / Token Vault** + **`body_lock` & `ee_jwt` org-scope lock** + **Human Write Confirmation Lock** (reads flow automatically; writes pause until clicked).
-3. **Skill App Assembly (Zero Frontend Code)**: Combines MCP live tools + local rules + `/v1` budget-capped model gateway into a credential-free `.ent-app.json` micro-app with dry-run preflight and instant rollout.
+3. **Creative Mode AI Dev Team (Build & Upgrade with Zero Frontend Code)**: Pure-chat intent routing orchestrates screen scouting, MCP legacy tools, local file rules & the `/v1` budget-capped gateway to create or upgrade credential-free `.ent-app.json` micro-apps with a live right-hand deliverable canvas and dry-run preflight.
 
 <details>
 <summary><strong>Expand mapping: 6 Legacy ERP APIs → MCP Tools → Live Desktop Widgets</strong></summary>
@@ -242,11 +242,11 @@ flowchart LR
 | Layer | Security Control | Architectural Enforcement |
 | --- | --- | --- |
 | **Data Security**<br>*(Intranet-Only · 0 Client Keys)* | **1. Private Intranet & Physical Air-Gap** | Single Go binary or Docker on your own servers; telemetry off and zero outbound cloud calls by default |
-| | **2. Server-Side Credential Vault (SM3)** | Legacy ERP / NocoDB / Gitea tokens, AK/SK & SM3/SHA256 signing stay in the gateway—zero secrets on laptops |
+| | **2. Server-Side Credential Vault (SM3) & Outbound SSRF Guard** | Legacy ERP / NocoDB / Gitea tokens, AK/SK & SM3/SHA256 signing stay in the gateway with built-in `netguard` SSRF protection—zero secrets on laptops |
 | | **3. Hard Org Scope (`body_lock` + `ee_jwt`)** | Server injects verified user & department claims before forwarding; AI cannot query across departments |
 | | **4. Zero-Inbound-Port IM Connectors** | Feishu WebSocket, DingTalk Stream & WeCom Bot dial outbound only—no public firewall holes required |
 | **Workflow & Cost Control**<br>*(Write-Gated · Budgeted)* | **5. Read/Write Split + Human Write Lock** | Reads flow automatically; expenses, POs, code edits & tickets pause for explicit human approval |
-| | **6. Review Queue + Role Preview** | Department micro-apps pass approval with org/project/role scoping and one-click "preview as target role" |
+| | **6. Scoped Feature Delegation, Review Queue & Role Preview** | Allow/deny policies for `creative.use` & `registry.publish` with 1-level delegation so team leads manage access right inside the desktop app (auto-revoked on transfer), plus mandatory app approval & simulated role preview |
 | | **7. L1/L2/L3 Supply-Chain Scan & Multi-Source Isolation** | Curates **42 SHA-256-locked plugins** (including server-embedded L3 `@dsh-neigong/legacy-probe` & MIT-hardened `@dsh-neigong/remote-ssh`); built-in read-write scope isolation, fail-closed 403 revocations & `.tar` air-gapped ferries |
 | | **8. Append-Only Audit + Token & Cost Caps** | Immutable logs for chats, MCP writes & revocations plus hard per-user token and yuan spend ceilings |
 
@@ -256,7 +256,8 @@ flowchart LR
 
 ## Control Plane: Built to Stay Governed After Rollout
 
-- **App Governance & Role Preview**: Review department apps, scope visibility by org/project/role, preview exact employee visibility, and operate safely via the governed `⌘J` AI Admin Assistant.
+- **Scoped Feature Permissions & 1-Level Delegation**: Enterprise allow/deny controls for Creative Mode and Publishing, with **1-level delegation** letting department/project leads approve & toggle member access right inside the desktop client (no heavy admin console login; auto-revoked on org transfer), alongside the app review queue and one-click "preview as target role".
+- **Intranet Desktop Rollout & 30-Day Fleet Dashboard**: Admins push internal desktop installers via `./dsh-neigong agent push` (notify or auto-download with SHA-512 verification) and monitor 30-day active version spread in the console; upstream `DSH` desktops are cleanly detected as read-only compatible and never overwritten.
 - **Curated Enterprise Market ([Online Market](https://market.neigong.mediaprogram.cn) · [`neigong-market/`](neigong-market/README.md))**: Curates **42 verified plugins** (2 embedded L3 official packages `@dsh-neigong/legacy-probe` & MIT-hardened `@dsh-neigong/remote-ssh`, 7 official `@deepseek-ai/*` packages, and 33 audited L2 community plugins) + **4 industry packs / 5 app templates / 6 skills**. Each private deployment includes **1 built-in read-write registry** (internal scopes, never proxied out) plus **multiple configurable external read-only sources** (`market.neigong.mediaprogram.cn/npm`, Nexus, Artifactory, `npmmirror`)—one-click market binding appends without overwriting existing upstreams, and `.tar` offline ferry stays always available.
 
 <table>
@@ -273,13 +274,16 @@ flowchart LR
 </table>
 
 <details>
-<summary><strong>Expand all 8 full-screen Admin Console views (Marketplace · Review Queue · Curated Scan · Token Report · Audit · Connections · Org Tree · IM Channels)</strong></summary>
+<summary><strong>Expand all 11 Admin Console &amp; In-App Governance views (Feature Switches · 1-Level Delegation · In-App Team Perms · Marketplace · Review Queue · Curated Scan · Token Report · Audit · Connections · Org Tree · IM Channels)</strong></summary>
 
 <br />
 
 | Module | Screenshot |
 | --- | --- |
-| **App Marketplace & Role Preview** | <img src="website/assets/console-apps-market.png" alt="Admin Console App Marketplace and Role Preview" width="100%" /> |
+| **Feature Switches &amp; Allow/Deny Policy** | <img src="website/assets/console-feature-permissions.png" alt="Admin Console Feature Switches and Multi-Dimensional Allow/Deny Policy" width="100%" /> |
+| **1-Level Scoped Delegation** | <img src="website/assets/console-scoped-delegation.png" alt="Admin Console 1-Level Scoped Delegation with Transfer Auto-Revoke" width="100%" /> |
+| **In-App Team Permissions Matrix** | <img src="website/assets/agent-team-permissions.png" alt="Desktop In-App Team Permissions Matrix without heavy admin login" width="100%" /> |
+| **App Marketplace &amp; Role Preview** | <img src="website/assets/console-apps-market.png" alt="Admin Console App Marketplace and Role Preview" width="100%" /> |
 | **Department App Review Queue** | <img src="website/assets/console-review.png" alt="Admin Console Department App Review Queue" width="100%" /> |
 | **Curated L2/L3 Security Scan** | <img src="website/assets/console-dsh-market-import.png" alt="Admin Console Curated Market L2/L3 Scan" width="100%" /> |
 | **Model Spend & Monthly Report** | <img src="website/assets/console-model-usage.png" alt="Admin Console Model Usage and Monthly Report" width="100%" /> |
@@ -373,6 +377,7 @@ Embeds both the Admin Console and connect plugin with zero runtime deps. See [pl
 
 - **✨ Demo Edition**: Pre-pointed to `https://neigong.mediaprogram.cn` with built-in Trial-Code sign-in and QR prompt; enters the full Bento Workbench & 6 live showroom apps immediately after code verification, and can switch to any self-hosted server anytime.
 - **🏢 Standard Enterprise Edition**: Zero preset URLs—connects cleanly to your own intranet control plane.
+- **🛡️ Side-by-Side Coexistence with Original DSH**: `DSH-Neigong` runs in an isolated home (`~/.dsh-neigong` / `DSH_NEIGONG_HOME`), dedicated app package `dsh-neigong`, and `dsh-neigong://` URL scheme so staff running upstream `DeepSeek Harness` (`~/.dsh`) have zero conflict; admins can distribute internal desktop updates via `./dsh-neigong agent push` and track the 30-day fleet dashboard.
 
 > **First-launch note (unsigned community builds)**: On macOS, right-click → **Open** (or run `xattr -cr /Applications/DSH-Neigong.app`); on Windows SmartScreen, click **More info → Run anyway**.
 

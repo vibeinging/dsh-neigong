@@ -11,7 +11,10 @@ import type { PluginConfig } from '../src/dsh.js'
 const config: PluginConfig = {
   base: 'https://neigong.example.com',
   org: '测试企业',
-  scope: '@company',
+  serverName: 'dsh',
+  tokenRef: 'ENT_TOKEN',
+  autoInstall: false,
+  scopes: ['@company'],
   version: '0.2.0',
   pollSeconds: 60,
 }
@@ -91,7 +94,7 @@ describe('DesktopUpdateManager', () => {
   it('stays idle in notify mode until user initiates download, then verifies SHA-512 and opens installer', async () => {
     const dir = await makeTempDir()
     const payload = Buffer.from('fake-dsh-desktop-zip-installer-content')
-    const fetchMock = vi.fn(async () => new Response(new Uint8Array(payload), {
+    const fetchMock = vi.fn(async (_url: string) => new Response(new Uint8Array(payload), {
       status: 200,
       headers: { 'content-length': String(payload.length) },
     }))
@@ -127,7 +130,7 @@ describe('DesktopUpdateManager', () => {
   it('auto-downloads in auto_download mode and rejects SHA-512 mismatches', async () => {
     const dir = await makeTempDir()
     const payload = Buffer.from('tampered-binary-bytes')
-    const fetchMock = vi.fn(async () => new Response(new Uint8Array(payload), { status: 200 }))
+    const fetchMock = vi.fn(async (_url: string) => new Response(new Uint8Array(payload), { status: 200 }))
     const manager = new DesktopUpdateManager(config, { fetch: fetchMock }, {
       platform: 'darwin',
       arch: 'arm64',
@@ -150,7 +153,7 @@ describe('DesktopUpdateManager', () => {
   it('rejects cross-origin download URLs', async () => {
     const dir = await makeTempDir()
     const payload = Buffer.from('payload')
-    const fetchMock = vi.fn(async () => new Response(new Uint8Array(payload), { status: 200 }))
+    const fetchMock = vi.fn(async (_url: string) => new Response(new Uint8Array(payload), { status: 200 }))
     const manager = new DesktopUpdateManager(config, { fetch: fetchMock }, {
       platform: 'darwin',
       arch: 'arm64',
@@ -202,7 +205,7 @@ describe('DesktopUpdateManager', () => {
   it('never pushes or auto-downloads DSH-Neigong installers inside original upstream DSH Desktop', async () => {
     const dir = await makeTempDir()
     const payload = Buffer.from('neigong-installer-bytes')
-    const fetchMock = vi.fn(async () => new Response(new Uint8Array(payload), { status: 200 }))
+    const fetchMock = vi.fn(async (_url: string) => new Response(new Uint8Array(payload), { status: 200 }))
     const manager = new DesktopUpdateManager(config, { fetch: fetchMock }, {
       platform: 'darwin',
       arch: 'arm64',
@@ -229,7 +232,7 @@ describe('DesktopUpdateManager', () => {
   it('reports hostKind=cli and skips updates when running outside Electron', async () => {
     const dir = await makeTempDir()
     const payload = Buffer.from('neigong-installer-bytes')
-    const fetchMock = vi.fn(async () => new Response(new Uint8Array(payload), { status: 200 }))
+    const fetchMock = vi.fn(async (_url: string) => new Response(new Uint8Array(payload), { status: 200 }))
     const manager = new DesktopUpdateManager(config, { fetch: fetchMock }, {
       platform: 'darwin',
       arch: 'arm64',

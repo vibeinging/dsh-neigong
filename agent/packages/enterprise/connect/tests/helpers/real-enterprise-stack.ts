@@ -15,7 +15,7 @@ function resolveBin(candidates: string[]): string {
   for (const c of candidates) {
     if (c.includes('/') && existsSync(c)) return c
   }
-  return candidates[candidates.length - 1]
+  return candidates[candidates.length - 1] ?? 'go'
 }
 
 const GO_BIN = resolveBin(['/usr/local/go/bin/go', '/opt/homebrew/bin/go', 'go'])
@@ -166,11 +166,9 @@ class CookieHttpClient {
     if (this.cookieHeader && !bearerToken) headers['Cookie'] = this.cookieHeader
     if (bearerToken) headers['Authorization'] = `Bearer ${bearerToken}`
 
-    const res = await fetch(`${this.baseUrl}${reqPath}`, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    })
+    const init: RequestInit = { method, headers }
+    if (body !== undefined) init.body = JSON.stringify(body)
+    const res = await fetch(`${this.baseUrl}${reqPath}`, init)
 
     const setCookies = typeof (res.headers as any).getSetCookie === 'function'
       ? (res.headers as any).getSetCookie() as string[]

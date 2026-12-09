@@ -122,9 +122,9 @@
             <span>① 服务端启动（内网控制面与 MCP 网关）</span>
             <span class="term-tag">零外部依赖</span>
           </div>
-          <pre class="term-code"><span class="c-dim"># 载入私有化交付包（支持 Docker 或单 Go 二进制）</span>
-<span class="c-cmd">tar -xzf</span> dsh-neigong-v0.1.0-linux-amd64.tar.gz
-<span class="c-cmd">cd</span> dsh-neigong-v0.1.0-linux-amd64 &amp;&amp; <span class="c-cmd">./install.sh pg</span></pre>
+          <pre class="term-code"><span class="c-dim"># 载入 v0.2.0 私有化部署套件（支持 Docker 或单 Go 二进制）</span>
+<span class="c-cmd">tar -xzf</span> dsh-neigong-deploy-compose.tar.gz
+<span class="c-cmd">cd</span> dsh-neigong-deploy &amp;&amp; <span class="c-cmd">./install.sh pg</span></pre>
           <div class="term-foot">打开 http://内网IP:8080 即可配置私有模型、传统系统接口与组织同步</div>
         </div>
 
@@ -135,7 +135,7 @@
           </div>
           <pre class="term-code"><span class="c-dim"># 自动设备码绑定，同步获批微应用与插件源</span>
 <span class="c-cmd">curl -sSL</span> http://&lt;企业内网地址&gt;/setup.sh | sh</pre>
-          <div class="term-foot">支持 Windows / macOS 桌面端，员工无需手工配置任何 API Key</div>
+          <div class="term-foot">独立目录 ~/.dsh-neigong 与原版 DSH 零冲突，支持内网推送升级</div>
         </div>
       </section>
 

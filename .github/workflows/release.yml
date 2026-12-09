@@ -200,6 +200,14 @@ jobs:
 
           企业私有化 AI 智能体系统——零改源码接入传统 ERP / 费控 / CRM / OA，单二进制纯离线可部署，数据与密钥不出内网。
 
+          ## 核心更新亮点（${VERSION}）
+
+          - **创造模式（人人可召唤的 AI 开发团队）**：纯对话自动路由看屏勘测、老系统连接装配与微应用新建/升级，附右侧实时交付物画布。
+          - **多维功能权限开关 & 一级权限下放**：黑白名单管控创造模式与发布权限，支持下放部门/项目负责人在客户端内「团队权限管理」自助审批开通（免进重后台，调岗自动收权）。
+          - **内网桌面端分发推送 & 30 天版本看板**：新增 \`dsh-neigong agent push\` 一键推送内网客户端更新（SHA-512 校验）与后台 30 天设备版本分布监控。
+          - **与原版 DSH 完全隔离同机并存**：桌面端独立运行目录 \`~/.dsh-neigong\`、独立应用包标识与 \`dsh-neigong://\` 协议，与原版 \`DeepSeek Harness\`（\`~/.dsh\`）零冲突并存。
+          - **出站防 SSRF 安全护栏**：内置 \`netguard\` 全面拦截高危内网地址探测。
+
           ## 30 秒快速启动（Docker Compose · 无需克隆源码与本地编译）
 
           \`\`\`bash
@@ -224,14 +232,14 @@ jobs:
           ./dsh-neigong
           \`\`\`
 
-          ## 桌面客户端（macOS / Windows · 内置在线体验站全部应用）
+          ## 桌面客户端（macOS / Windows · 预置体验版 + 纯净企业标准版）
 
-          可直接下载对应平台客户端（默认预置连接 `https://neigong.mediaprogram.cn`，一键登录即可使用 NocoDB 采购工作台、Gitea 研发值班台等全部应用；随时可在「设置 → 企业连接」切换至您的自部署服务端）：
+          提供 **预置体验版**（内置 \`https://neigong.mediaprogram.cn\`，体验口令自动开通独立账号体验 6 大样板间，随时可切回自部署服务端）与 **纯净企业标准版**（零外部预设，专供自部署内网）：
 
-          - **macOS (Apple Silicon M1–M4)**：`DSH-Neigong-mac-arm64.dmg`
-          - **macOS (Intel)**：`DSH-Neigong-mac-x64.dmg`
-          - **Windows (x64)**：`DSH-Neigong-win-x64-setup.exe`
-          - 校验清单：`SHA256SUMS-desktop.txt`（由 `Release Desktop Apps` 并行构建并自动附加至本 Release）
+          - **✨ 预置体验版**：\`DSH-Neigong-Demo-mac-arm64.dmg\` / \`DSH-Neigong-Demo-mac-x64.dmg\` / \`DSH-Neigong-Demo-win-x64-setup.exe\`
+          - **🏢 纯净企业标准版**：\`DSH-Neigong-mac-arm64.dmg\` / \`DSH-Neigong-mac-x64.dmg\` / \`DSH-Neigong-win-x64-setup.exe\`
+          - 校验清单：\`SHA256SUMS-desktop.txt\`（由 \`Release Desktop Apps\` 并行构建并自动附加至本 Release）
+          - **独立隔离目录**：运行于 \`~/.dsh-neigong\` 与 \`dsh-neigong://\`，与原版 DSH（\`~/.dsh\`）同机并存零冲突。
 
           > 开源构建未附带商业代码签名证书：macOS 首次打开请右键应用选择「打开」（或 `xattr -cr /Applications/DSH-Neigong.app`）；Windows 如遇 SmartScreen 提示，点击「更多信息 → 仍要运行」。
 

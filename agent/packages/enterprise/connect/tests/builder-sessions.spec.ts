@@ -375,20 +375,20 @@ describe('registerBuilderSessions (host-side isolation, DSH team auto-enable & p
       { agent: { id: project.id }, name: 'mcp__ent__ent_connect', arguments: { action: 'replay', slug: 'weaver-oa' } },
       { isError: false, value: { ok: false, status: 401, error: 'invalid token' } },
     )
-    expect((await h.service.list())[0].gates?.lastReplay).toMatchObject({ ok: false })
-    expect((await h.service.list())[0].gates?.lastReplay?.summary).toContain('invalid token')
+    expect((await h.service.list())[0]?.gates?.lastReplay).toMatchObject({ ok: false })
+    expect((await h.service.list())[0]?.gates?.lastReplay?.summary).toContain('invalid token')
 
     onToolResult(
       { agent: { id: project.id }, name: 'mcp__ent__ent_hub', arguments: { action: 'validate', slug: 'weaver-expense' } },
       { isError: false, value: { valid: false, error: 'missing workbench pane' } },
     )
-    expect((await h.service.list())[0].gates?.lastValidate).toMatchObject({ ok: false })
+    expect((await h.service.list())[0]?.gates?.lastValidate).toMatchObject({ ok: false })
     onToolResult(
       { agent: { id: project.id }, name: 'mcp__ent__ent_hub', arguments: { action: 'validate', slug: 'weaver-expense' } },
       { isError: false, value: { valid: true, warnings: ['表格列 amount_col 不存在'], probes: [] } },
     )
-    expect((await h.service.list())[0].gates?.lastValidate).toMatchObject({ ok: false })
-    expect((await h.service.list())[0].gates?.lastValidate?.summary).toContain('amount_col')
+    expect((await h.service.list())[0]?.gates?.lastValidate).toMatchObject({ ok: false })
+    expect((await h.service.list())[0]?.gates?.lastValidate?.summary).toContain('amount_col')
 
     // Bug #12: real Go ent_connect create returns { asset: { slug } }, and ent_hub kind=connection must NOT clobber linkedAppId
     onToolResult({ agent: { id: project.id }, name: 'mcp__ent__ent_connect', arguments: { action: 'replay', slug: 'weaver-oa' } }, { isError: false, value: { ok: true, slug: 'weaver-oa' } })
@@ -435,7 +435,7 @@ describe('registerBuilderSessions (host-side isolation, DSH team auto-enable & p
       ],
     })
 
-    const project = await h.service.create({ title: '泛微只读护栏测试', mission: 'screen-scout', workspaceId: 'ws-1' })
+    await h.service.create({ title: '泛微只读护栏测试', mission: 'screen-scout', workspaceId: 'ws-1' })
 
     const pfn = h.promptFn()!
     expect(pfn({ agent: { id: 'sub-scout' } })).toContain('## 角色：现场勘测工程师')
@@ -477,7 +477,7 @@ describe('registerBuilderSessions (host-side isolation, DSH team auto-enable & p
 
     // Verify Host list() includes live task counts
     const list = await h.service.list()
-    expect(list[0].tasks).toEqual({ total: 2, done: 1, inProgress: 1, pending: 0 })
+    expect(list[0]?.tasks).toEqual({ total: 2, done: 1, inProgress: 1, pending: 0 })
   })
 
   it('supports pre-linked upgrade-app projects with 3-track prompts and published app resolution outside only:mine search', async () => {
@@ -574,7 +574,7 @@ describe('registerBuilderSessions (host-side isolation, DSH team auto-enable & p
       { agent: { id: proj.id }, name: 'mcp__ent__ent_hub', arguments: { action: 'detail', id: 500 } },
       { isError: false, value: { id: 500, kind: 'skill', slug: 'some-skill' } },
     )
-    expect((await h.service.list())[0].linkedAppId).toBeUndefined()
+    expect((await h.service.list())[0]?.linkedAppId).toBeUndefined()
 
     // App detail auto-links project cleanly!
     onToolResult(
@@ -582,8 +582,8 @@ describe('registerBuilderSessions (host-side isolation, DSH team auto-enable & p
       { isError: false, value: { id: 99, kind: 'app', slug: 'travel-desk', latest_spec: { workbench: { panes: [] } } } },
     )
     const updated = (await h.service.list())[0]
-    expect(updated.linkedAppId).toBe(99)
-    expect(updated.linkedAppSlug).toBe('travel-desk')
+    expect(updated?.linkedAppId).toBe(99)
+    expect(updated?.linkedAppSlug).toBe('travel-desk')
 
     const deliv = await h.service.deliverables({ sessionId: proj.id })
     expect(deliv.selectedApp?.slug).toBe('travel-desk')

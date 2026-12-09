@@ -424,7 +424,7 @@ describe('Real DSH Runtime E2E: Builder Studio + Native Subagents + AgentTeam + 
     ctx.llm.registerAdapter(['mock'], adapter)
 
     // Mount real dsh-enterprise-connect Host plugin
-    await ctx.plugin(EntConnect, {
+    await ctx.plugin(EntConnect as any, {
       base: server.baseUrl,
       org: '企业',
       serverName: 'dsh',
@@ -445,7 +445,7 @@ describe('Real DSH Runtime E2E: Builder Studio + Native Subagents + AgentTeam + 
 
     // 1. Ordinary employee CAN use Creative Mode (create/list isolated personal project) while org publish remains guarded
     server.state.role = 'normal'
-    const empProj = await dshEnt.createBuilderProject({ title: '个人效率小工具', mission: 'custom-plugin', workspaceId: 'ws-1' })
+    await dshEnt.createBuilderProject({ title: '个人效率小工具', mission: 'custom-plugin', workspaceId: 'ws-1' })
     expect((await dshEnt.builderProjects()).map((p: any) => p.title)).toEqual(['个人效率小工具'])
     const empSub = await dshEnt.submitBuilderApp({ id: 1, version: 1 })
     expect(empSub.ok).toBe(false)

@@ -10,11 +10,11 @@
     { file: "slides/03-four-advantages.html",    label: "总览 · 四大核心优势",      thumb: "renders/03-four-advantages.png" },
     { file: "slides/04-architecture.html",       label: "优势一 · 老系统接入原理",  thumb: "renders/04-architecture.png" },
     { file: "slides/05-traditional-scenes.html", label: "优势一 · 老系统高频实战",  thumb: "renders/05-traditional-scenes.png" },
-    { file: "slides/06-business-self-build.html",label: "优势二 · 一句话创建微应用",thumb: "renders/06-business-self-build.png" },
+    { file: "slides/06-business-self-build.html",label: "优势二 · 创造模式与微应用",thumb: "renders/06-business-self-build.png" },
     { file: "slides/07-dsh-plugins.html",        label: "优势三 · 插件严审开放",    thumb: "renders/07-dsh-plugins.png" },
     { file: "slides/08-data-security.html",      label: "优势四 · 数据安全防线",    thumb: "renders/08-data-security.png" },
     { file: "slides/09-process-security.html",   label: "优势四 · 流程安全护栏",    thumb: "renders/09-process-security.png" },
-    { file: "slides/10-governance.html",         label: "优势四 · 算力与审计治理",  thumb: "renders/10-governance.png" },
+    { file: "slides/10-governance.html",         label: "优势四 · 分权、算力与审计",  thumb: "renders/10-governance.png" },
     { file: "slides/11-roi-compare.html",        label: "账本 · 三种方案对比",      thumb: "renders/11-roi-compare.png" },
     { file: "slides/12-deploy.html",             label: "交付 · 三分钟上线路线",    thumb: "renders/12-deploy.png" },
     { file: "slides/13-closing.html",            label: "收官 · 预约现场 PoC",      thumb: "renders/13-closing.png" }
@@ -116,7 +116,8 @@
     #stage { position: static; transform: none !important; box-shadow: none; }
     .counter, .nav-zone, .overview-btn, .start-btn { display: none !important; }
     .print-stack { display: block; }
-    .print-stack iframe { width: 1920px; height: 1080px; page-break-after: always; display: block; }
+    .print-stack iframe { width: 1920px; height: 1080px; page-break-after: always; display: block; border: 0; }
+    .print-stack iframe:last-child { page-break-after: auto; }
   }
 </style>
 </head>
@@ -140,7 +141,7 @@
   <button class="overview-btn" id="overviewBtn">⊞ 概览</button>
   <div class="nav-zone left"  id="navL"><div class="nav-hint">‹</div></div>
   <div class="nav-zone right" id="navR"><div class="nav-hint">›</div></div>
-  <div class="counter" id="counter">1 / 12</div>
+  <div class="counter" id="counter">1 / 13</div>
 </div>
 
 <div class="print-stack" id="printStack" style="display:none;"></div>

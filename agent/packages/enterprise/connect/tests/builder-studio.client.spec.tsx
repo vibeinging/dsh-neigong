@@ -35,7 +35,7 @@ function createOverviewMock(initial: OverviewSnapshot) {
 
 describe('Option A: Native Creative Mode conversation integration', () => {
   it('registers NO standalone sidebar panel/main route, renders header utilities ONLY on cordis/creative sessions, and auto-opens right Deliverable canvas only when artifacts exist', async () => {
-    const slotEntries: { slot: string; id?: string; key?: string; label?: string; component?: any }[] = []
+    const slotEntries: { slot: string; id?: string | undefined; key?: string | undefined; label?: string | undefined; component?: any }[] = []
     const sessionListeners = new Set<() => void>()
     const remoteListeners = new Map<string, Set<(...args: any[]) => void>>()
     const eventSourceListeners = new Map<string, Set<() => void>>()
@@ -80,7 +80,7 @@ describe('Option A: Native Creative Mode conversation integration', () => {
     const ctx = {
       effect: (fn: () => void | (() => void)) => fn(),
       slots: {
-        inject: (slot: string, factory: () => () => void) => factory(),
+        inject: (_slot: string, factory: () => () => void) => factory(),
         register: (opts: { name: string; id?: string; key?: string; label?: string }, component?: any) => {
           slotEntries.push({ slot: opts.name, id: opts.id, key: opts.key, label: opts.label, component })
           return () => {}
@@ -375,7 +375,7 @@ describe('Option A: Native Creative Mode conversation integration', () => {
   })
 
   it('deduplicates builderLabel RPCs, filters transient streaming chunks, clears stale label dot immediately, stabilizes DeliverableTab, isolates cross-account pane, and refreshes widgets without flashing', async () => {
-    const slotEntries: { slot: string; id?: string; key?: string; component?: any }[] = []
+    const slotEntries: { slot: string; id?: string | undefined; key?: string | undefined; component?: any }[] = []
     const sessionListeners = new Set<() => void>()
     const sourceListeners = new Map<string, Set<() => void>>()
     const sourceSnapshots = new Map<string, any>()
@@ -416,7 +416,7 @@ describe('Option A: Native Creative Mode conversation integration', () => {
     const ctx = {
       effect: (fn: () => void | (() => void)) => fn(),
       slots: {
-        inject: (slot: string, factory: () => () => void) => factory(),
+        inject: (_slot: string, factory: () => () => void) => factory(),
         register: (opts: { name: string; id?: string; key?: string }, component?: any) => {
           slotEntries.push({ slot: opts.name, id: opts.id, key: opts.key, component })
           return () => {}

@@ -462,7 +462,7 @@ describe('Real Full-Stack E2E: Ephemeral PostgreSQL + Compiled Go dsh-neigong + 
     adapter = new RealStackWorkflowAdapter(stack.legacyUrl, stack.deptId)
     ctx.llm.registerAdapter(['mock'], adapter)
 
-    await ctx.plugin(EntConnect, {
+    await ctx.plugin(EntConnect as any, {
       base: stack.serverUrl,
       org: '财务共享中心',
       serverName: 'dsh',
@@ -642,7 +642,7 @@ describe('Real Full-Stack E2E: Ephemeral PostgreSQL + Compiled Go dsh-neigong + 
         }),
       }],
     })
-    expect(nvRes.results[0].result.isError).toBe(false)
+    expect(nvRes.results[0]?.result.isError).toBe(false)
     const newWidgetMetric = await dshEnt.builderWidgetData({ assetId: appId, pane: 'home', widget: 2 })
     expect(newWidgetMetric.value?.urgent_count).toBe(2)
 
