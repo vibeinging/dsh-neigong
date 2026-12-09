@@ -2,6 +2,7 @@ import type { DshContext, PluginConfig } from './dsh.js'
 import { accountKey, type HttpClient } from './http.js'
 import { RequiredPlugins } from './plugins.js'
 import { catalogApplications } from './capabilities.js'
+import type { DesktopUpdateManager } from './desktop-update.js'
 import type { AppWorkbench } from './workbench.js'
 
 export interface CatalogApp {
@@ -51,7 +52,7 @@ export interface SkillsHandle {
   pluginWarnings: () => readonly string[]
 }
 
-export async function registerSkills(ctx: DshContext, config: PluginConfig, http: HttpClient): Promise<SkillsHandle> {
+export async function registerSkills(ctx: DshContext, config: PluginConfig, http: HttpClient, desktopUpdate?: DesktopUpdateManager): Promise<SkillsHandle> {
   type Snapshot = { scope: string; owner: string; base: string; etag: string; catalog: any }
   let cached: Snapshot | undefined
   let active = ''
@@ -67,7 +68,10 @@ export async function registerSkills(ctx: DshContext, config: PluginConfig, http
       required = new RequiredPlugins()
       invalidate()
     }
-    if (!scope.token) return undefined
+    if (!scope.token) {
+      desktopUpdate?.clear()
+      return undefined
+    }
     if (pending) {
       if (!force) return pending
       await pending.catch(() => undefined)
@@ -90,6 +94,9 @@ export async function registerSkills(ctx: DshContext, config: PluginConfig, http
       if (cached !== next) {
         cached = next
         invalidate()
+      }
+      if (next) {
+        desktopUpdate?.applyCatalog(next.catalog?.desktop_update)
       }
       if (next && (previous !== next || required.warnings().length)) {
         await required.install(ctx, { ...config, base: scope.base }, next.catalog,

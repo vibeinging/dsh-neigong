@@ -36,6 +36,8 @@ export interface DepartmentChange {
   }[];
   invite_ids: number[];
   delegation_count?: number;
+  feature_grant_count?: number;
+  scoped_admin_count?: number;
   token?: string;
   transfer_shares: string[] | null;
 }

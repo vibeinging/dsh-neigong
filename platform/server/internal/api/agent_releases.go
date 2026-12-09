@@ -20,22 +20,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const agentReleaseHost = "download.deepseek.com"
-
 var (
-	agentReleaseFeedURLs = map[string]string{
-		"mac-arm64": "https://download.deepseek.com/dsh-desk/feeds/mac-arm64/nightly-mac.yml",
-		"mac-x64":   "https://download.deepseek.com/dsh-desk/feeds/mac-x64/nightly-mac.yml",
-		"win-x64":   "https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml",
-	}
-	// DMG 是 macOS 专有的补充安装包（官方不提供哈希），没有对应 feed 的平台不会出现在这里。
-	agentReleaseDMGURLs = map[string]string{
-		"mac-arm64": "https://download.deepseek.com/desktop/dsh-latest-macos-arm64.dmg",
-		"mac-x64":   "https://download.deepseek.com/desktop/dsh-latest-macos-x64.dmg",
+	agentReleaseTargets    = []string{"mac-arm64", "mac-x64", "win-x64"}
+	agentReleaseDMGTargets = map[string]bool{
+		"mac-arm64": true,
+		"mac-x64":   true,
 	}
 )
 
-// releaseKind 按官方安装包文件名判断类型：Windows 是 exe，macOS 是 zip。
+// releaseKind 按安装包文件名判断类型：Windows 是 exe，macOS 是 zip。
 // 认不出来的后缀按 zip 处理，免得新平台漏进来时整批同步失败。
 func releaseKind(file string) string {
 	switch strings.ToLower(path.Ext(file)) {
@@ -48,9 +41,17 @@ func releaseKind(file string) string {
 func (s *Server) initAgentReleases() {
 	s.releaseFeeds = map[string]string{}
 	s.releaseDMGs = map[string]string{}
-	for target, raw := range agentReleaseFeedURLs {
-		s.releaseFeeds[target] = raw
-		s.releaseDMGs[target] = agentReleaseDMGURLs[target]
+	for _, target := range agentReleaseTargets {
+		s.releaseFeeds[target] = ""
+	}
+	if rawBase := strings.TrimRight(strings.TrimSpace(os.Getenv("DSH_NEIGONG_RELEASE_FEED_BASE")), "/"); rawBase != "" {
+		if u, err := url.Parse(rawBase); err == nil && u.User == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http") {
+			s.releaseFeeds["mac-arm64"] = rawBase + "/feeds/mac-arm64/nightly-mac.yml"
+			s.releaseFeeds["mac-x64"] = rawBase + "/feeds/mac-x64/nightly-mac.yml"
+			s.releaseFeeds["win-x64"] = rawBase + "/feeds/win-x64/nightly.yml"
+			s.releaseDMGs["mac-arm64"] = rawBase + "/desktop/dsh-neigong-latest-macos-arm64.dmg"
+			s.releaseDMGs["mac-x64"] = rawBase + "/desktop/dsh-neigong-latest-macos-x64.dmg"
+		}
 	}
 	s.releaseKick = make(chan struct{}, 1)
 	s.releaseJobs = map[string]bool{}
@@ -68,16 +69,25 @@ func (s *Server) initAgentReleases() {
 	}
 }
 
+func (s *Server) hasUpstreamReleaseFeed() bool {
+	for _, feed := range s.releaseFeeds {
+		if strings.TrimSpace(feed) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) releaseURLAllowed(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.User != nil || u.Host == "" {
 		return false
 	}
-	if u.Scheme == "https" && strings.EqualFold(u.Hostname(), agentReleaseHost) {
-		return true
-	}
 	for _, feeds := range []map[string]string{s.releaseFeeds, s.releaseDMGs} {
 		for _, feed := range feeds {
+			if strings.TrimSpace(feed) == "" {
+				continue
+			}
 			base, err := url.Parse(feed)
 			if err == nil && u.Scheme == base.Scheme && u.Host == base.Host && (u.Scheme == "https" || u.Scheme == "http") {
 				return true
@@ -172,8 +182,8 @@ func (s *Server) dmgFromManifest(target string, m *agentManifest) (*store.AgentR
 		return nil, err
 	}
 	r.ReleasedAt = asset.ReleasedAt
-	// 官方 DMG 地址固定不变，本地文件名带上版本号，免得新版本覆盖旧版本。
-	r.File = fmt.Sprintf("deepseek-harness-%s-%s.dmg", m.Version, target)
+	// 固定地址 DMG 的本地文件名带上版本号，免得新版本覆盖旧版本。
+	r.File = fmt.Sprintf("dsh-neigong-%s-%s.dmg", m.Version, target)
 	if _, err := s.releasePartPath(r); err != nil {
 		return nil, err
 	}
@@ -197,12 +207,14 @@ func (s *Server) syncAgentReleases(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !set.Distribution.Enabled || set.Distribution.AutoSync == "off" {
+	if !set.Distribution.Enabled || set.Distribution.AutoSync == "off" || !s.hasUpstreamReleaseFeed() {
 		return nil
 	}
 	targets := make([]string, 0, len(s.releaseFeeds))
-	for target := range s.releaseFeeds {
-		targets = append(targets, target)
+	for target, feed := range s.releaseFeeds {
+		if strings.TrimSpace(feed) != "" {
+			targets = append(targets, target)
+		}
 	}
 	sort.Strings(targets)
 	var errs []error

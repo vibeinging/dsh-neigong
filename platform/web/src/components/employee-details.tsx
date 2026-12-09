@@ -37,9 +37,9 @@ export function EmployeeDetails({
   const catalog = useApi(org.quotaModels);
   const canAuditTransfer = user.account_type !== "bot" && can("users.view", "users.manage", "roles.manage");
   const canManageIdentities = user.account_type !== "bot" && can("users.manage");
-  const canCleanupTransfer = user.account_type !== "bot" && can("users.manage", "plugins.manage", "connections.manage");
+  const canCleanupTransfer = user.account_type !== "bot" && can("users.manage", "plugins.manage", "connections.manage", "roles.manage");
   const identities = useApi(() => (canAuditTransfer ? api.userIdentities(user.id) : Promise.resolve([])));
-  const transferAudit = useApi(() => (canAuditTransfer ? api.userTransferAudit(user.id) : Promise.resolve({ assets: [], credentials: [], identities: [] })));
+  const transferAudit = useApi(() => (canAuditTransfer ? api.userTransferAudit(user.id) : Promise.resolve({ assets: [], credentials: [], identities: [], features: [] })));
   const [editing, setEditing] = useState(false);
   const [addingIdent, setAddingIdent] = useState(false);
   const [identProvider, setIdentProvider] = useState("oidc");
@@ -51,7 +51,8 @@ export function EmployeeDetails({
   const leftoverAssets = transferAudit.data?.assets ?? [];
   const leftoverCreds = transferAudit.data?.credentials ?? [];
   const leftoverIdents = transferAudit.data?.identities ?? [];
-  const hasLeftovers = leftoverAssets.length > 0 || leftoverCreds.length > 0 || leftoverIdents.length > 0;
+  const leftoverFeatures = transferAudit.data?.features ?? [];
+  const hasLeftovers = leftoverAssets.length > 0 || leftoverCreds.length > 0 || leftoverIdents.length > 0 || leftoverFeatures.length > 0;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3 text-sm text-foreground">
@@ -149,9 +150,9 @@ export function EmployeeDetails({
                   variant="danger"
                   disabled={busy}
                   onClick={async () => {
-                    if (!(await confirm({ kind: "revoke", description: t("identity.transferCleanupConfirm", { assets: leftoverAssets.length, creds: leftoverCreds.length, idents: leftoverIdents.length }) }))) return;
+                    if (!(await confirm({ kind: "revoke", description: t("identity.transferCleanupConfirm", { assets: leftoverAssets.length, creds: leftoverCreds.length, idents: leftoverIdents.length, features: leftoverFeatures.length }) }))) return;
                     const r = await run(() => api.userTransferCleanup(user.id, { all: true }));
-                    notify(r.ok ? t("identity.transferCleanupOk", { assets: r.value.revoked_assets, creds: r.value.revoked_credentials, idents: r.value.revoked_identities }) : r.error);
+                    notify(r.ok ? t("identity.transferCleanupOk", { assets: r.value.revoked_assets, creds: r.value.revoked_credentials, idents: r.value.revoked_identities, features: r.value.revoked_features ?? 0 }) : r.error);
                     if (r.ok) transferAudit.reload();
                   }}
                 >
@@ -195,6 +196,19 @@ export function EmployeeDetails({
                   {leftoverIdents.map((id) => (
                     <Badge key={id.asset_id} tone="red">
                       {id.title} ({id.external_user_id})
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+            {leftoverFeatures.length > 0 && (
+              <div>
+                <div className="mb-1 text-xs font-medium text-muted-foreground">{t("identity.transferFeatures", { count: leftoverFeatures.length })}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {leftoverFeatures.map((fg) => (
+                    <Badge key={fg.grant_id} tone="amber">
+                      {fg.feature_name || fg.feature}
+                      {fg.reason ? ` (${fg.reason})` : ""}
                     </Badge>
                   ))}
                 </div>

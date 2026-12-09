@@ -1,6 +1,32 @@
 import type { McpBridge } from './bridge.js'
+import type { DesktopUpdateManager, DesktopUpdateStatus } from './desktop-update.js'
 import type { PluginConfig } from './dsh.js'
 import type { HttpClient } from './http.js'
+
+export interface FeatureTraceView {
+  feature: string
+  allowed: boolean
+  source_type: string
+  effect: string
+  scope_label?: string
+  reason?: string
+}
+
+export interface ScopedAdminGrantView {
+  id: number
+  user_id: number
+  username?: string
+  display_name?: string
+  scope_type: 'department' | 'project'
+  scope_id: number
+  scope_name?: string
+  include_descendants: boolean
+  delegated_features: string[]
+  can_approve_requests: boolean
+  starts_at?: string
+  expires_at?: string
+  reason?: string
+}
 
 export interface WhoamiViewData {
   user_id?: number
@@ -13,8 +39,11 @@ export interface WhoamiViewData {
   admin_live?: boolean
   admin_until?: string
   can_connect?: boolean
-  can_develop_extensions?: boolean
   can_publish_apps?: boolean
+  can_creative?: boolean
+  can_manage_scoped_permissions?: boolean
+  features?: Record<string, FeatureTraceView>
+  scoped_admin_grants?: ScopedAdminGrantView[]
 }
 
 export interface UsageViewData {
@@ -38,6 +67,7 @@ export interface EnterpriseOverview {
   default_model?: string
   version: string
   latest_version?: string
+  desktop_update?: DesktopUpdateStatus
 }
 
 /** 读不到企业账号的原因，面板据此提示是该登录还是该查网络或访问地址。 */
@@ -104,7 +134,10 @@ async function readModels(http: Pick<HttpClient, 'fetch'>): Promise<Pick<Enterpr
 }
 
 export async function readEnterpriseOverview(
-  config: PluginConfig, http: Pick<HttpClient, 'fetch' | 'json'>, bridge: Pick<McpBridge, 'callTool'>,
+  config: PluginConfig,
+  http: Pick<HttpClient, 'fetch' | 'json'>,
+  bridge: Pick<McpBridge, 'callTool'>,
+  desktopUpdate?: DesktopUpdateManager,
 ): Promise<EnterpriseOverview> {
   const me = await http.json<WhoamiViewData>('/api/agent/whoami')
   const [usage, modelList, doctor] = await Promise.all([
@@ -119,5 +152,6 @@ export async function readEnterpriseOverview(
     default_model: doctor?.default_model,
     version: config.version,
     latest_version: doctor?.connect_version,
+    ...(desktopUpdate ? { desktop_update: desktopUpdate.status() } : {}),
   }
 }

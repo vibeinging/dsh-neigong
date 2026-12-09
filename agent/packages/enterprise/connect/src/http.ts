@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { detectDesktopTarget, detectDesktopVersion, isNeigongDesktop } from './desktop-update.js'
 import type { TokenManager } from './token.js'
 
 export function accountKey(base: string, userId: unknown, credentialKey: string): string {
@@ -7,10 +8,18 @@ export function accountKey(base: string, userId: unknown, credentialKey: string)
   return createHash('sha256').update(JSON.stringify([new URL(base).href, ...subject])).digest('hex')
 }
 
-export function dshHost(versions: Record<string, string | undefined> = process.versions as unknown as Record<string, string | undefined>): string {
+export function dshHost(
+  versions: Record<string, string | undefined> = process.versions as unknown as Record<string, string | undefined>,
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch,
+  env: Record<string, string | undefined> = process.env,
+): string {
   const electron = versions.electron
   if (!electron) return 'cli'
-  return `desktop/${process.env.DSH_DESKTOP_VERSION || process.env.DSH_VERSION || electron}`
+  const prefix = isNeigongDesktop(versions, env) ? 'neigong-desktop' : 'dsh-desktop'
+  const version = detectDesktopVersion(versions, env) || 'unknown'
+  const target = detectDesktopTarget(platform, arch)
+  return target ? `${prefix}/${version}/${target}` : `${prefix}/${version}`
 }
 
 /** 一次请求所用的账号：哪个企业、哪枚令牌、账号指纹。多步操作把它从第一步带到后面几步，保证前后是同一个账号。 */

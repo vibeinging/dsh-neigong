@@ -134,7 +134,7 @@ func (s *Server) buildConnect(ctx context.Context, base, version string) (string
 		if !slices.ContainsFunc(models, func(m store.PublicModel) bool { return m.Name == def }) {
 			def = models[0].Name
 		}
-		fmt.Fprintf(&p, "- id: llm-pi-ai\n  config:\n    providers:\n      dsh-neigong:\n        apiKeyEnv: %s\n        api: openai-completions\n        baseURL: %s\n        headers:\n          X-Ent-Client: %s\n          X-Ent-Host: !!js \"process.versions.electron ? 'desktop/' + (process.env.DSH_DESKTOP_VERSION || process.env.DSH_VERSION || process.versions.electron) : 'cli'\"\n        models:\n",
+		fmt.Fprintf(&p, "- id: llm-pi-ai\n  config:\n    providers:\n      dsh-neigong:\n        apiKeyEnv: %s\n        api: openai-completions\n        baseURL: %s\n        headers:\n          X-Ent-Client: %s\n          X-Ent-Host: !!js \"process.versions.electron ? ((process.env.DSH_NEIGONG_DESKTOP === '1' || process.env.DSH_DESKTOP_VERSION) ? 'neigong-desktop/' : 'dsh-desktop/') + (process.env.DSH_DESKTOP_VERSION || process.env.DSH_CLIENT_VERSION || process.env.DSH_VERSION || 'unknown') + (process.platform === 'darwin' ? (process.arch === 'arm64' ? '/mac-arm64' : process.arch === 'x64' ? '/mac-x64' : '') : process.platform === 'win32' ? '/win-x64' : '') : 'cli'\"\n        models:\n",
 			connectTokenEnv, yamlQuote(base+"/v1"), yamlQuote("dsh-enterprise-connect/"+version))
 		for _, m := range models {
 			writeConnectModel(&p, m)

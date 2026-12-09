@@ -160,6 +160,20 @@ func (s *Server) handlePutLDAP(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusForbidden, msg)
 			return
 		}
+		toMap := func(ms []ldapauth.RoleMapping) []roleMapping {
+			out := make([]roleMapping, 0, len(ms))
+			for _, m := range ms {
+				out = append(out, roleMapping{Group: m.Group, RoleID: m.RoleID})
+			}
+			return out
+		}
+		if msg, status, err := s.roleMappingProblem(r.Context(), toMap(cur.RoleMappings), toMap(cfg.RoleMappings)); err != nil {
+			s.internalErr(w, r, err)
+			return
+		} else if msg != "" {
+			writeErr(w, status, msg)
+			return
+		}
 	}
 	if err := s.saveLDAP(r.Context(), cfg, currentUser(r).ID); err != nil {
 		s.internalErr(w, r, err)

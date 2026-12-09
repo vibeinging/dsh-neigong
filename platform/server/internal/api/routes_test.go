@@ -93,8 +93,8 @@ func TestAgentSpecsAreWellFormed(t *testing.T) {
 			t.Errorf("%s 对应的路由没有认证", id)
 		}
 		// 员工工具只能落在员工能用的权限点上，管理类权限点要等阶段 C 的管理模式
-		// ConnectionsManage 是开发者角色权限（同 RegistryPublish），ent_connect 不需要管理模式
-		employee := []string{rbac.PortalView, rbac.LLMUse, rbac.KeysSelf, rbac.RegistryUse, rbac.RegistryPublish, rbac.ConnectionsManage}
+		// ConnectionsManage / CreativeUse 是开发者与创造模式权限（同 RegistryPublish），ent_connect 不需要管理模式
+		employee := []string{rbac.PortalView, rbac.LLMUse, rbac.KeysSelf, rbac.RegistryUse, rbac.RegistryPublish, rbac.ConnectionsManage, rbac.CreativeUse}
 		// 管理侧工具（Admin）由管理模式把关，路由权限点自然是管理类的
 		if len(rt.perms) > 0 && !sp.Admin {
 			ok := false

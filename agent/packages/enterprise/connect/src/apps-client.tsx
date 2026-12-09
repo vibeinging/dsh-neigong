@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button, IconAppsAddOutlineRegular, IconChecklistOutlineMedium, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Button, IconAppsAddOutlineRegular, IconChecklistOutlineMedium, IconUsersOutlineRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { fillInputWhenReady, openSession, resolveWorkspaceId } from './host-session.js'
 import { defaultAppPrompt } from './apps-view.js'
 import type { CatalogApp } from './skills.js'
@@ -12,6 +12,8 @@ import { personalSources } from './document-source.js'
 import { capabilityActions, useExpertLabel } from './capability-actions.js'
 import { EmployeeWorkbench, type RecentSessionItem, type WorkbenchData } from './client/employee-workbench.js'
 import { EnterpriseAppsPage } from './client/enterprise-apps-page.js'
+import { FeatureRequestDialog, type MyFeatureRequestRecord } from './client/feature-request-dialog.js'
+import { TeamPermissionsPage, type ScopedGrantItem, type ScopedMemberItem, type ScopedRequestItem, type ScopedScopeSummary } from './client/team-permissions-page.js'
 import { fillPrompt, type WorkbenchAction } from './workbench.js'
 import type { WidgetData, WidgetRequest } from './workbench-host.js'
 import centerCSS from './client/capability-center.module.css'
@@ -20,6 +22,7 @@ import { SignInLayout } from './client/sign-in-layout.js'
 const WORKBENCH = 'workbench'
 const WORKBENCH_PANEL = 'ent-workbench'
 const APPS_PANEL = 'ent-apps'
+export const TEAM_PERMS_PANEL = 'ent-team-permissions'
 
 interface AppsSnapshot {
   owner: string
@@ -33,13 +36,16 @@ interface AppsSnapshot {
 interface Overview {
   data?: {
     me?: {
+      user_id?: number
       username: string
       department?: string
       token_prefix: string
       owner?: string
       can_connect?: boolean
-      can_develop_extensions?: boolean
       can_publish_apps?: boolean
+      can_creative?: boolean
+      can_manage_scoped_permissions?: boolean
+      scoped_admin_grants?: unknown[]
     }
     usage?: {
       quota: {
@@ -59,6 +65,11 @@ interface PluginNavigation {
   openTab?: (tabId: string) => void
 }
 
+export function hasTeamPermissionConsole(me?: NonNullable<Overview['data']>['me']): boolean {
+  if (!me) return false
+  return Boolean(me.can_manage_scoped_permissions || (Array.isArray(me.scoped_admin_grants) && me.scoped_admin_grants.length > 0))
+}
+
 export function registerApps(
   ctx: any,
   remote: any,
@@ -66,6 +77,11 @@ export function registerApps(
   unwrapRemote: (result: any) => any,
   ConnectionControls: () => ReactNode,
   onLogout?: () => Promise<void>,
+  opts?: {
+    onOverview?: (listener: (snapshot: Overview) => void) => () => void
+    snapshotOverview?: () => Overview
+    refreshOverview?: () => Promise<void>
+  },
 ) {
   const empty: AppsSnapshot = { owner: '', apps: [], available: [], bindings: {}, busy: false, failed: false }
   let snapshot = empty
@@ -368,7 +384,23 @@ export function registerApps(
     const { entries, launch, dialog, state, data, failed, runAppPrompt, runAppAction } = useAppEntries()
     const recentSessions = useRecentSessions()
     const owner = data?.me?.owner
+    const canManageTeam = hasTeamPermissionConsole(data?.me)
+    const hasLockedFeature = data?.me?.can_creative === false || data?.me?.can_publish_apps === false
+    const [requestOpen, setRequestOpen] = useState(false)
     const enabledApps = useMemo(() => entries.filter(entry => entry.enabled), [entries])
+    const listMyReqs = useCallback(
+      async () => unwrapRemote(await remote.myFeatureRequests()) as { requests: MyFeatureRequestRecord[] },
+      [],
+    )
+    const submitMyReq = useCallback(
+      async (req: { feature: string; reason: string; requested_days: number }) =>
+        unwrapRemote(await remote.createMyFeatureRequest(req)),
+      [],
+    )
+    const cancelMyReq = useCallback(
+      async (id: number) => unwrapRemote(await remote.cancelMyFeatureRequest({ id })),
+      [],
+    )
     if (!owner) {
       if (!data && !failed) {
         return <SignInLayout>
@@ -397,6 +429,8 @@ export function registerApps(
       openSessionById={(sessionId) => openSession(ctx, sessionId)}
       runAppAction={runAppAction}
       runStarter={runAppPrompt}
+      onOpenTeamPermissions={canManageTeam ? () => { try { ctx.layout.selectPanel(TEAM_PERMS_PANEL) } catch { /* ignore */ } } : undefined}
+      onOpenFeatureRequest={hasLockedFeature && typeof remote.createMyFeatureRequest === 'function' ? () => setRequestOpen(true) : undefined}
       onLogout={onLogout}
       browse={() => {
         try {
@@ -407,7 +441,75 @@ export function registerApps(
           else ctx.layout.selectPanel('plugins')
         }
       }}
-    >{dialog}</EmployeeWorkbench>
+    >
+      {dialog}
+      <FeatureRequestDialog
+        open={requestOpen}
+        initialFeature={data?.me?.can_creative === false ? 'creative.use' : 'registry.publish'}
+        onClose={() => setRequestOpen(false)}
+        listRequests={listMyReqs}
+        submitRequest={submitMyReq}
+        cancelRequest={cancelMyReq}
+        onChanged={() => { void opts?.refreshOverview?.() }}
+      />
+    </EmployeeWorkbench>
+  }
+
+  function TeamPermissionsHost() {
+    const { data, failed } = useOverview()
+    const owner = data?.me?.owner
+    const loadScopes = useCallback(
+      async () => unwrapRemote(await remote.scopedMyScopes()) as { is_hq: boolean; scopes: ScopedScopeSummary[]; pending_total: number },
+      [],
+    )
+    const loadMembers = useCallback(
+      async (params: { scope_type: string; scope_id: number; include_descendants?: boolean }) =>
+        unwrapRemote(await remote.scopedMembers(params)) as { features: string[]; members: ScopedMemberItem[]; grants: ScopedGrantItem[] },
+      [],
+    )
+    const createGrant = useCallback(
+      async (req: any) => unwrapRemote(await remote.scopedCreateGrant(req)),
+      [],
+    )
+    const revokeGrant = useCallback(
+      async (id: number) => unwrapRemote(await remote.scopedRevokeGrant({ id })),
+      [],
+    )
+    const loadRequests = useCallback(
+      async (params?: { status?: string; scope_type?: string; scope_id?: number }) =>
+        unwrapRemote(await remote.scopedRequests(params ?? {})) as { requests: ScopedRequestItem[] },
+      [],
+    )
+    const decideRequest = useCallback(
+      async (req: { id: number; action: 'approve' | 'reject'; note?: string; days?: number }) =>
+        unwrapRemote(await remote.scopedDecideRequest(req)),
+      [],
+    )
+
+    if (!owner) {
+      if (!data && !failed) {
+        return <SignInLayout>
+          <p className={centerCSS.feedback} role="status"><StateDot state="ongoing" />正在检查企业连接…</p>
+        </SignInLayout>
+      }
+      return <SignInLayout><ConnectionControls /></SignInLayout>
+    }
+    if (!hasTeamPermissionConsole(data?.me)) {
+      return <div style={{ padding: 24, fontSize: 13, opacity: 0.75 }}>当前账号没有被下放的团队功能权限管理资格。</div>
+    }
+    return (
+      <TeamPermissionsPage
+        key={owner}
+        currentUserId={data?.me?.user_id}
+        loadScopes={loadScopes}
+        loadMembers={loadMembers}
+        createGrant={createGrant}
+        revokeGrant={revokeGrant}
+        loadRequests={loadRequests}
+        decideRequest={decideRequest}
+        onPermissionsChanged={() => { void opts?.refreshOverview?.() }}
+      />
+    )
   }
 
   function AppsHubPage() {
@@ -495,6 +597,33 @@ export function registerApps(
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: APPS_PANEL, order: 20, label: '企业应用',
   }, ({ size }: { size: number }) => <IconAppsAddOutlineRegular size={size} aria-hidden="true" />))
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: TEAM_PERMS_PANEL }, TeamPermissionsHost))
+
+  // 仅当用户拥有一级团队权限下放或总部 roles.manage 时动态挂载侧栏「团队权限」入口，普通员工零干扰
+  if (typeof opts?.onOverview === 'function') {
+    ctx.effect(() => {
+      let disposeSidebar: (() => void) | undefined
+      const syncSidebar = (snap: Overview) => {
+        const allowed = hasTeamPermissionConsole(snap?.data?.me)
+        if (allowed && !disposeSidebar) {
+          disposeSidebar = ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+            name: 'sidebar.panellist', id: TEAM_PERMS_PANEL, order: 25, label: '团队权限',
+          }, ({ size }: { size: number }) => <IconUsersOutlineRegular size={size} aria-hidden="true" />))
+        } else if (!allowed && disposeSidebar) {
+          disposeSidebar()
+          disposeSidebar = undefined
+        }
+      }
+      if (typeof opts.snapshotOverview === 'function') {
+        syncSidebar(opts.snapshotOverview())
+      }
+      const off = opts.onOverview!(syncSidebar)
+      return () => {
+        off()
+        disposeSidebar?.()
+      }
+    })
+  }
 
   return {
     setOwner,

@@ -103,11 +103,11 @@ func systemSkills(set *store.AppSettings, server string, v viewer) []systemSkill
 		})
 	}
 	// 看账号本身的权限：Agent 终端的令牌只有 agent 范围，收窄后看不到 fields.manage 这类管理权限点，但技能只是说明，真正操作仍按令牌校验
-	if v.accountHas(rbac.ExtensionsDevelop) {
+	if v.access.Has(rbac.CreativeUse) {
 		addRepoSkill("ent-extension-dev", "写 dsh-neigong 扩展", "用户要把一个内部系统接进 dsh-neigong、写一个扩展（声明式、服务扩展或端侧扩展）、或检查一个扩展能不能装时")
 		addRepoSkill("ent-legacy-probe", "老系统黑盒勘测与扩展生成", "用户要对接没有接口文档的传统老系统、分析 HAR 抓包/浏览器 CDP 签名/Electron 或 .NET 客户端，并生成内功台扩展或离线仿真沙箱时")
 	}
-	if v.accountHas(rbac.ExtensionsDevelop) || v.access.Has(rbac.ConnectionsManage) {
+	if v.access.Has(rbac.ConnectionsManage, rbac.CreativeUse) {
 		out = append(out, systemSkill{
 			skill: entSkill{
 				Name: "ent-field-engineer", Title: "内置 AI 实施开发团队（看屏对接与微应用装配）", Kind: store.KindSkill, ModelInvocable: true, UserInvocable: true,
@@ -409,7 +409,7 @@ func fieldEngineerBody(set *store.AppSettings, t func(string) string, v viewer) 
 
 	b.WriteString("## 岗位 4：交付与治理审核员（QA & Governance）\n")
 	b.WriteString("- 向实施人员汇报最终《交付核对单》：① 已创建/验证的连接与只读工具列表；② 微应用与首页小组件情况；③ 仍需管理员在网页端完成的动作（调整连接器全员/部门可见范围、开启写工具权限、`submit` 提审上架）。\n")
-	if v.accountHas(rbac.ExtensionsDevelop) {
+	if v.access.Has(rbac.CreativeUse) {
 		b.WriteString("- 如需打包或离线摆渡扩展，遵循 `dsh-neigong extension check --json`；本服务器地址：")
 		b.WriteString(firstNonEmptyStr(set.BaseURL, "（见管理员设置）"))
 		b.WriteString("。\n")

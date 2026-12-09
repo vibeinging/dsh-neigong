@@ -311,6 +311,91 @@ func (s *Server) roleChangeProblem(ctx context.Context, p adminPolicy, actorID, 
 	return msg, grantsAdmin, nil
 }
 
+func roleGrantsAdmin(role *store.Role) bool {
+	if role.IsSuper {
+		return true
+	}
+	return slices.ContainsFunc(role.Permissions, rbac.IsAdminPerm)
+}
+
+func addedAdminPerms(before, next []string) []string {
+	var out []string
+	for _, p := range next {
+		if rbac.IsAdminPerm(p) && !slices.Contains(before, p) && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (s *Server) roleHeldOrMapped(ctx context.Context, roleID int64) (bool, error) {
+	roles, err := s.store.ListRoles(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, r := range roles {
+		if r.ID == roleID && r.UserCount > 0 {
+			return true, nil
+		}
+	}
+	ldapCfg, err := s.loadLDAP(ctx)
+	if err != nil {
+		return false, err
+	}
+	if slices.Contains(ldapCfg.ManagedRoles(), roleID) {
+		return true, nil
+	}
+	oidcCfg, err := s.loadOIDC(ctx)
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(oidcCfg.ManagedRoles(), roleID), nil
+}
+
+type roleMapping struct {
+	Group  string
+	RoleID int64
+}
+
+func (s *Server) roleMappingProblem(ctx context.Context, cur, next []roleMapping) (string, int, error) {
+	p := s.adminPolicy(ctx)
+	if len(p.Exclusive) > 0 {
+		byGroup := map[string][]string{}
+		var order []string
+		for _, m := range next {
+			role, err := s.store.GetRole(ctx, m.RoleID)
+			if err != nil {
+				continue
+			}
+			g := strings.ToLower(m.Group)
+			if _, ok := byGroup[g]; !ok {
+				order = append(order, g)
+			}
+			byGroup[g] = append(byGroup[g], role.Code)
+		}
+		for _, g := range order {
+			if clash := exclusiveClash(p.Exclusive, byGroup[g]); clash != "" {
+				return "组 " + g + " 映射到了互斥的角色 " + clash + "，同一个人不能同时持有", http.StatusBadRequest, nil
+			}
+		}
+	}
+	if p.dual(DualRolesAssign) {
+		for _, m := range next {
+			if slices.ContainsFunc(cur, func(c roleMapping) bool { return c.RoleID == m.RoleID && strings.EqualFold(c.Group, m.Group) }) {
+				continue
+			}
+			role, err := s.store.GetRole(ctx, m.RoleID)
+			if err != nil {
+				continue
+			}
+			if roleGrantsAdmin(role) {
+				return "开了双人批准：不能新加映射到管理角色「" + role.Name + "」的组映射，管理角色请在员工列表里逐个分配并经另一位管理员批准", http.StatusConflict, nil
+			}
+		}
+	}
+	return "", 0, nil
+}
+
 func roleAssignmentProblem(p adminPolicy, before []int64, roles []*store.Role) (string, bool) {
 	var codes []string
 	grantsAdmin := false
@@ -319,13 +404,8 @@ func roleAssignmentProblem(p adminPolicy, before []int64, roles []*store.Role) (
 		if slices.Contains(before, role.ID) {
 			continue
 		}
-		if role.IsSuper {
+		if roleGrantsAdmin(role) {
 			grantsAdmin = true
-		}
-		for _, perm := range role.Permissions {
-			if rbac.IsAdminPerm(perm) {
-				grantsAdmin = true
-			}
 		}
 	}
 	if g := exclusiveClash(p.Exclusive, codes); g != "" {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/mcp"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/openapi"
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/rbac"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/sqlconn"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/store"
 )
@@ -337,7 +338,17 @@ func (s *Server) handleConnectCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleConnectSync 开发者侧的工具同步（复用管理端的逻辑，路由挂在 /api/me/ 下让 agent 工具可达）。
+// 仅凭 creative.use（使用创造模式）权限时只允许同步自己名下/维护的连接，防止越权操作企业托管连接。
 func (s *Server) handleConnectSync(w http.ResponseWriter, r *http.Request) {
+	a, ok := s.loadConnection(w, r)
+	if !ok {
+		return
+	}
+	v := viewerOf(r)
+	if !v.access.Has(rbac.ConnectionsManage) && !v.maintains(a) {
+		writeErr(w, http.StatusForbidden, "仅「管理企业连接」管理员或连接维护人可同步工具")
+		return
+	}
 	s.handleConnSync(w, r)
 }
 

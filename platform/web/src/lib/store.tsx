@@ -31,6 +31,8 @@ export const defaultSettings: Settings = {
     autoSync: "notify",
     keepVersions: 3,
     offerDmg: false,
+    pushMode: "notify",
+    pushNote: "",
   },
   brand: {
     enabled: false,
@@ -65,6 +67,8 @@ interface Store {
   /** 系统设置（服务端）；修改后约 0.6 秒合并保存。 */
   settings: Settings;
   updateSettings: (patch: (s: Settings) => Settings) => void;
+  /** 仅同步本地 settings 缓存，不触发 /api/admin/settings 防抖保存（用于专用子接口写回）。 */
+  syncSettings: (patch: (s: Settings) => Settings) => void;
   resetSettings: () => void;
   /** 员工可见的已上架能力（/api/catalog）。 */
   plugins: Plugin[];
@@ -181,6 +185,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       latest.current = next;
       setSettings(next);
       save(next, prev);
+    },
+    syncSettings: (patch) => {
+      const next = patch(latest.current);
+      latest.current = next;
+      setSettings(next);
     },
     resetSettings: () => {
       const prev = latest.current;

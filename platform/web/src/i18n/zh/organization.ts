@@ -24,6 +24,7 @@ export const organization = {
     assignee: "应用和待审版本交接给 {{name}}",
     noTargetNote: "直接撤销空部门，不产生人员或应用交接。",
     delegationsRemoved: "将同步结束 {{count}} 条原部门的审核代理。",
+    featureGrantsAffected: "涉及原部门的 {{grants}} 条功能权限授权与 {{admins}} 位一级下放团队管理员（原部门归档后将自动失效，请按需在承接部门重新配置）。",
     transferNote: "成员转入承接部门，原任职的角色、负责人和审核权随原任职结束。已有承接部门任职的员工保留该任职的权限和有效期。原部门归档后，外部目录绑定需重新匹配。",
     invites: "将撤销 {{count}} 个仍可使用的原部门邀请。",
     members: "涉及 {{count}} 位员工",

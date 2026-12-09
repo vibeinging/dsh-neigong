@@ -26,7 +26,7 @@ sha256sum -c SHA256SUMS
 
 第一次执行会生成 `.env`（主密钥 `DSH_NEIGONG_SECRET_KEY`、初始管理员密码），并打印管理员密码。**`.env` 要和数据库一起备份**：主密钥丢了，已存的上游模型 key 就解不开了。
 
-升级：解压新版本的安装包，把旧目录里的 `.env` 拷过去，再执行一次 `./install.sh`（会载入新镜像、重建 dsh-neigong 容器，数据在 docker 卷里不受影响）。
+升级：解压新版本的安装包，把旧目录里的 `.env` 拷过去，再执行一次 `./install.sh`（会载入新镜像、重建 dsh-neigong 容器，数据在 docker 卷里不受影响）。**必须带 `.env`**：若缺少 `.env` 且主机上已存在 `dsh-neigong` 容器或数据卷，`install.sh` 会拒绝执行，避免新生成主密钥接管旧数据卷（确需全新覆盖可设 `DSH_NEIGONG_FORCE_INSTALL=1`）。
 
 ### 正式环境的数据库
 

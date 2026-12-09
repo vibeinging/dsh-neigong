@@ -1,5 +1,6 @@
 import { AdminSection } from "../../components/admin-section";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useLocation, useSearchParams } from "react-router";
 import { api, type Permission, type Role, type User } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useStore } from "../../lib/store";
@@ -7,10 +8,11 @@ import { useAction, useApi } from "../../lib/use-api";
 import { PageLink } from "../../lib/menus";
 import { ErrorNote, LoadState } from "../../components/api-ui";
 import { useLabels } from "../../lib/labels";
-import { Badge, Button, Card, CardHeader, cx, Field, inputCls, PageHeader } from "../../components/ui";
+import { Badge, Button, Card, CardHeader, cx, Field, inputCls, Notice, PageHeader } from "../../components/ui";
 import { useTranslation } from "react-i18next";
 import { useConfirm } from "@/lib/confirm";
 import { Governance } from "./fields";
+import { EmployeeFeaturePermissionsView } from "./feature-permissions";
 
 function groupPermissions(ps: Permission[]) {
   const groups: { name: string; items: Permission[] }[] = [];
@@ -67,7 +69,7 @@ function PermissionGrid({
                       type="checkbox"
                       className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
                       disabled={locked}
-                      checked={disabled || value.includes(p.code)}
+                      checked={value.includes(p.code)}
                       onChange={(e) => onChange(e.target.checked ? [...value, p.code] : value.filter((c) => c !== p.code))}
                     />
                     <span className="min-w-0">
@@ -110,18 +112,22 @@ function RoleEditor({
   const [error, setError] = useState<string | null>(null);
   const { busy, run } = useAction();
   const grantable = (code: string) => !!user && (user.is_super || user.permissions.includes(code));
+  const managedCodes = useMemo(() => new Set(permissions.map((p) => p.code)), [permissions]);
+  const isBuiltinMember = role.builtin && !role.is_super;
 
   useEffect(() => {
     setName(role.name);
     setDescription(role.description);
-    setPerms(role.permissions);
+    setPerms(role.permissions.filter((c) => managedCodes.has(c)));
     setError(null);
-  }, [role]);
+  }, [role, managedCodes]);
 
   const save = async () => {
     setError(null);
+    const preservedNonAdmin = role.permissions.filter((c) => !managedCodes.has(c));
+    const nextPerms = [...new Set([...preservedNonAdmin, ...perms])];
     const r = await run(() =>
-      api.updateRole(role.id, { name, description, ...(role.is_super ? {} : { permissions: perms }) }),
+      api.updateRole(role.id, { name, description, ...(role.is_super ? {} : { permissions: nextPerms }) }),
     );
     if (!r.ok) return setError(r.error);
     notify(t("roles.saved", { name }));
@@ -150,9 +156,11 @@ function RoleEditor({
               {t("common.delete")}
             </Button>
           )}
-          <Button size="sm" disabled={busy || !name.trim()} onClick={save}>
-            {busy ? t("common.saving") : t("common.save")}
-          </Button>
+          {!isBuiltinMember && (
+            <Button size="sm" disabled={busy || !name.trim()} onClick={save}>
+              {busy ? t("common.saving") : t("common.save")}
+            </Button>
+          )}
         </div>
       </div>
       <div className="space-y-5 px-5 py-5">
@@ -183,7 +191,18 @@ function RoleEditor({
             {t("roles.superNote")}
           </p>
         ) : (
-          <PermissionGrid permissions={permissions} value={perms} onChange={setPerms} grantable={grantable} />
+          <div className="space-y-4">
+            {isBuiltinMember ? (
+              <Notice tone="info">
+                内置全员基础身份：所有在职员工默认拥有客户端对话与工作台使用权，无任何管理后台权限。如需控制员工能否使用「创造模式」或「发布能力」，请切至上方「员工功能权限」。
+              </Notice>
+            ) : (
+              <p className="text-xs leading-5 text-muted-foreground">
+                此处仅勾选允许登录本管理后台操作的管理模块；员工端功能（使用创造模式、发布能力）在上方「员工功能权限」中按组织或个人统一配置。
+              </p>
+            )}
+            <PermissionGrid permissions={permissions} value={perms} onChange={setPerms} disabled={isBuiltinMember} grantable={grantable} />
+          </div>
         )}
         {members !== null && (
           <div className="border-t border-border pt-4">
@@ -256,6 +275,9 @@ function CreateRole({ permissions, onCreated }: { permissions: Permission[]; onC
             <input className={inputCls} value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
         </div>
+        <p className="text-xs leading-5 text-muted-foreground">
+          新建后台管理员角色：仅勾选允许该岗位在管理后台操作的模块；员工端功能开关请统一在「员工功能权限」中配置。
+        </p>
         <PermissionGrid
           permissions={permissions}
           value={perms}
@@ -289,47 +311,62 @@ function RoleList() {
     return users.data.filter((u) => (u.roles ?? []).some((r) => r.id === current.id));
   }, [current, users.data]);
 
+  const adminPerms = useMemo(
+    () => (perms.data ?? []).filter((p) => p.kind === "admin" || !p.builtin),
+    [perms.data],
+  );
+  const adminCodeSet = useMemo(() => new Set(adminPerms.map((p) => p.code)), [adminPerms]);
+
   return (
     <div>
-      <PageHeader
-        title={t("roles.title")}
-        desc={t("roles.desc")}
-        actions={
-          <Button size="sm" onClick={() => setSelected("new")}>
-            {t("roles.newRole")}
-          </Button>
-        }
-      />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-foreground">后台管理角色</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            仅控制谁能登录本 Web 管理后台及可管理的后台模块；员工端功能开关统一在「员工功能权限」中设置。
+          </p>
+        </div>
+        <Button size="sm" onClick={() => setSelected("new")}>
+          {t("roles.newRole")}
+        </Button>
+      </div>
       <LoadState loading={(roles.loading && !roles.data) || (perms.loading && !perms.data)} error={roles.error ?? perms.error} onRetry={() => (roles.reload(), perms.reload())}>
         <div className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
           <Card>
             <ul className="space-y-0.5 p-2">
-              {list.map((r) => (
-                <li key={r.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelected(r.id)}
-                    className={cx(
-                      "w-full rounded-lg px-3 py-2.5 text-left transition-colors",
-                      selected === r.id ? "bg-muted" : "hover:bg-muted/60",
-                    )}
-                  >
-                    <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                      {L.role(r)}
-                      {r.is_super ? <Badge tone="brand">{t("users.allPermissions")}</Badge> : r.builtin && <Badge>{t("roles.builtinBadge")}</Badge>}
-                    </div>
-                    <div className="mt-0.5 text-xs text-muted-foreground">
-                      {t("roles.summary", { users: r.user_count, perms: r.is_super ? t("roles.allPerms") : t("roles.permCount", { count: r.permissions.length }) })}
-                    </div>
-                  </button>
-                </li>
-              ))}
+              {list.map((r) => {
+                const adminCount = r.permissions.filter((c) => adminCodeSet.has(c)).length;
+                return (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(r.id)}
+                      className={cx(
+                        "w-full rounded-lg px-3 py-2.5 text-left transition-colors",
+                        selected === r.id ? "bg-muted" : "hover:bg-muted/60",
+                      )}
+                    >
+                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                        {L.role(r)}
+                        {r.is_super ? <Badge tone="brand">{t("users.allPermissions")}</Badge> : r.builtin && <Badge>{t("roles.builtinBadge")}</Badge>}
+                      </div>
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        {r.is_super
+                          ? t("roles.summary", { users: r.user_count, perms: t("roles.allPerms") })
+                          : r.builtin
+                            ? `${r.user_count} 人 · 仅客户端基础身份`
+                            : t("roles.summary", { users: r.user_count, perms: `${adminCount} 项后台权限` })}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </Card>
           <div className="space-y-4">
             {selected === "new" && perms.data && (
               <CreateRole
-                permissions={perms.data.filter(p => p.builtin)}
+                permissions={adminPerms}
                 onCreated={(r) => {
                   roles.reload();
                   setSelected(r.id);
@@ -339,7 +376,7 @@ function RoleList() {
             {current && perms.data && (
               <RoleEditor
                 role={current}
-                permissions={perms.data.filter(p => p.builtin)}
+                permissions={adminPerms}
                 members={currentMembers}
                 onSaved={() => {
                   roles.reload();
@@ -358,12 +395,89 @@ function RoleList() {
     </div>
   );
 }
-export default function AdminRoles() {
-  const {can} = useAuth();
-  const {t} = useTranslation();
 
-  return <div className="space-y-5">
-    {can("roles.manage") ? <RoleList /> : <PageHeader title={t("roles.title")} />}
-    <AdminSection id="role-governance" title={t("organization.governance")}><Governance /></AdminSection>
-  </div>;
+type RolesView = "features" | "roles";
+
+export default function AdminRoles() {
+  const { can } = useAuth();
+  const { t } = useTranslation();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const canManageRoles = can("roles.manage");
+  const [pendingCount, setPendingCount] = useState(0);
+
+  const rawTab = searchParams.get("tab");
+  const activeView: RolesView =
+    !canManageRoles || rawTab === "roles" || location.hash === "#role-governance"
+      ? "roles"
+      : "features";
+
+  const selectView = (next: RolesView) => {
+    const p = new URLSearchParams(searchParams);
+    if (next === "features") p.delete("tab");
+    else p.set("tab", "roles");
+    setSearchParams(p, { replace: true });
+  };
+
+  if (!canManageRoles) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title={t("roles.title")} />
+        <AdminSection id="role-governance" title="高级安全设置（防自授与双人审批）">
+          <Governance />
+        </AdminSection>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border pb-2.5" role="tablist" aria-label={t("roles.title")}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === "features"}
+          onClick={() => selectView("features")}
+          className={cx(
+            "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors",
+            activeView === "features"
+              ? "bg-muted text-foreground"
+              : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+          )}
+        >
+          <span>{t("featurePerms.tabFeatures")}</span>
+          {pendingCount > 0 && <Badge tone="amber">{pendingCount} 待审</Badge>}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === "roles"}
+          onClick={() => selectView("roles")}
+          className={cx(
+            "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors",
+            activeView === "roles"
+              ? "bg-muted text-foreground"
+              : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+          )}
+        >
+          <span>{t("featurePerms.tabRoles")}</span>
+        </button>
+      </div>
+
+      {activeView === "features" ? (
+        <EmployeeFeaturePermissionsView onPendingCountChange={setPendingCount} />
+      ) : (
+        <div className="space-y-6">
+          <RoleList />
+          <AdminSection
+            id="role-governance"
+            title="高级安全设置（防自授与双人审批）"
+            desc="限制管理员直接给自己提权，或要求高危后台角色变更须经第二位管理员复核生效。"
+          >
+            <Governance />
+          </AdminSection>
+        </div>
+      )}
+    </div>
+  );
 }

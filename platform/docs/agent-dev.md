@@ -33,7 +33,7 @@
 
 ### 2.2 怎么下发
 
-- **DSH**：作为系统技能下发，和现有的 `ent-*` 系统技能一样，由服务端按当前设置渲染（`server/internal/api/agent_skills.go`）。渲染时填进这家企业的 dsh-ent 地址、已装的扩展、已有的字段和规则，Agent 一开始就知道现状。只下发给有对应权限的人（新增权限点 `extensions.develop`；`ent-access-config` 要 `fields.manage` 或 `roles.manage`）。
+- **DSH**：作为系统技能下发，和现有的 `ent-*` 系统技能一样，由服务端按当前设置渲染（`server/internal/api/agent_skills.go`）。渲染时填进这家企业的 dsh-ent 地址、已装的扩展、已有的字段和规则，Agent 一开始就知道现状。只下发给有对应权限的人（可控功能权限 `creative.use`（使用创造模式）；`ent-access-config` 要 `fields.manage` 或 `roles.manage`）。
 - **Claude Code、Codex**：同样的内容放在主仓库 `extensions/skills/` 下，是标准的 `SKILL.md` 格式；仓库根目录的 `AGENTS.md` 指向它们。`dsh-ent extension init` 生成的新扩展里也会带一份 `AGENTS.md`，Agent 打开这个目录就知道该怎么做。
 - 技能内容和 dsh-ent 版本一起维护，改协议时同一个 PR 里改技能（[plugins.md](./plugins.md) §10 的「都放在主仓库」就是为了这个）。
 

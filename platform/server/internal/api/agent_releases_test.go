@@ -103,8 +103,8 @@ func newReleaseFixture(t *testing.T, mode string) *releaseFixture {
 			feed = "nightly.yml"
 		}
 		s.releaseFeeds[target] = f.upstream.URL + "/feeds/" + target + "/" + feed
-		// 只有 macOS 有官方 DMG，测试里也只给它准备下载地址
-		if s.releaseDMGs[target] != "" {
+		// 只有 macOS 有 DMG，测试里也只给它准备下载地址
+		if agentReleaseDMGTargets[target] {
 			s.releaseDMGs[target] = f.upstream.URL + "/desktop/dsh.dmg"
 		}
 	}
@@ -374,8 +374,8 @@ func TestAgentReleaseDMGVersionedFileAndSeparateCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.File == b.File || !strings.Contains(a.File, "1.2.3") {
-		t.Fatalf("DMG 本地文件名应带版本：%s %s", a.File, b.File)
+	if a.File == b.File || !strings.Contains(a.File, "1.2.3") || !strings.HasPrefix(a.File, "dsh-neigong-") {
+		t.Fatalf("DMG 本地文件名应带 dsh-neigong- 前缀与版本：%s %s", a.File, b.File)
 	}
 	// 1 个 zip + 2 个 dmg，各自保留 1 个：zip 不应被 dmg 挤掉。
 	ctx := context.Background()
@@ -398,5 +398,20 @@ func TestAgentReleaseDMGVersionedFileAndSeparateCleanup(t *testing.T) {
 		if r.State != v.want {
 			t.Errorf("%s %s 状态 %s，期望 %s", v.kind, v.ver, r.State, v.want)
 		}
+	}
+}
+
+func TestAgentReleaseNoDefaultUpstreamFeed(t *testing.T) {
+	t.Setenv("DSH_NEIGONG_RELEASE_FEED_BASE", "")
+	f := newReleaseFixture(t, "notify")
+	s := New(f.st, nil, Options{DataDir: t.TempDir()}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if s.hasUpstreamReleaseFeed() {
+		t.Fatal("默认不应内置 download.deepseek.com 上游更新源")
+	}
+	if s.releaseURLAllowed("https://download.deepseek.com/dsh-desk/feeds/mac-arm64/nightly-mac.yml") {
+		t.Fatal("默认白名单不应允许 download.deepseek.com")
+	}
+	if err := s.syncAgentReleases(context.Background()); err != nil {
+		t.Fatalf("无上游更新源时 syncAgentReleases 应静默返回 nil：%v", err)
 	}
 }

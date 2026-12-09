@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -147,6 +148,18 @@ func roleLabels(ctx context.Context, s *Server, ids []any) string {
 	return strings.Join(names, "、")
 }
 
+func roleIDs(ids []any) string {
+	parts := make([]string, 0, len(ids))
+	for _, v := range ids {
+		f, _ := v.(float64)
+		parts = append(parts, fmt.Sprintf("#%d", int64(f)))
+	}
+	if len(parts) == 0 {
+		return "（无角色）"
+	}
+	return strings.Join(parts, "、")
+}
+
 func assetLabel(ctx context.Context, s *Server, id int64) (string, error) {
 	a, err := s.store.GetAsset(ctx, id)
 	if err != nil {
@@ -156,6 +169,66 @@ func assetLabel(ctx context.Context, s *Server, id int64) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%s「%s」(%s)", a.Kind, a.Title, a.Slug), nil
+}
+
+// assetLabelFor 按调用者可见性返回能力标题，无权访问的能力仅返回 #id，防止预览枚举他人资产标题。
+func assetLabelFor(ctx context.Context, s *Server, p *Principal, id int64) (string, error) {
+	a, err := s.store.GetAsset(ctx, id)
+	if err != nil {
+		if notFound(err) {
+			return "", fmt.Errorf("没有 id 为 %d 的能力", id)
+		}
+		return "", err
+	}
+	if p == nil || p.User == nil {
+		return fmt.Sprintf("#%d", id), nil
+	}
+	v := viewer{user: p.User, access: p.Access}
+	if !v.maintains(a) && !v.manages(a.Kind) {
+		return fmt.Sprintf("#%d", id), nil
+	}
+	return fmt.Sprintf("%s「%s」(%s)", a.Kind, a.Title, a.Slug), nil
+}
+
+func changedSettingsSections(cur, after map[string]any) []string {
+	keys := make([]string, 0, len(after))
+	for k := range after {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var out []string
+	for _, k := range keys {
+		if !reflect.DeepEqual(cur[k], after[k]) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func settingsSectionField(name string) string {
+	t := reflect.TypeOf(store.AppSettings{})
+	for i := 0; i < t.NumField(); i++ {
+		if strings.Split(t.Field(i).Tag.Get("json"), ",")[0] == name {
+			return t.Field(i).Name
+		}
+	}
+	return ""
+}
+
+func checkSettingsPreviewAccess(p *Principal, cur, after map[string]any) error {
+	if p == nil {
+		return nil
+	}
+	for _, name := range changedSettingsSections(cur, after) {
+		field := settingsSectionField(name)
+		if field == "" {
+			continue
+		}
+		if !p.Access.Has(sectionPerms(field)...) {
+			return fmt.Errorf("没有权限修改「%s」设置", name)
+		}
+	}
+	return nil
 }
 
 // generic 是没有专门预览的危险操作的预览：写明动作与参数。
@@ -586,7 +659,11 @@ func adminSpecs() map[string]*agentSpec {
 				{Name: "ids", Type: "array", Desc: "令牌 id，形如 at:12"},
 				{Name: "user_id", Type: "integer"}, {Name: "client_name", Type: "string"}, {Name: "department", Type: "string"},
 			},
-			Preview: func(ctx context.Context, s *Server, _ *Principal, args map[string]any) (string, error) {
+			Preview: func(ctx context.Context, s *Server, p *Principal, args map[string]any) (string, error) {
+				department, ok := tokenManageScope(p.Access, p.User)
+				if !ok {
+					return "", fmt.Errorf("没有令牌管理权限")
+				}
 				if ids, ok := args["ids"].([]any); ok && len(ids) > 0 {
 					var names []string
 					for _, raw := range ids {
@@ -598,6 +675,9 @@ func adminSpecs() map[string]*agentSpec {
 						t, err := s.store.AccessTokenByID(ctx, n)
 						if err != nil {
 							return "", fmt.Errorf("没有令牌 %s", id)
+						}
+						if department != "" && (t.Department != department || t.AccountType != store.AccountBot) {
+							return "", errors.New(tokenDeptRevokeDenied)
 						}
 						names = append(names, fmt.Sprintf("%s 的「%s」(%s…)", t.Username, t.Name, t.Prefix))
 					}
@@ -616,6 +696,19 @@ func adminSpecs() map[string]*agentSpec {
 				}
 				if f.Empty() {
 					return "", fmt.Errorf("请指定要吊销的令牌 id、账号、设备名或部门")
+				}
+				if department != "" {
+					if f.Department != nil && *f.Department != department {
+						return "", errors.New(tokenDeptRevokeDenied)
+					}
+					if f.UserID != nil {
+						u, err := s.store.GetUser(ctx, *f.UserID)
+						if err != nil || u.Department != department || u.AccountType != store.AccountBot {
+							return "", errors.New(tokenDeptRevokeDenied)
+						}
+					}
+					f.Department = &department
+					f.BotOnly = true
 				}
 				n, err := s.store.CountTokensBy(ctx, f)
 				if err != nil {
@@ -787,8 +880,8 @@ func adminSpecs() map[string]*agentSpec {
 		"PATCH /api/hub/{id}": {
 			Tool: "ent_hub_admin", Action: "patch", Summary: "改能力的可用范围、下发方式（auto 自动生效 / optional 自选）、分类，或上下架（下架要写 note）", En: "Change a capability", Effect: dg,
 			Params: []agentParam{pID, {Name: "category", Type: "string"}, {Name: "scope", Schema: scopeSchema}, {Name: "delivery", Type: "string", Enum: []string{"auto", "optional"}}, {Name: "status", Type: "string", Enum: []string{"active", "unpublished"}}, {Name: "note", Type: "string"}},
-			Preview: func(ctx context.Context, s *Server, _ *Principal, args map[string]any) (string, error) {
-				l, err := assetLabel(ctx, s, argID(args))
+			Preview: func(ctx context.Context, s *Server, p *Principal, args map[string]any) (string, error) {
+				l, err := assetLabelFor(ctx, s, p, argID(args))
 				if err != nil {
 					return "", err
 				}
@@ -805,8 +898,8 @@ func adminSpecs() map[string]*agentSpec {
 		"DELETE /api/hub/{id}": {
 			Tool: "ent_hub_admin", Action: "delete", Summary: "删除一项能力（连同版本与订阅）", En: "Delete a capability", Effect: dg,
 			Params: []agentParam{pID},
-			Preview: func(ctx context.Context, s *Server, _ *Principal, args map[string]any) (string, error) {
-				l, err := assetLabel(ctx, s, argID(args))
+			Preview: func(ctx context.Context, s *Server, p *Principal, args map[string]any) (string, error) {
+				l, err := assetLabelFor(ctx, s, p, argID(args))
 				if err != nil {
 					return "", err
 				}
@@ -848,14 +941,18 @@ func adminSpecs() map[string]*agentSpec {
 		"PATCH /api/admin/connections/{id}/tools/{name}": {
 			Tool: "ent_connections_admin", Action: "tool", Summary: "开关某个工具，并可限定只有哪些角色能用（roles 为空表示范围内的人都能用）", En: "Change a connection tool", Effect: dg,
 			Params: []agentParam{pID, {Name: "name", Type: "string", Required: true, In: "path", Desc: "工具名"}, {Name: "enabled", Type: "boolean", Required: true}, {Name: "roles", Type: "array", Items: "integer"}},
-			Preview: func(ctx context.Context, s *Server, _ *Principal, args map[string]any) (string, error) {
-				l, err := assetLabel(ctx, s, argID(args))
+			Preview: func(ctx context.Context, s *Server, p *Principal, args map[string]any) (string, error) {
+				l, err := assetLabelFor(ctx, s, p, argID(args))
 				if err != nil {
 					return "", err
 				}
 				msg := fmt.Sprintf("将%s %s 的工具 %v", map[bool]string{true: "启用", false: "停用"}[args["enabled"] == true], l, args["name"])
 				if roles, ok := args["roles"].([]any); ok && len(roles) > 0 {
-					msg += "，限定角色：" + roleLabels(ctx, s, roles)
+					if p != nil && p.Access.Has(rbac.RolesManage) {
+						msg += "，限定角色：" + roleLabels(ctx, s, roles)
+					} else {
+						msg += "，限定角色：" + roleIDs(roles)
+					}
 				}
 				msg += "。启用会修改数据的工具意味着员工的 Agent 可以对企业系统做写操作。"
 				return msg, nil
@@ -1008,6 +1105,9 @@ func adminSpecs() map[string]*agentSpec {
 				}
 				after, err := settingsBody(ctx, s, p, args)
 				if err != nil {
+					return "", err
+				}
+				if err := checkSettingsPreviewAccess(p, cur, after); err != nil {
 					return "", err
 				}
 				lines := diffLines(cur, after, "")

@@ -11,4 +11,12 @@ while [ -L "$launcher" ]; do
   esac
 done
 resources=$(CDPATH= cd -- "$(dirname -- "$launcher")/../../.." && pwd -P)
+if [ -n "${DSH_NEIGONG_HOME:-}" ]; then
+  DSH_HOME=$DSH_NEIGONG_HOME
+elif [ -z "${DSH_HOME:-}" ]; then
+  DSH_HOME="$HOME/.dsh-neigong"
+fi
+export DSH_HOME
+DSH_NEIGONG_DESKTOP=1
+export DSH_NEIGONG_DESKTOP
 ELECTRON_RUN_AS_NODE=1 exec "$resources/../MacOS/DSH-Neigong" --expose-internals "$resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js" "$@"

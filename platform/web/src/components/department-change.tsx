@@ -99,6 +99,14 @@ function Impact({
               })}
             </p>
           )}
+          {((data.feature_grant_count ?? 0) > 0 || (data.scoped_admin_count ?? 0) > 0) && (
+            <p>
+              {t("organization.change.featureGrantsAffected", {
+                grants: data.feature_grant_count ?? 0,
+                admins: data.scoped_admin_count ?? 0,
+              })}
+            </p>
+          )}
           {(!emptyArchive || data.invite_ids.length > 0) && (
             <p>
               {t("organization.change.invites", {

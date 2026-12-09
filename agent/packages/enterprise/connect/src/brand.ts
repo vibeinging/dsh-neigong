@@ -19,6 +19,15 @@ export interface ClientServiceActions {
   builderDeliverables: (request: { sessionId?: string; appId?: number }) => Promise<JsonValue>
   builderWidgetData: (request: { assetId: number; pane: string; widget: number }) => Promise<JsonValue>
   submitBuilderApp: (request: { id: number; version: number }) => Promise<JsonValue>
+  myFeatureRequests: () => Promise<JsonValue>
+  createMyFeatureRequest: (request: { feature: string; scope_type?: string; scope_id?: number; reason: string; requested_days?: number }) => Promise<JsonValue>
+  cancelMyFeatureRequest: (request: { id: number }) => Promise<JsonValue>
+  scopedMyScopes: () => Promise<JsonValue>
+  scopedMembers: (request: { scope_type: string; scope_id: number; include_descendants?: boolean }) => Promise<JsonValue>
+  scopedCreateGrant: (request: { feature: string; target_type: 'department' | 'project' | 'user' | 'global_role'; target_id: number; effect: 'allow' | 'deny'; include_descendants?: boolean; scoped_role_id?: number | null; bound_scope_type?: string; bound_scope_id?: number; expires_at?: string | null; reason?: string }) => Promise<JsonValue>
+  scopedRevokeGrant: (request: { id: number }) => Promise<JsonValue>
+  scopedRequests: (request?: { status?: string; scope_type?: string; scope_id?: number }) => Promise<JsonValue>
+  scopedDecideRequest: (request: { id: number; action: 'approve' | 'reject'; note?: string; days?: number }) => Promise<JsonValue>
   readCapabilities: () => Promise<any>
   meetingConnection: (request: { name: string; owner: string; source: 'feishu' | 'tencent'; connect: boolean }) => Promise<JsonValue>
   documentConnection: (request: DocumentConnectionRequest) => Promise<JsonValue>
@@ -53,6 +62,9 @@ export interface ClientServiceActions {
   testServer: (request: { base?: string }) => Promise<any>
   saveServer: (request: { base?: string | null }) => Promise<any>
   updatePlugin: () => Promise<any>
+  desktopUpdate: () => Promise<any>
+  downloadDesktopUpdate: () => Promise<any>
+  openDesktopUpdate: () => Promise<any>
   webLink: (request: { url?: string }) => Promise<string>
   insertFormRow: (request: { app: string; pane: string; widget: number; values?: Record<string, unknown> }) => Promise<any>
   writeTableRow: (request: { app: string; pane: string; widget: number; action: number; id: number }) => Promise<any>
@@ -319,6 +331,66 @@ export class DshEntClientService extends TypertRemoteService {
   @Remote
   async submitBuilderApp(request: { id: number; version: number }): Promise<JsonValue> {
     return this.actions.submitBuilderApp(request)
+  }
+
+  @Remote
+  async myFeatureRequests(): Promise<JsonValue> {
+    return this.actions.myFeatureRequests()
+  }
+
+  @Remote
+  async createMyFeatureRequest(request: { feature: string; scope_type?: string; scope_id?: number; reason: string; requested_days?: number }): Promise<JsonValue> {
+    return this.actions.createMyFeatureRequest(request)
+  }
+
+  @Remote
+  async cancelMyFeatureRequest(request: { id: number }): Promise<JsonValue> {
+    return this.actions.cancelMyFeatureRequest(request)
+  }
+
+  @Remote
+  async scopedMyScopes(): Promise<JsonValue> {
+    return this.actions.scopedMyScopes()
+  }
+
+  @Remote
+  async scopedMembers(request: { scope_type: string; scope_id: number; include_descendants?: boolean }): Promise<JsonValue> {
+    return this.actions.scopedMembers(request)
+  }
+
+  @Remote
+  async scopedCreateGrant(request: { feature: string; target_type: 'department' | 'project' | 'user' | 'global_role'; target_id: number; effect: 'allow' | 'deny'; include_descendants?: boolean; scoped_role_id?: number | null; bound_scope_type?: string; bound_scope_id?: number; expires_at?: string | null; reason?: string }): Promise<JsonValue> {
+    return this.actions.scopedCreateGrant(request)
+  }
+
+  @Remote
+  async scopedRevokeGrant(request: { id: number }): Promise<JsonValue> {
+    return this.actions.scopedRevokeGrant(request)
+  }
+
+  @Remote
+  async scopedRequests(request?: { status?: string; scope_type?: string; scope_id?: number }): Promise<JsonValue> {
+    return this.actions.scopedRequests(request ?? {})
+  }
+
+  @Remote
+  async scopedDecideRequest(request: { id: number; action: 'approve' | 'reject'; note?: string; days?: number }): Promise<JsonValue> {
+    return this.actions.scopedDecideRequest(request)
+  }
+
+  @Remote
+  async desktopUpdate(): Promise<JsonValue> {
+    return this.actions.desktopUpdate()
+  }
+
+  @Remote
+  async downloadDesktopUpdate(): Promise<JsonValue> {
+    return this.actions.downloadDesktopUpdate()
+  }
+
+  @Remote
+  async openDesktopUpdate(): Promise<JsonValue> {
+    return this.actions.openDesktopUpdate()
   }
 }
 

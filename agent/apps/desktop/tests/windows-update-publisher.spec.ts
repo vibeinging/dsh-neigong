@@ -91,7 +91,7 @@ describe('Windows update publisher', () => {
         AGENT_DOWNLOAD_ORIGIN: 'https://dl.ent.example',
       }, 'win32', 'x64')
       expect(config.win.forceCodeSigning).toBe(true)
-      expect(config.artifactName).toBe('dsh-${version}-${os}-${arch}.${ext}')
+      expect(config.artifactName).toBe('dsh-neigong-${version}-${os}-${arch}.${ext}')
       expect(typeof config.win.signtoolOptions.sign).toBe('function')
       const manager = new WindowsSignToolManager({ platformSpecificBuildOptions: config.win, getCscLink: () => undefined })
       expect(await manager.computedPublisherName.value).toEqual(['CN=Publisher,O=Company,C=CN'])

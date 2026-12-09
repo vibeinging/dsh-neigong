@@ -10,7 +10,9 @@ import { waitMounted } from './workbench-open.js'
 import type { WidgetData } from './workbench-host.js'
 import { BuilderCapabilityBadge } from './client/builder-capability-badge.js'
 import { BuilderDeliverablePane } from './client/builder-deliverable-pane.js'
+import { FeatureRequestDialog, type MyFeatureRequestRecord } from './client/feature-request-dialog.js'
 import css from './client/builder-studio.module.css'
+import permCSS from './client/team-permissions.module.css'
 
 export const builderTabId = '__ENT_CONNECT_PACKAGE__/builder-deliverable'
 export const builderKind = 'ent-builder-deliverable'
@@ -34,6 +36,12 @@ export function parseBuilderAddress(address: string): string | undefined {
 export function isBuilderAuthorized(snapshot: OverviewSnapshot | undefined): boolean {
   const me = snapshot?.data?.me
   return Boolean(me && (me.owner || me.username))
+}
+
+export function isCreativePermitted(snapshot: OverviewSnapshot | undefined): boolean {
+  if (!isBuilderAuthorized(snapshot)) return false
+  const me = snapshot?.data?.me
+  return typeof me?.can_creative === 'boolean' ? me.can_creative : true
 }
 
 export function isCordisSessionInList(snapshot: any, sessionId: string): boolean {
@@ -154,6 +162,7 @@ export interface BuilderStudioDeps {
   onOverview: (listener: (snapshot: OverviewSnapshot) => void) => () => void
   openWeb: (url: string) => Promise<void>
   openCapabilities: () => void
+  refreshOverview?: () => Promise<void>
 }
 
 async function openBuilderDeliverable(ctx: any, sessionId: string): Promise<boolean> {
@@ -178,6 +187,7 @@ interface CreativeSessionSnapshot {
   sessionId: string
   isCordis: boolean
   authorized: boolean
+  creativePermitted: boolean
   owner: string
   label: BuilderLabelInfo | null
 }
@@ -199,12 +209,13 @@ function creativeStatesEqual(a: CreativeSessionSnapshot, b: CreativeSessionSnaps
   return a.sessionId === b.sessionId
     && a.isCordis === b.isCordis
     && a.authorized === b.authorized
+    && a.creativePermitted === b.creativePermitted
     && a.owner === b.owner
     && labelsEqual(a.label, b.label)
 }
 
 export function registerBuilderStudio(ctx: any, deps: BuilderStudioDeps) {
-  const { remote, unwrapRemote, useOverview, snapshotOverview, onOverview, openWeb, openCapabilities } = deps
+  const { remote, unwrapRemote, useOverview, snapshotOverview, onOverview, openWeb, openCapabilities, refreshOverview } = deps
 
   const initialOverview = snapshotOverview()
   const initialList = ctx.sessions?.list?.getSnapshot?.()
@@ -213,6 +224,7 @@ export function registerBuilderStudio(ctx: any, deps: BuilderStudioDeps) {
     sessionId: initialSid,
     isCordis: isCordisSessionInList(initialList, initialSid),
     authorized: isBuilderAuthorized(initialOverview),
+    creativePermitted: isCreativePermitted(initialOverview),
     owner: initialOverview?.data?.me?.owner ?? '',
     label: null,
   }
@@ -268,6 +280,7 @@ export function registerBuilderStudio(ctx: any, deps: BuilderStudioDeps) {
       const nextIsCordis = isCordisSessionInList(listSnap, nextSid)
       const ov = snapshotOverview()
       const nextAuth = isBuilderAuthorized(ov)
+      const nextCreativePermitted = isCreativePermitted(ov)
       const nextOwner = ov?.data?.me?.owner ?? ''
 
       const sidChanged = nextSid !== prev.sessionId
@@ -282,6 +295,7 @@ export function registerBuilderStudio(ctx: any, deps: BuilderStudioDeps) {
         sessionId: nextSid,
         isCordis: nextIsCordis,
         authorized: nextAuth,
+        creativePermitted: nextCreativePermitted,
         owner: nextOwner,
         label: nextLabel,
       })
@@ -314,9 +328,41 @@ export function registerBuilderStudio(ctx: any, deps: BuilderStudioDeps) {
     return { ...snap, isCreative }
   }
 
+  const listMyRequests = async () =>
+    unwrapRemote(await remote.myFeatureRequests()) as { requests: MyFeatureRequestRecord[] }
+  const submitFeatureRequest = async (req: { feature: string; reason: string; requested_days: number }) =>
+    unwrapRemote(await remote.createMyFeatureRequest(req))
+  const cancelFeatureRequest = async (id: number) =>
+    unwrapRemote(await remote.cancelMyFeatureRequest({ id }))
+
   function HeaderDeliverableButton() {
-    const { sessionId, authorized, label, isCreative } = useCreativeSessionState()
+    const { sessionId, authorized, creativePermitted, label, isCreative } = useCreativeSessionState()
+    const [requestOpen, setRequestOpen] = useState(false)
     if (!authorized || !isCreative || !sessionId) return null
+    if (!creativePermitted) {
+      return (
+        <>
+          <button
+            type="button"
+            className={css.capTrigger}
+            title="当前账号尚未开通创造模式权限，点击提交开通申请"
+            onClick={() => setRequestOpen(true)}
+          >
+            <span className={css.capDot} aria-hidden="true" />
+            <span>申请创造模式权限</span>
+          </button>
+          <FeatureRequestDialog
+            open={requestOpen}
+            initialFeature="creative.use"
+            onClose={() => setRequestOpen(false)}
+            listRequests={listMyRequests}
+            submitRequest={submitFeatureRequest}
+            cancelRequest={cancelFeatureRequest}
+            onChanged={() => { void refreshOverview?.() }}
+          />
+        </>
+      )
+    }
     const hasArtifacts = Boolean(label?.hasArtifacts)
     return (
       <button
@@ -332,12 +378,12 @@ export function registerBuilderStudio(ctx: any, deps: BuilderStudioDeps) {
   }
 
   function HeaderCapabilityPill() {
-    const { authorized, isCreative } = useCreativeSessionState()
+    const { authorized, creativePermitted, isCreative } = useCreativeSessionState()
     const [capabilities, setCapabilities] = useState<BuilderCapabilitiesSnapshot>()
     const [loading, setLoading] = useState(false)
 
     const refresh = useCallback(async () => {
-      if (!authorized || typeof remote.builderCapabilities !== 'function') return
+      if (!authorized || !creativePermitted || typeof remote.builderCapabilities !== 'function') return
       setLoading(true)
       try {
         setCapabilities(unwrapRemote(await remote.builderCapabilities()) as BuilderCapabilitiesSnapshot)
@@ -346,13 +392,13 @@ export function registerBuilderStudio(ctx: any, deps: BuilderStudioDeps) {
       } finally {
         setLoading(false)
       }
-    }, [authorized])
+    }, [authorized, creativePermitted])
 
     useEffect(() => {
-      if (authorized && isCreative) void refresh()
-    }, [authorized, isCreative, refresh])
+      if (authorized && creativePermitted && isCreative) void refresh()
+    }, [authorized, creativePermitted, isCreative, refresh])
 
-    if (!authorized || !isCreative) return null
+    if (!authorized || !creativePermitted || !isCreative) return null
     return (
       <BuilderCapabilityBadge
         snapshot={capabilities}
@@ -370,6 +416,7 @@ export function registerBuilderStudio(ctx: any, deps: BuilderStudioDeps) {
     const sessionId = props.sessionId || parseBuilderAddress(address) || currentSessionOf(ctx.sessions?.list?.getSnapshot?.())
     const overview = useOverview()
     const owner = overview.data?.me?.owner ?? ''
+    const [requestOpen, setRequestOpen] = useState(false)
 
     const loadDeliverables = useCallback(
       async (appId?: number) => unwrapRemote(await remote.builderDeliverables({ sessionId, ...(appId ? { appId } : {}) })) as BuilderDeliverablesSnapshot,
@@ -398,6 +445,35 @@ export function registerBuilderStudio(ctx: any, deps: BuilderStudioDeps) {
 
     if (!isBuilderAuthorized(overview)) {
       return <p style={{ padding: 16, fontSize: 13, opacity: 0.7 }}>请先登录企业账号查看会话成果与预览。</p>
+    }
+    if (!isCreativePermitted(overview)) {
+      return (
+        <div className={permCSS.gateBox}>
+          <h3 className={permCSS.gateTitle}>当前账号尚未开通「使用创造模式」权限</h3>
+          <p className={permCSS.gateText}>
+            创造模式（AI 开发团队）需经您所在部门/项目组权限受托人或企业管理员授权后使用。提交申请通过后将自动实时生效。
+          </p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className={permCSS.smallBtn} onClick={() => setRequestOpen(true)}>
+              申请开通创造模式
+            </button>
+            {refreshOverview && (
+              <button type="button" className={permCSS.smallBtn} onClick={() => { void refreshOverview() }}>
+                刷新权限状态
+              </button>
+            )}
+          </div>
+          <FeatureRequestDialog
+            open={requestOpen}
+            initialFeature="creative.use"
+            onClose={() => setRequestOpen(false)}
+            listRequests={listMyRequests}
+            submitRequest={submitFeatureRequest}
+            cancelRequest={cancelFeatureRequest}
+            onChanged={() => { void refreshOverview?.() }}
+          />
+        </div>
+      )
     }
     if (!sessionId) {
       return <p style={{ padding: 16, fontSize: 13, opacity: 0.7 }}>请选择一个创造模式会话。</p>

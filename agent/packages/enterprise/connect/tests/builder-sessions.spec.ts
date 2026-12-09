@@ -7,7 +7,7 @@ import { normalizeConfig } from '../src/config.js'
 import type { HttpClient } from '../src/http.js'
 
 function createHarness(options?: {
-  user?: { user_id: number; username: string; can_connect?: boolean; can_develop_extensions?: boolean; can_publish_apps?: boolean }
+  user?: { user_id: number; username: string; can_connect?: boolean; can_publish_apps?: boolean }
   token?: string
   tools?: string[]
   readOnlyTools?: string[]
@@ -35,7 +35,7 @@ function createHarness(options?: {
 
   const toolSet = new Set(options?.tools ?? ['ent_connect', 'ent_hub'])
   const roSet = new Set(options?.readOnlyTools ?? [])
-  const userState = { ...(options?.user ?? { user_id: 7, username: 'chen-eng', can_connect: true, can_develop_extensions: false, can_publish_apps: true }) }
+  const userState = { ...(options?.user ?? { user_id: 7, username: 'chen-eng', can_connect: true, can_publish_apps: true }) }
   const tokenState = { token: options?.token ?? 'tok-1' }
 
   const ctx = {
@@ -212,7 +212,7 @@ describe('registerBuilderSessions (host-side isolation, DSH team auto-enable & p
     vi.stubEnv('DSH_HOME', home)
 
     const h = createHarness({
-      user: { user_id: 2, username: 'normal-emp', can_connect: false, can_develop_extensions: false, can_publish_apps: false },
+      user: { user_id: 2, username: 'normal-emp', can_connect: false, can_publish_apps: false },
       tools: [],
       withSubagentNames: {
         'emp-scout': { self: 'scout' },
@@ -608,7 +608,7 @@ describe('registerBuilderSessions (host-side isolation, DSH team auto-enable & p
       teamEnabledFlag = enabled
     })
     const hooks = new Map<string, ((...args: any[]) => any)[]>()
-    const userState = { user_id: 7, username: 'chen-eng', can_connect: true, can_develop_extensions: true, can_publish_apps: true }
+    const userState = { user_id: 7, username: 'chen-eng', can_connect: true, can_publish_apps: true }
     const ctx = {
       on: (name: string, fn: (...args: any[]) => any) => {
         const list = hooks.get(name) ?? []
@@ -754,7 +754,7 @@ describe('registerBuilderSessions (host-side isolation, DSH team auto-enable & p
     let whoamiCalls = 0
     let whoamiMode: 'ok' | 'network-error' | '503' | '401' = 'ok'
     let token = 'tok-a'
-    const user = { user_id: 7, username: 'chen-eng', can_connect: true, can_develop_extensions: true, can_publish_apps: true }
+    const user = { user_id: 7, username: 'chen-eng', can_connect: true, can_publish_apps: true }
     let detailCallCount = 0
 
     const ctx = {
@@ -946,5 +946,72 @@ describe('registerBuilderSessions (host-side isolation, DSH team auto-enable & p
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('enforces creative.use on project creation, cordis pre-step, and desktop probe tools, and refreshes immediately on cache invalidation', async () => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'ent-builder-feat-gate-'))
+    dirs.push(home)
+    vi.stubEnv('DSH_HOME', home)
+
+    const h = createHarness({
+      user: {
+        user_id: 42,
+        username: 'gated-emp',
+        can_connect: false,
+        can_publish_apps: false,
+        can_creative: false,
+      } as any,
+      tools: ['cua_screenshot', 'legacy_probe_sanitize_har', 'read_file'],
+    })
+
+    // 1. creative.use=false blocks create(), capabilities(), and agent/pre-step on native cordis session
+    const capsBefore = await h.service.capabilities()
+    expect(capsBefore.creativeAllowed).toBe(false)
+    expect(capsBefore.items.find(i => i.id === 'team_gateway')?.ready).toBe(false)
+
+    await expect(
+      h.service.create({ title: '未授权创造项目', mission: 'build-app', workspaceId: 'ws-1' }),
+    ).rejects.toThrow(/尚未开通.*创造模式/)
+
+    const cordisAgent = { id: 'session-11111111-1111-1111-1111-111111111111', session: { header: { agentPreset: 'cordis' } } }
+    await expect(
+      h.hooks.get('agent/pre-step')?.[0]?.({ agent: cordisAgent }, async () => 'ok'),
+    ).rejects.toThrow(/尚未开通.*创造模式/)
+
+    // 2. creative.use=false also blocks cua_* and legacy_probe_* sub-capability tools in preExecuteGuard while allowing normal tools
+    const nextMock = vi.fn(async () => 'allowed')
+    const cuaBlocked = await h.service.preExecuteGuard(
+      { agent: { id: 'normal-session' }, name: 'cua_screenshot', arguments: {} },
+      nextMock,
+    )
+    expect(cuaBlocked).toMatchObject({ kind: 'deny' })
+    const probeBlocked = await h.service.preExecuteGuard(
+      { agent: { id: 'normal-session' }, name: 'legacy_probe_sanitize_har', arguments: {} },
+      nextMock,
+    )
+    expect(probeBlocked).toMatchObject({ kind: 'deny' })
+    expect(nextMock).not.toHaveBeenCalled()
+
+    const normalAllowed = await h.service.preExecuteGuard(
+      { agent: { id: 'normal-session' }, name: 'read_file', arguments: {} },
+      nextMock,
+    )
+    expect(normalAllowed).toBe('allowed')
+    expect(nextMock).toHaveBeenCalledTimes(1)
+
+    // 3. Grant creative.use + invalidateWhoamiCache unlocks everything immediately
+    ;(h.userState as any).can_creative = true
+    h.service.invalidateWhoamiCache()
+
+    const proj = await h.service.create({ title: '已开通创造项目', mission: 'build-app', workspaceId: 'ws-1' })
+    expect(proj.title).toBe('已开通创造项目')
+    await expect(
+      h.hooks.get('agent/pre-step')?.[0]?.({ agent: cordisAgent }, async () => 'ok'),
+    ).resolves.toBe('ok')
+    const probeNowAllowed = await h.service.preExecuteGuard(
+      { agent: { id: 'normal-session' }, name: 'legacy_probe_sanitize_har', arguments: {} },
+      nextMock,
+    )
+    expect(probeNowAllowed).toBe('allowed')
   })
 })

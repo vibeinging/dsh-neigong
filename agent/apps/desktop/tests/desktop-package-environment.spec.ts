@@ -115,7 +115,7 @@ describe('Desktop local packaging configuration', () => {
     const local = localMacOSPackageEnvironment(parent)
     expect(local).toEqual({
       PATH: parent.PATH, HTTPS_PROXY: parent.HTTPS_PROXY, DSH_DESKTOP_NPM_REGISTRY: parent.DSH_DESKTOP_NPM_REGISTRY,
-      DSH_DESKTOP_APP_ID: 'com.deepseek.harness', DSH_DESKTOP_UNSIGNED: '1',
+      DSH_DESKTOP_APP_ID: 'com.vibeinging.dsh-neigong', DSH_DESKTOP_UNSIGNED: '1',
     })
     expect(() => { validateDesktopPackageEnvironment(local, MACOS, { unsigned: true }) }).not.toThrow()
     expect(parent.DSH_DESKTOP_UNSIGNED).toBe('0')
@@ -270,7 +270,7 @@ describe('Desktop local packaging configuration', () => {
       DSH_DESKTOP_ENT_SERVER_URL: 'https://demo.example.com/',
       DSH_DESKTOP_DEMO_AUTO_LOGIN: '1',
     })
-    expect(localWin.DSH_DESKTOP_APP_ID).toBe('com.deepseek.harness')
+    expect(localWin.DSH_DESKTOP_APP_ID).toBe('com.vibeinging.dsh-neigong')
     expect(localWin.DSH_DESKTOP_UNSIGNED).toBe('1')
     expect(resolveDesktopEnterpriseServerUrl(localWin)).toBe('https://demo.example.com')
     expect(resolveDesktopEnterpriseServerUrl({})).toBeUndefined()

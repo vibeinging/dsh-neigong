@@ -266,8 +266,8 @@ func enterpriseAdmin(a *rbac.Access) bool {
 		return true
 	}
 	for _, p := range rbac.Catalog {
-		if p.Code == rbac.ExtensionsDevelop || p.Code == rbac.ConnectionsManage {
-			continue // 员工可以单独获准开发扩展或对接企业系统。
+		if p.Code == rbac.ConnectionsManage {
+			continue // 员工可以单独获准对接企业系统。
 		}
 		if rbac.IsAdminPerm(p.Code) && a.Has(p.Code) {
 			return true
@@ -337,6 +337,7 @@ func (s *Server) startEmployeeAuthSession(w http.ResponseWriter, r *http.Request
 	payload.Permissions = []string{}
 	payload.IsSuper = false
 	payload.CanReviewDepartmentApps = false
+	payload.ScopedAdminGrants = nil
 	writeJSON(w, http.StatusOK, payload)
 }
 
@@ -429,9 +430,10 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 // meResponse 是当前用户、角色与有效权限；前端据此决定显示什么，后端每个接口仍会自行校验。
 type meResponse struct {
 	*store.User
-	IsSuper                 bool     `json:"is_super"`
-	CanReviewDepartmentApps bool     `json:"can_review_department_apps"`
-	Permissions             []string `json:"permissions"`
+	IsSuper                 bool                     `json:"is_super"`
+	CanReviewDepartmentApps bool                     `json:"can_review_department_apps"`
+	Permissions             []string                 `json:"permissions"`
+	ScopedAdminGrants       []store.ScopedAdminGrant `json:"scoped_admin_grants,omitempty"`
 	// Limited：从 Agent 终端直接打开的网页会话，只带员工权限；Reauth：账号本身有管理权限，输入密码登录后可用
 	Limited bool `json:"limited,omitempty"`
 	Reauth  bool `json:"reauth,omitempty"`
@@ -461,7 +463,12 @@ func (s *Server) mePayload(ctx context.Context, u *store.User, a *rbac.Access) (
 		}
 		slices.Sort(perms)
 	}
-	return &meResponse{User: u, IsSuper: a.Super, Permissions: perms, CanReviewDepartmentApps: departmentReviewer(a)}, nil
+	scopedGrants, _ := s.store.LoadScopedAdminGrants(ctx, u.ID)
+	return &meResponse{
+		User: u, IsSuper: a.Super, Permissions: perms,
+		CanReviewDepartmentApps: departmentReviewer(a),
+		ScopedAdminGrants:       scopedGrants,
+	}, nil
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
@@ -475,6 +482,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		payload.Permissions = []string{}
 		payload.IsSuper = false
 		payload.CanReviewDepartmentApps = false
+		payload.ScopedAdminGrants = nil
 		writeJSON(w, http.StatusOK, payload)
 		return
 	}
@@ -626,6 +634,61 @@ func (s *Server) requireSessionScope(next http.Handler, scope sessionScope) http
 		if !device && !empAuth && !rec.Limited {
 			s.maybeRenewSession(w, r, c.Value, rec)
 		}
+		next.ServeHTTP(w, r.WithContext(withUser(r.Context(), rec.User, a)))
+	})
+}
+
+// requireScopedAdmin 仅允许网页完整管理会话（非受限、非 emp./device. 短期会话）
+// 或 DSH 桌面端交互签发的接入令牌（client_kind == "dsh" && APIClientID == 0 && Legacy == "" && agent scope），
+// 禁止第三方 API Client 令牌与 Legacy npm/key 令牌访问下放授权接口。
+func (s *Server) requireScopedAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			p, ok := s.entPrincipal(w, r)
+			if !ok {
+				return
+			}
+			if p.ClientKind != store.ClientKindDSH || p.APIClientID > 0 || p.Legacy != "" || !p.Scopes.Has(rbac.ScopeAgent) {
+				writeErr(w, http.StatusForbidden, "团队权限管理台仅限 DSH 桌面端交互令牌或网页控制台会话访问")
+				return
+			}
+			s.recordTokenUse(r, p)
+			next.ServeHTTP(w, r.WithContext(withUser(r.Context(), p.User, p.Access)))
+			return
+		}
+		c, err := r.Cookie(sessionCookie)
+		if err != nil || c.Value == "" {
+			writeErr(w, http.StatusUnauthorized, "请先登录")
+			return
+		}
+		rec, err := s.store.SessionDetails(r.Context(), secret.Hash(c.Value))
+		if notFound(err) {
+			writeErr(w, http.StatusUnauthorized, "登录已过期，请重新登录")
+			return
+		}
+		if err != nil {
+			s.internalErr(w, r, err)
+			return
+		}
+		device := strings.HasPrefix(c.Value, deviceSessionPrefix)
+		empAuth := strings.HasPrefix(c.Value, employeeAuthSessionPrefix)
+		if rec.Limited || device || empAuth {
+			writeErr(w, http.StatusForbidden, consoleDenied)
+			return
+		}
+		a, err := s.store.UserAccess(r.Context(), rec.User.ID)
+		if err != nil {
+			s.internalErr(w, r, err)
+			return
+		}
+		if !consoleAdmin(a) {
+			grants, gerr := s.store.LoadScopedAdminGrants(r.Context(), rec.User.ID)
+			if gerr != nil || len(grants) == 0 {
+				writeErr(w, http.StatusForbidden, consoleDenied)
+				return
+			}
+		}
+		s.maybeRenewSession(w, r, c.Value, rec)
 		next.ServeHTTP(w, r.WithContext(withUser(r.Context(), rec.User, a)))
 	})
 }

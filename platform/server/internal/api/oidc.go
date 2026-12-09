@@ -36,6 +36,10 @@ type oidcStored struct {
 	ClientSecretEnc string `json:"clientSecretEnc,omitempty"`
 	// 飞书回调的 Encrypt Key，同样加密保存
 	FeishuEncryptKeyEnc string `json:"feishuEncryptKeyEnc,omitempty"`
+	// 飞书回调的 Verification Token：只写 AES-GCM 密文
+	FeishuVerificationTokenEnc string `json:"feishuVerificationTokenEnc,omitempty"`
+	// 兼容旧版明文存法：仅在读路径生效，下次保存时迁移至上面的密文槽
+	FeishuVerificationTokenLegacy string `json:"feishuVerificationToken,omitempty"`
 }
 
 func (s *Server) loadOIDC(ctx context.Context) (*oidc.Config, error) {
@@ -69,6 +73,19 @@ func (s *Server) loadOIDC(ctx context.Context) (*oidc.Config, error) {
 		}
 		cfg.FeishuEncryptKey = string(key)
 	}
+	if st.FeishuVerificationTokenEnc != "" {
+		raw, err := base64.StdEncoding.DecodeString(st.FeishuVerificationTokenEnc)
+		if err != nil {
+			return nil, err
+		}
+		token, err := s.box.Open(raw)
+		if err != nil {
+			return nil, fmt.Errorf("解密飞书 Verification Token（主密钥是否换过？）: %w", err)
+		}
+		cfg.FeishuVerificationToken = string(token)
+	} else {
+		cfg.FeishuVerificationToken = st.FeishuVerificationTokenLegacy
+	}
 	return &cfg, nil
 }
 
@@ -87,6 +104,13 @@ func (s *Server) saveOIDC(ctx context.Context, cfg *oidc.Config, userID int64) e
 			return err
 		}
 		st.FeishuEncryptKeyEnc = base64.StdEncoding.EncodeToString(sealed)
+	}
+	if cfg.FeishuVerificationToken != "" {
+		sealed, err := s.box.Seal([]byte(cfg.FeishuVerificationToken))
+		if err != nil {
+			return err
+		}
+		st.FeishuVerificationTokenEnc = base64.StdEncoding.EncodeToString(sealed)
 	}
 	return s.store.PutSettingJSON(ctx, oidcSettingsKey, st, userID)
 }
@@ -117,9 +141,10 @@ func (s *Server) oidcRedirect(r *http.Request) string { return s.publicBase(r) +
 type oidcView struct {
 	oidc.Config
 	ClientSecretSet bool `json:"clientSecretSet"`
-	// 飞书 Encrypt Key 只告诉页面填没填，不回显
-	FeishuEncryptKeySet bool   `json:"feishuEncryptKeySet"`
-	RedirectURI         string `json:"redirectUri"`
+	// 飞书 Encrypt Key / Verification Token 只告诉页面填没填，不回显
+	FeishuEncryptKeySet        bool   `json:"feishuEncryptKeySet"`
+	FeishuVerificationTokenSet bool   `json:"feishuVerificationTokenSet"`
+	RedirectURI                string `json:"redirectUri"`
 }
 
 // GET /api/admin/auth/oidc
@@ -129,16 +154,23 @@ func (s *Server) handleGetOIDC(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, oidcView{Config: *cfg, ClientSecretSet: cfg.ClientSecret != "", FeishuEncryptKeySet: cfg.FeishuEncryptKey != "", RedirectURI: s.oidcRedirect(r)})
+	writeJSON(w, http.StatusOK, oidcView{
+		Config:                     *cfg,
+		ClientSecretSet:            cfg.ClientSecret != "",
+		FeishuEncryptKeySet:        cfg.FeishuEncryptKey != "",
+		FeishuVerificationTokenSet: cfg.FeishuVerificationToken != "",
+		RedirectURI:                s.oidcRedirect(r),
+	})
 }
 
-// oidcInput：clientSecret 不传表示沿用已存的，传空串表示清除。
+// oidcInput：clientSecret / 飞书密钥字段不传表示沿用已存的，传空串表示清除。
 type oidcInput struct {
 	oidc.Config
-	ClientSecret *string `json:"clientSecret"`
-	// 同 clientSecret：不传沿用已存的，传空串清除
-	FeishuEncryptKey    *string `json:"feishuEncryptKey"`
-	FeishuEncryptKeySet *bool   `json:"feishuEncryptKeySet"`
+	ClientSecret               *string `json:"clientSecret"`
+	FeishuEncryptKey           *string `json:"feishuEncryptKey"`
+	FeishuEncryptKeySet        *bool   `json:"feishuEncryptKeySet"`
+	FeishuVerificationToken    *string `json:"feishuVerificationToken"`
+	FeishuVerificationTokenSet *bool   `json:"feishuVerificationTokenSet"`
 	// 只读字段，页面会原样带回来
 	ClientSecretSet *bool   `json:"clientSecretSet"`
 	RedirectURI     *string `json:"redirectUri"`
@@ -146,23 +178,44 @@ type oidcInput struct {
 
 func (s *Server) resolveOIDCInput(ctx context.Context, in *oidcInput) (*oidc.Config, string, error) {
 	cfg := in.Config
+	var cur *oidc.Config
+	loadCur := func() (*oidc.Config, error) {
+		if cur != nil {
+			return cur, nil
+		}
+		c, err := s.loadOIDC(ctx)
+		if err != nil {
+			return nil, err
+		}
+		cur = c
+		return cur, nil
+	}
 	if in.ClientSecret != nil {
 		cfg.ClientSecret = strings.TrimSpace(*in.ClientSecret)
 	} else {
-		cur, err := s.loadOIDC(ctx)
+		c, err := loadCur()
 		if err != nil {
 			return nil, "", err
 		}
-		cfg.ClientSecret = cur.ClientSecret
+		cfg.ClientSecret = c.ClientSecret
 	}
 	if in.FeishuEncryptKey != nil {
 		cfg.FeishuEncryptKey = strings.TrimSpace(*in.FeishuEncryptKey)
 	} else {
-		cur, err := s.loadOIDC(ctx)
+		c, err := loadCur()
 		if err != nil {
 			return nil, "", err
 		}
-		cfg.FeishuEncryptKey = cur.FeishuEncryptKey
+		cfg.FeishuEncryptKey = c.FeishuEncryptKey
+	}
+	if in.FeishuVerificationToken != nil {
+		cfg.FeishuVerificationToken = strings.TrimSpace(*in.FeishuVerificationToken)
+	} else {
+		c, err := loadCur()
+		if err != nil {
+			return nil, "", err
+		}
+		cfg.FeishuVerificationToken = c.FeishuVerificationToken
 	}
 	if msg := cfg.Validate(); msg != "" {
 		return nil, msg, nil
@@ -198,6 +251,20 @@ func (s *Server) handlePutOIDC(w http.ResponseWriter, r *http.Request) {
 		}
 		if msg, ok := s.checkGrantable(r, cfg.ManagedRoles()); !ok {
 			writeErr(w, http.StatusForbidden, msg)
+			return
+		}
+		toMap := func(ms []oidc.RoleMapping) []roleMapping {
+			out := make([]roleMapping, 0, len(ms))
+			for _, m := range ms {
+				out = append(out, roleMapping{Group: m.Group, RoleID: m.RoleID})
+			}
+			return out
+		}
+		if msg, status, err := s.roleMappingProblem(r.Context(), toMap(cur.RoleMappings), toMap(cfg.RoleMappings)); err != nil {
+			s.internalErr(w, r, err)
+			return
+		} else if msg != "" {
+			writeErr(w, status, msg)
 			return
 		}
 	}

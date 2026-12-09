@@ -584,7 +584,7 @@ func TestAgentTools(t *testing.T) {
 			t.Fatalf("只读角色的系统技能：%v", names)
 		}
 		// 写扩展、配权限的技能只给有对应权限的人（docs/agent-dev.md §2.2）
-		code, body = f.admin.do("POST", "/api/admin/roles", map[string]any{"code": "ext-dev", "name": "扩展开发", "permissions": []string{rbac.PortalView, rbac.LLMUse, rbac.ExtensionsDevelop, rbac.FieldsManage}}, nil)
+		code, body = f.admin.do("POST", "/api/admin/roles", map[string]any{"code": "ext-dev", "name": "扩展开发", "permissions": []string{rbac.PortalView, rbac.LLMUse, rbac.CreativeUse, rbac.FieldsManage}}, nil)
 		expect(t, "建扩展开发角色", code, 201, body)
 		devRole := decodeAs[struct{ ID int64 }](t, body)
 		dev := f.user(t, "agent-dev", &limit)
@@ -593,7 +593,7 @@ func TestAgentTools(t *testing.T) {
 		f.token(t, dev.ID, "ent_at_dev", agentScopes, nil, nil)
 		dv := agent{entClient{t: t, base: f.ts.URL, token: "ent_at_dev"}}
 		if names := dv.catalog().skillNames(); !slices.Contains(names, "ent-extension-dev") || !slices.Contains(names, "ent-legacy-probe") || !slices.Contains(names, "ent-access-config") {
-			t.Fatalf("有 extensions.develop 和 fields.manage 的人应有三个开发/管理技能：%v", names)
+			t.Fatalf("有 creative.use 和 fields.manage 的人应有三个开发/管理技能：%v", names)
 		}
 		if code, body, _ := dv.do("GET", "/api/agent/skills/ent-legacy-probe", nil, nil); code != 200 || !strings.Contains(string(body), "legacy_probe_sanitize_har") {
 			t.Fatalf("老系统勘测技能的正文：%d %s", code, body)

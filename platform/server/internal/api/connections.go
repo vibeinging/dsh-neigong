@@ -21,6 +21,7 @@ import (
 
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/extension"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/mcp"
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/netguard"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/openapi"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/secret"
 	"github.com/vibeinging/dsh-neigong/platform/server/internal/sign"
@@ -118,16 +119,7 @@ func (s *Server) connHTTP(sp *assetSpec) *http.Client {
 // sameHostRedirect 不跟随跳到别的主机或从 HTTPS 降级到 HTTP 的重定向。Go 只会在跨域时去掉 Authorization，
 // 自定义请求头（X-API-Key、放员工身份的头）会原样带过去；上游一个重定向就能把凭据送到别处。
 func sameHostRedirect(req *http.Request, via []*http.Request) error {
-	if len(via) >= 5 {
-		return errors.New("重定向次数太多")
-	}
-	if strings.EqualFold(via[0].URL.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https") {
-		return errors.New("上游试图把 HTTPS 请求重定向到非 HTTPS 地址，为了不泄露凭据，已停止")
-	}
-	if !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
-		return fmt.Errorf("上游把请求重定向到了另一个地址（%s），为了不把凭据带过去，已停止", req.URL.Host)
-	}
-	return nil
+	return netguard.SameOriginRedirect(req, via)
 }
 
 func redirectPolicy(sp *assetSpec) func(*http.Request, []*http.Request) error {

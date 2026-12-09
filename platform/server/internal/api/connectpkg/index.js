@@ -1,9 +1,9 @@
 import path from "node:path";
 import os from "node:os";
 import { createHash, createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
-import fs, { constants } from "node:fs";
+import fs, { constants, createWriteStream } from "node:fs";
 import { execFile, spawn } from "node:child_process";
-import { access, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -267,15 +267,622 @@ function registerAppSessions(ctx, directory, http) {
 	};
 }
 //#endregion
+//#region lib/types/doctor.js
+function compareNumericStrings(a, b) {
+	const na = a.replace(/^0+/, "") || "0";
+	const nb = b.replace(/^0+/, "") || "0";
+	if (na.length !== nb.length) return na.length - nb.length;
+	return na < nb ? -1 : na > nb ? 1 : 0;
+}
+/** 按 SemVer 2.0 比较两个版本（剥离 +build 元数据，按段数字比较预发布号），a 比 b 新返回正数。 */
+function compareVersions(a, b) {
+	const parse = (v) => {
+		const cleaned = v.trim().replace(/^[vV]/, "");
+		const plus = cleaned.indexOf("+");
+		const noBuild = plus >= 0 ? cleaned.slice(0, plus) : cleaned;
+		const dash = noBuild.indexOf("-");
+		const core = dash >= 0 ? noBuild.slice(0, dash) : noBuild;
+		const pre = dash >= 0 ? noBuild.slice(dash + 1) : "";
+		return {
+			nums: core.split(".").map((n) => Number.parseInt(n, 10) || 0),
+			pre
+		};
+	};
+	const x = parse(a);
+	const y = parse(b);
+	for (let i = 0; i < Math.max(x.nums.length, y.nums.length); i++) {
+		const d = (x.nums[i] ?? 0) - (y.nums[i] ?? 0);
+		if (d) return d;
+	}
+	if (x.pre === y.pre) return 0;
+	if (!x.pre) return 1;
+	if (!y.pre) return -1;
+	const xs = x.pre.split(".");
+	const ys = y.pre.split(".");
+	const isDigits = (s) => /^\d+$/.test(s);
+	for (let i = 0; i < Math.min(xs.length, ys.length); i++) {
+		const xi = xs[i];
+		const yi = ys[i];
+		if (xi === yi) continue;
+		const xNum = isDigits(xi);
+		const yNum = isDigits(yi);
+		if (xNum && yNum) return compareNumericStrings(xi, yi);
+		if (xNum !== yNum) return xNum ? -1 : 1;
+		return xi < yi ? -1 : 1;
+	}
+	return xs.length - ys.length;
+}
+async function runLocalDoctor(ctx, config, tokens, http, bridge, bindings, desktopUpdate) {
+	const checks = [];
+	const add = (check) => checks.push(check);
+	if (bindings?.warning()) add({
+		id: "app_bindings",
+		status: "warn",
+		title: bindings.warning(),
+		fix: "重新打开微应用会建立新绑定；原损坏文件无需手动删除"
+	});
+	const current = await tokens.resolve();
+	if (!current?.value) {
+		add({
+			id: "credential",
+			status: "fail",
+			title: "本机没有企业登录凭据",
+			fix: "打开工作台，使用企业账号登录"
+		});
+		return {
+			summary: summarize(checks),
+			checks
+		};
+	}
+	const refresh = await tokens.resolveRefresh();
+	add({
+		id: "credential",
+		status: "ok",
+		title: "本机有企业登录凭据",
+		detail: `来源：${current.source}${refresh ? " · 自动续期" : ""}`
+	});
+	const refreshError = tokens.refreshState().lastError;
+	if (refresh && refreshError) add({
+		id: "refresh",
+		status: "warn",
+		title: "上一次自动续期没有成功",
+		detail: refreshError,
+		fix: "网络恢复后会自己再试；一直不行就在工作台重新登录"
+	});
+	let reachable = true;
+	try {
+		const response = await http.fetch("/api/agent/whoami");
+		if (response.ok) {
+			const me = await response.json();
+			const until = me.refresh_expires_at ?? me.expires_at;
+			const days = until ? (new Date(until).getTime() - Date.now()) / 864e5 : Infinity;
+			add(days < 7 ? {
+				id: "token",
+				status: "warn",
+				title: `登录将在 ${Math.max(0, Math.ceil(days))} 天内到期`,
+				detail: me.username,
+				fix: "到期前在工作台重新登录"
+			} : {
+				id: "token",
+				status: "ok",
+				title: `已登录 ${me.username}（${me.department}）`
+			});
+		} else {
+			const body = await response.json().catch(() => null);
+			if (response.status === 401) add({
+				id: "token",
+				status: "fail",
+				title: "企业登录已失效",
+				detail: body?.code ?? "HTTP 401",
+				fix: "在工作台重新登录"
+			});
+			else add({
+				id: "token",
+				status: "fail",
+				title: `读取企业账号失败（HTTP ${response.status}）`,
+				detail: "dsh-neigong 可能正在重启或暂时不可用；不是登录失效，稍后再试",
+				fix: "稍等片刻重新运行诊断；持续失败请检查服务端状态"
+			});
+		}
+	} catch {
+		reachable = false;
+		add({
+			id: "token",
+			status: "fail",
+			title: `连不上 dsh-neigong（${config.base}）`,
+			fix: "检查网络或 VPN；地址不对的话在 Agent 终端的「设置 → 企业连接」里改成浏览器能打开的 dsh-neigong 地址并测试"
+		});
+	}
+	const npmrc = npmrcState(ctx, config, current.value);
+	add(npmrc === "ok" ? {
+		id: "npmrc",
+		status: "ok",
+		title: "Agent 终端的 .npmrc 里企业源配置与当前登录一致",
+		detail: npmrcPath(ctx)
+	} : {
+		id: "npmrc",
+		status: "warn",
+		title: npmrc === "missing" ? "Agent 终端的 .npmrc 里缺少企业 npm 源配置" : "Agent 终端的 .npmrc 里企业源令牌与当前登录不一致",
+		detail: `${npmrcPath(ctx)}；装企业插件会因 401 失败`,
+		fix: "重启 Agent 终端或重新登录会自动同步"
+	});
+	if (!reachable) return {
+		summary: summarize(checks),
+		checks
+	};
+	let models = [];
+	try {
+		const response = await http.fetch("/v1/models");
+		if (response.ok) models = (await response.json()).data.map((m) => m.id);
+		add(models.length ? {
+			id: "models",
+			status: "ok",
+			title: `可用模型 ${models.join("、")}`
+		} : {
+			id: "models",
+			status: "fail",
+			title: response.ok ? "没有可用的模型" : `读取模型列表失败（HTTP ${response.status}）`,
+			fix: "联系管理员开通模型权限"
+		});
+	} catch {
+		add({
+			id: "models",
+			status: "fail",
+			title: "读取模型列表失败"
+		});
+	}
+	let server;
+	try {
+		const result = await bridge.callTool("ent_doctor", { action: "check" });
+		if (!result?.isError) server = JSON.parse(result.content[0].text);
+	} catch {}
+	if (server) {
+		for (const c of server.checks ?? []) add({
+			...c,
+			id: `server.${c.id}`
+		});
+		if (server.default_model && models.length && !models.includes(server.default_model)) add({
+			id: "default_model",
+			status: "warn",
+			title: `企业默认模型 ${server.default_model} 不在你的可用列表里`,
+			fix: "在 Agent 终端里改选可用的模型"
+		});
+		if (server.connect_version && config.version !== "dev") add(compareVersions(server.connect_version, config.version) > 0 ? {
+			id: "plugin_version",
+			status: "warn",
+			title: `接入插件有新版本 ${server.connect_version}（当前 ${config.version}）`,
+			fix: "在 Agent 终端的「设置 → 企业连接」点「更新到最新版」，装好后重启 Agent 终端"
+		} : {
+			id: "plugin_version",
+			status: "ok",
+			title: `接入插件 ${config.version} 已是最新`
+		});
+		const manager = ctx.get("pluginManager");
+		if (manager && (server.required_plugins ?? []).length) try {
+			const have = new Set((await manager.listBundles()).filter((b) => b.installed || b.enabled).map((b) => b.name));
+			const missing = server.required_plugins.map((p) => p.name).filter((n) => !have.has(n));
+			add(missing.length ? {
+				id: "required_plugins",
+				status: "warn",
+				title: `缺少必装插件 ${missing.join("、")}`,
+				fix: "在 Agent 终端插件页安装，或重启 Agent 终端让接入插件自动安装"
+			} : {
+				id: "required_plugins",
+				status: "ok",
+				title: "必装插件都已安装"
+			});
+		} catch {}
+	}
+	add(bridge.status.error ? {
+		id: "bridge",
+		status: "fail",
+		title: "企业工具同步失败",
+		detail: bridge.status.error,
+		fix: "检查网络；输入 /ee-status 看登录状态"
+	} : {
+		id: "bridge",
+		status: "ok",
+		title: `企业工具已同步（${bridge.status.tools} 个）`
+	});
+	const du = desktopUpdate?.status();
+	if (du && du.mode !== "off" && du.updateAvailable && du.available) add({
+		id: "desktop_version",
+		status: "warn",
+		title: `桌面端有推荐新版本 ${du.available.version}（当前 ${du.currentVersion}）`,
+		detail: du.note || (du.download.state === "ready" ? "安装包已完成 SHA-512 校验，可直接打开安装" : void 0),
+		fix: "在右侧「企业」面板或「设置 → 企业连接」下载并安装新版本"
+	});
+	return {
+		summary: summarize(checks),
+		checks
+	};
+}
+function summarize(checks) {
+	const fails = checks.filter((c) => c.status === "fail").length;
+	const warns = checks.filter((c) => c.status === "warn").length;
+	return fails ? `${fails} 项失败，${warns} 项需要注意` : warns ? `${warns} 项需要注意` : "全部正常";
+}
+/** 注册本机只读工具 ent_local_doctor。修复交给模型用 Agent 终端自带的文件 / shell 工具做（有终端自己的审批），这里不改任何文件。 */
+function registerDoctor(ctx, config, tokens, http, bridge, bindings, pluginWarnings, desktopUpdate) {
+	const dispose = ctx.tools.register({
+		name: "ent_local_doctor",
+		description: "检查这台电脑上 Agent 终端与企业工作台 dsh-neigong 的接入：登录凭据、令牌是否有效、.npmrc、接入插件版本、桌面端版本、必装插件、模型、企业工具同步，并附带服务端检查。只读，不修改任何东西。",
+		parameters: {
+			type: "object",
+			properties: {}
+		},
+		output: {
+			schema: {},
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		execute: async () => {
+			const { checks } = await runLocalDoctor(ctx, config, tokens, http, bridge, bindings, desktopUpdate);
+			for (const [index, title] of (pluginWarnings?.() ?? []).entries()) checks.push({
+				id: `required_plugins.${index}`,
+				status: "warn",
+				title
+			});
+			return {
+				summary: summarize(checks),
+				checks
+			};
+		}
+	});
+	ctx.effect(() => dispose);
+}
+//#endregion
+//#region lib/types/desktop-update.js
+const execFileAsync = promisify(execFile);
+function detectDesktopTarget(platform = process.platform, arch = process.arch) {
+	if (platform === "darwin") {
+		if (arch === "arm64") return "mac-arm64";
+		if (arch === "x64") return "mac-x64";
+		return;
+	}
+	if (platform === "win32" && (arch === "x64" || arch === "arm64")) return "win-x64";
+}
+function isNeigongDesktop(versions = process.versions, env = process.env) {
+	if (!versions.electron) return false;
+	return env.DSH_NEIGONG_DESKTOP === "1" || Boolean((env.DSH_DESKTOP_VERSION || "").trim());
+}
+function detectDesktopHostKind(versions = process.versions, env = process.env) {
+	if (!versions.electron) return "cli";
+	return isNeigongDesktop(versions, env) ? "neigong_desktop" : "upstream_dsh";
+}
+function detectDesktopVersion(versions = process.versions, env = process.env) {
+	const explicit = (env.DSH_DESKTOP_VERSION || "").trim();
+	if (explicit) return explicit;
+	if (!versions.electron) return "";
+	return (env.DSH_CLIENT_VERSION || env.DSH_VERSION || "").trim();
+}
+function sanitizeSegment(value) {
+	const cleaned = value.trim().replace(/[^a-zA-Z0-9._-]+/g, "_");
+	if (!cleaned || cleaned === "." || cleaned === "..") return "release";
+	return cleaned;
+}
+function digestMatches(expected, actualBytes) {
+	const want = expected.trim();
+	if (!want) return true;
+	if (actualBytes.toString("base64") === want) return true;
+	if (actualBytes.toString("hex").toLowerCase() === want.toLowerCase()) return true;
+	return false;
+}
+async function defaultOpenPath(filePath, platform) {
+	if (platform === "darwin") {
+		await execFileAsync("open", [filePath]);
+		return;
+	}
+	if (platform === "win32") {
+		await execFileAsync("explorer.exe", [filePath]);
+		return;
+	}
+	await execFileAsync("xdg-open", [filePath]);
+}
+async function fileDigestMatches(filePath, expectedSha512) {
+	const { createReadStream } = await import("node:fs");
+	return new Promise((resolve) => {
+		const hash = createHash("sha512");
+		const stream = createReadStream(filePath);
+		stream.on("data", (chunk) => hash.update(chunk));
+		stream.on("error", () => resolve(false));
+		stream.on("end", () => resolve(digestMatches(expectedSha512, hash.digest())));
+	});
+}
+var DesktopUpdateManager = class {
+	config;
+	http;
+	platform;
+	arch;
+	versions;
+	env;
+	downloadRoot;
+	openPathImpl;
+	mode = "off";
+	note = "";
+	available;
+	downloadState = { state: "idle" };
+	inflight;
+	epoch = 0;
+	abortController;
+	constructor(config, http, opts = {}) {
+		this.config = config;
+		this.http = http;
+		this.platform = opts.platform ?? process.platform;
+		this.arch = opts.arch ?? process.arch;
+		this.versions = opts.versions ?? process.versions;
+		this.env = opts.env ?? process.env;
+		this.downloadRoot = opts.downloadDir ?? path.join(os.homedir(), "Downloads", "dsh-neigong-updates");
+		this.openPathImpl = opts.openPath ?? ((filePath) => defaultOpenPath(filePath, this.platform));
+	}
+	cancelInflight() {
+		this.epoch++;
+		this.abortController?.abort();
+		this.abortController = void 0;
+		this.inflight = void 0;
+	}
+	clear() {
+		this.cancelInflight();
+		this.mode = "off";
+		this.note = "";
+		this.available = void 0;
+		this.downloadState = { state: "idle" };
+	}
+	applyCatalog(catalog) {
+		if (!catalog || catalog.mode === "off") {
+			this.cancelInflight();
+			this.mode = "off";
+			this.note = "";
+			this.available = void 0;
+			this.downloadState = { state: "idle" };
+			return;
+		}
+		const target = detectDesktopTarget(this.platform, this.arch);
+		this.mode = catalog.mode === "auto_download" ? "auto_download" : "notify";
+		this.note = (catalog.note ?? "").trim();
+		const nextRelease = target ? catalog.releases?.[target] : void 0;
+		const prev = this.available;
+		this.available = nextRelease;
+		if (!nextRelease) {
+			this.cancelInflight();
+			this.downloadState = { state: "idle" };
+			return;
+		}
+		if (prev && (prev.id !== nextRelease.id || prev.version !== nextRelease.version || prev.sha512 !== nextRelease.sha512)) {
+			this.cancelInflight();
+			this.downloadState = { state: "idle" };
+		}
+		const current = this.status();
+		if (this.mode === "auto_download" && current.updateAvailable && this.downloadState.state !== "downloading" && !(this.downloadState.state === "ready" && this.downloadState.releaseId === nextRelease.id)) this.download().catch(() => void 0);
+	}
+	status() {
+		const hostKind = detectDesktopHostKind(this.versions, this.env);
+		const managedHost = hostKind === "neigong_desktop";
+		const target = detectDesktopTarget(this.platform, this.arch);
+		const currentVersion = detectDesktopVersion(this.versions, this.env);
+		const available = this.available;
+		const updateAvailable = Boolean(managedHost && this.mode !== "off" && target && currentVersion && available && compareVersions(available.version, currentVersion) > 0);
+		return {
+			mode: this.mode,
+			note: this.note,
+			hostKind,
+			managedHost,
+			currentVersion,
+			target,
+			available,
+			updateAvailable,
+			download: { ...this.downloadState }
+		};
+	}
+	resolveDownloadPath(release) {
+		const raw = (release.download_url || "").trim();
+		if (!raw) throw new Error("推荐版本缺少下载地址");
+		if (raw.startsWith("/")) return raw;
+		let parsed;
+		try {
+			parsed = new URL(raw);
+		} catch {
+			throw new Error("推荐版本下载地址格式无效");
+		}
+		if (!this.config.base) throw new Error("企业服务器地址未配置");
+		const baseUrl = new URL(this.config.base);
+		if (parsed.origin !== baseUrl.origin) throw new Error("拒绝从非企业服务器地址下载安装包");
+		return `${parsed.pathname}${parsed.search}`;
+	}
+	async download() {
+		if (this.inflight) return this.inflight;
+		if (!isNeigongDesktop(this.versions, this.env)) {
+			this.downloadState = {
+				state: "error",
+				error: "当前运行在原版 DSH 客户端，企业独立客户端安装包仅支持在 DSH-Neigong 客户端内升级"
+			};
+			return this.status();
+		}
+		const release = this.available;
+		if (!release) {
+			this.downloadState = {
+				state: "error",
+				error: "当前没有可下载的桌面端推荐版本"
+			};
+			return this.status();
+		}
+		const runEpoch = ++this.epoch;
+		const ac = new AbortController();
+		this.abortController = ac;
+		const isStale = () => this.epoch !== runEpoch || ac.signal.aborted;
+		const run = (async () => {
+			const fileName = path.basename(release.file || `dsh-neigong-${release.version}.${release.kind}`);
+			const targetDir = path.join(this.downloadRoot, sanitizeSegment(release.version));
+			const finalPath = path.join(targetDir, fileName);
+			const partPath = `${finalPath}.part`;
+			try {
+				const existing = await stat(finalPath).catch(() => null);
+				if (existing?.isFile() && release.sha512) {
+					const valid = await fileDigestMatches(finalPath, release.sha512);
+					if (isStale()) return this.status();
+					if (valid) {
+						this.downloadState = {
+							state: "ready",
+							releaseId: release.id,
+							version: release.version,
+							filePath: finalPath,
+							bytesDownloaded: existing.size,
+							totalBytes: existing.size,
+							verified: true
+						};
+						return this.status();
+					}
+				}
+				const relPath = this.resolveDownloadPath(release);
+				await mkdir(targetDir, { recursive: true });
+				if (isStale()) return this.status();
+				this.downloadState = {
+					state: "downloading",
+					releaseId: release.id,
+					version: release.version,
+					bytesDownloaded: 0,
+					totalBytes: release.size > 0 ? release.size : void 0
+				};
+				const response = await this.http.fetch(relPath, {
+					method: "GET",
+					signal: ac.signal
+				}, 0);
+				if (isStale()) return this.status();
+				if (!response.ok) throw new Error(`下载安装包失败（HTTP ${response.status}）`);
+				const contentLen = Number.parseInt(response.headers.get("content-length") ?? "", 10);
+				const totalBytes = Number.isFinite(contentLen) && contentLen > 0 ? contentLen : release.size > 0 ? release.size : void 0;
+				const hash = createHash("sha512");
+				let bytesDownloaded = 0;
+				const writer = createWriteStream(partPath);
+				try {
+					if (response.body) {
+						const reader = response.body.getReader();
+						while (true) {
+							if (isStale()) {
+								await reader.cancel().catch(() => void 0);
+								throw new Error("aborted");
+							}
+							const { done, value } = await reader.read();
+							if (done) break;
+							if (!value) continue;
+							if (isStale()) {
+								await reader.cancel().catch(() => void 0);
+								throw new Error("aborted");
+							}
+							const chunk = Buffer.from(value);
+							hash.update(chunk);
+							bytesDownloaded += chunk.length;
+							if (!writer.write(chunk)) await new Promise((resolve) => writer.once("drain", resolve));
+							if (!isStale()) this.downloadState = {
+								state: "downloading",
+								releaseId: release.id,
+								version: release.version,
+								bytesDownloaded,
+								totalBytes
+							};
+						}
+					} else {
+						const buf = Buffer.from(await response.arrayBuffer());
+						if (isStale()) throw new Error("aborted");
+						hash.update(buf);
+						bytesDownloaded = buf.length;
+						writer.write(buf);
+					}
+					await new Promise((resolve, reject) => {
+						writer.once("error", reject);
+						writer.end(() => resolve());
+					});
+				} catch (err) {
+					writer.destroy();
+					await unlink(partPath).catch(() => void 0);
+					throw err;
+				}
+				if (isStale()) {
+					await unlink(partPath).catch(() => void 0);
+					return this.status();
+				}
+				const digest = hash.digest();
+				if (release.sha512 && !digestMatches(release.sha512, digest)) {
+					await unlink(partPath).catch(() => void 0);
+					throw new Error("安装包 SHA-512 校验失败，已中止安装");
+				}
+				if (isStale()) {
+					await unlink(partPath).catch(() => void 0);
+					return this.status();
+				}
+				await rename(partPath, finalPath);
+				if (!isStale()) this.downloadState = {
+					state: "ready",
+					releaseId: release.id,
+					version: release.version,
+					filePath: finalPath,
+					bytesDownloaded,
+					totalBytes: totalBytes ?? bytesDownloaded,
+					verified: Boolean(release.sha512)
+				};
+			} catch (err) {
+				if (!isStale()) this.downloadState = {
+					state: "error",
+					releaseId: release.id,
+					version: release.version,
+					error: err instanceof Error ? err.message : String(err)
+				};
+			}
+			return this.status();
+		})();
+		this.inflight = run;
+		try {
+			return await run;
+		} finally {
+			if (this.inflight === run) this.inflight = void 0;
+			if (this.abortController === ac) this.abortController = void 0;
+		}
+	}
+	async openInstaller() {
+		const filePath = this.downloadState.filePath;
+		if (this.downloadState.state !== "ready" || !filePath) return {
+			ok: false,
+			error: "安装包尚未下载完成"
+		};
+		if (!(await stat(filePath).catch(() => null))?.isFile()) {
+			this.downloadState = {
+				state: "error",
+				error: "本地安装包不存在，请重新下载"
+			};
+			return {
+				ok: false,
+				error: "本地安装包不存在，请重新下载"
+			};
+		}
+		try {
+			await this.openPathImpl(filePath);
+			return {
+				ok: true,
+				filePath
+			};
+		} catch (err) {
+			return {
+				ok: false,
+				filePath,
+				error: err instanceof Error ? err.message : String(err)
+			};
+		}
+	}
+};
+//#endregion
 //#region lib/types/http.js
 function accountKey(base, userId, credentialKey) {
 	const subject = Number.isSafeInteger(userId) && Number(userId) > 0 ? ["user", userId] : ["credential", credentialKey];
 	return createHash("sha256").update(JSON.stringify([new URL(base).href, ...subject])).digest("hex");
 }
-function dshHost(versions = process.versions) {
-	const electron = versions.electron;
-	if (!electron) return "cli";
-	return `desktop/${process.env.DSH_DESKTOP_VERSION || process.env.DSH_VERSION || electron}`;
+function dshHost(versions = process.versions, platform = process.platform, arch = process.arch, env = process.env) {
+	if (!versions.electron) return "cli";
+	const prefix = isNeigongDesktop(versions, env) ? "neigong-desktop" : "dsh-desktop";
+	const version = detectDesktopVersion(versions, env) || "unknown";
+	const target = detectDesktopTarget(platform, arch);
+	return target ? `${prefix}/${version}/${target}` : `${prefix}/${version}`;
 }
 var HttpClient = class {
 	tokens;
@@ -1762,7 +2369,7 @@ async function requestAccess(http, { slug, reason, kind, app }) {
 }
 //#endregion
 //#region lib/types/skills.js
-async function registerSkills(ctx, config, http) {
+async function registerSkills(ctx, config, http, desktopUpdate) {
 	let cached;
 	let active = "";
 	let pending;
@@ -1777,7 +2384,10 @@ async function registerSkills(ctx, config, http) {
 			required = new RequiredPlugins();
 			invalidate();
 		}
-		if (!scope.token) return void 0;
+		if (!scope.token) {
+			desktopUpdate?.clear();
+			return;
+		}
 		if (pending) {
 			if (!force) return pending;
 			await pending.catch(() => void 0);
@@ -1807,6 +2417,7 @@ async function registerSkills(ctx, config, http) {
 				cached = next;
 				invalidate();
 			}
+			if (next) desktopUpdate?.applyCatalog(next.catalog?.desktop_update);
 			if (next && (previous !== next || required.warnings().length)) {
 				await required.install(ctx, {
 					...config,
@@ -2633,241 +3244,6 @@ function registerApproval(ctx, bridge) {
 			}
 		};
 	});
-}
-//#endregion
-//#region lib/types/doctor.js
-/** 比较两个 x.y.z[-pre] 版本，a 比 b 新返回正数。 */
-function compareVersions(a, b) {
-	const parse = (v) => {
-		const [core, pre] = v.replace(/^v/, "").split("-", 2);
-		return {
-			nums: core.split(".").map((n) => Number.parseInt(n, 10) || 0),
-			pre
-		};
-	};
-	const x = parse(a);
-	const y = parse(b);
-	for (let i = 0; i < Math.max(x.nums.length, y.nums.length); i++) {
-		const d = (x.nums[i] ?? 0) - (y.nums[i] ?? 0);
-		if (d) return d;
-	}
-	if (x.pre === y.pre) return 0;
-	if (!x.pre) return 1;
-	if (!y.pre) return -1;
-	return x.pre < y.pre ? -1 : 1;
-}
-async function runLocalDoctor(ctx, config, tokens, http, bridge, bindings) {
-	const checks = [];
-	const add = (check) => checks.push(check);
-	if (bindings?.warning()) add({
-		id: "app_bindings",
-		status: "warn",
-		title: bindings.warning(),
-		fix: "重新打开微应用会建立新绑定；原损坏文件无需手动删除"
-	});
-	const current = await tokens.resolve();
-	if (!current?.value) {
-		add({
-			id: "credential",
-			status: "fail",
-			title: "本机没有企业登录凭据",
-			fix: "打开工作台，使用企业账号登录"
-		});
-		return {
-			summary: summarize(checks),
-			checks
-		};
-	}
-	const refresh = await tokens.resolveRefresh();
-	add({
-		id: "credential",
-		status: "ok",
-		title: "本机有企业登录凭据",
-		detail: `来源：${current.source}${refresh ? " · 自动续期" : ""}`
-	});
-	const refreshError = tokens.refreshState().lastError;
-	if (refresh && refreshError) add({
-		id: "refresh",
-		status: "warn",
-		title: "上一次自动续期没有成功",
-		detail: refreshError,
-		fix: "网络恢复后会自己再试；一直不行就在工作台重新登录"
-	});
-	let reachable = true;
-	try {
-		const response = await http.fetch("/api/agent/whoami");
-		if (response.ok) {
-			const me = await response.json();
-			const until = me.refresh_expires_at ?? me.expires_at;
-			const days = until ? (new Date(until).getTime() - Date.now()) / 864e5 : Infinity;
-			add(days < 7 ? {
-				id: "token",
-				status: "warn",
-				title: `登录将在 ${Math.max(0, Math.ceil(days))} 天内到期`,
-				detail: me.username,
-				fix: "到期前在工作台重新登录"
-			} : {
-				id: "token",
-				status: "ok",
-				title: `已登录 ${me.username}（${me.department}）`
-			});
-		} else {
-			const body = await response.json().catch(() => null);
-			if (response.status === 401) add({
-				id: "token",
-				status: "fail",
-				title: "企业登录已失效",
-				detail: body?.code ?? "HTTP 401",
-				fix: "在工作台重新登录"
-			});
-			else add({
-				id: "token",
-				status: "fail",
-				title: `读取企业账号失败（HTTP ${response.status}）`,
-				detail: "dsh-neigong 可能正在重启或暂时不可用；不是登录失效，稍后再试",
-				fix: "稍等片刻重新运行诊断；持续失败请检查服务端状态"
-			});
-		}
-	} catch {
-		reachable = false;
-		add({
-			id: "token",
-			status: "fail",
-			title: `连不上 dsh-neigong（${config.base}）`,
-			fix: "检查网络或 VPN；地址不对的话在 Agent 终端的「设置 → 企业连接」里改成浏览器能打开的 dsh-neigong 地址并测试"
-		});
-	}
-	const npmrc = npmrcState(ctx, config, current.value);
-	add(npmrc === "ok" ? {
-		id: "npmrc",
-		status: "ok",
-		title: "Agent 终端的 .npmrc 里企业源配置与当前登录一致",
-		detail: npmrcPath(ctx)
-	} : {
-		id: "npmrc",
-		status: "warn",
-		title: npmrc === "missing" ? "Agent 终端的 .npmrc 里缺少企业 npm 源配置" : "Agent 终端的 .npmrc 里企业源令牌与当前登录不一致",
-		detail: `${npmrcPath(ctx)}；装企业插件会因 401 失败`,
-		fix: "重启 Agent 终端或重新登录会自动同步"
-	});
-	if (!reachable) return {
-		summary: summarize(checks),
-		checks
-	};
-	let models = [];
-	try {
-		const response = await http.fetch("/v1/models");
-		if (response.ok) models = (await response.json()).data.map((m) => m.id);
-		add(models.length ? {
-			id: "models",
-			status: "ok",
-			title: `可用模型 ${models.join("、")}`
-		} : {
-			id: "models",
-			status: "fail",
-			title: response.ok ? "没有可用的模型" : `读取模型列表失败（HTTP ${response.status}）`,
-			fix: "联系管理员开通模型权限"
-		});
-	} catch {
-		add({
-			id: "models",
-			status: "fail",
-			title: "读取模型列表失败"
-		});
-	}
-	let server;
-	try {
-		const result = await bridge.callTool("ent_doctor", { action: "check" });
-		if (!result?.isError) server = JSON.parse(result.content[0].text);
-	} catch {}
-	if (server) {
-		for (const c of server.checks ?? []) add({
-			...c,
-			id: `server.${c.id}`
-		});
-		if (server.default_model && models.length && !models.includes(server.default_model)) add({
-			id: "default_model",
-			status: "warn",
-			title: `企业默认模型 ${server.default_model} 不在你的可用列表里`,
-			fix: "在 Agent 终端里改选可用的模型"
-		});
-		if (server.connect_version && config.version !== "dev") add(compareVersions(server.connect_version, config.version) > 0 ? {
-			id: "plugin_version",
-			status: "warn",
-			title: `接入插件有新版本 ${server.connect_version}（当前 ${config.version}）`,
-			fix: "在 Agent 终端的「设置 → 企业连接」点「更新到最新版」，装好后重启 Agent 终端"
-		} : {
-			id: "plugin_version",
-			status: "ok",
-			title: `接入插件 ${config.version} 已是最新`
-		});
-		const manager = ctx.get("pluginManager");
-		if (manager && (server.required_plugins ?? []).length) try {
-			const have = new Set((await manager.listBundles()).filter((b) => b.installed || b.enabled).map((b) => b.name));
-			const missing = server.required_plugins.map((p) => p.name).filter((n) => !have.has(n));
-			add(missing.length ? {
-				id: "required_plugins",
-				status: "warn",
-				title: `缺少必装插件 ${missing.join("、")}`,
-				fix: "在 Agent 终端插件页安装，或重启 Agent 终端让接入插件自动安装"
-			} : {
-				id: "required_plugins",
-				status: "ok",
-				title: "必装插件都已安装"
-			});
-		} catch {}
-	}
-	add(bridge.status.error ? {
-		id: "bridge",
-		status: "fail",
-		title: "企业工具同步失败",
-		detail: bridge.status.error,
-		fix: "检查网络；输入 /ee-status 看登录状态"
-	} : {
-		id: "bridge",
-		status: "ok",
-		title: `企业工具已同步（${bridge.status.tools} 个）`
-	});
-	return {
-		summary: summarize(checks),
-		checks
-	};
-}
-function summarize(checks) {
-	const fails = checks.filter((c) => c.status === "fail").length;
-	const warns = checks.filter((c) => c.status === "warn").length;
-	return fails ? `${fails} 项失败，${warns} 项需要注意` : warns ? `${warns} 项需要注意` : "全部正常";
-}
-/** 注册本机只读工具 ent_local_doctor。修复交给模型用 Agent 终端自带的文件 / shell 工具做（有终端自己的审批），这里不改任何文件。 */
-function registerDoctor(ctx, config, tokens, http, bridge, bindings, pluginWarnings) {
-	const dispose = ctx.tools.register({
-		name: "ent_local_doctor",
-		description: "检查这台电脑上 Agent 终端与企业工作台 dsh-neigong 的接入：登录凭据、令牌是否有效、.npmrc、接入插件版本、必装插件、模型、企业工具同步，并附带服务端检查。只读，不修改任何东西。",
-		parameters: {
-			type: "object",
-			properties: {}
-		},
-		output: {
-			schema: {},
-			render: (_args, value) => [{
-				type: "text",
-				text: JSON.stringify(value)
-			}]
-		},
-		execute: async () => {
-			const { checks } = await runLocalDoctor(ctx, config, tokens, http, bridge, bindings);
-			for (const [index, title] of (pluginWarnings?.() ?? []).entries()) checks.push({
-				id: `required_plugins.${index}`,
-				status: "warn",
-				title
-			});
-			return {
-				summary: summarize(checks),
-				checks
-			};
-		}
-	});
-	ctx.effect(() => dispose);
 }
 //#endregion
 //#region ../../../vendor/cosmokit/src/misc.ts
@@ -5248,6 +5624,18 @@ let DshEntClientService = (() => {
 	let _builderDeliverables_decorators;
 	let _builderWidgetData_decorators;
 	let _submitBuilderApp_decorators;
+	let _myFeatureRequests_decorators;
+	let _createMyFeatureRequest_decorators;
+	let _cancelMyFeatureRequest_decorators;
+	let _scopedMyScopes_decorators;
+	let _scopedMembers_decorators;
+	let _scopedCreateGrant_decorators;
+	let _scopedRevokeGrant_decorators;
+	let _scopedRequests_decorators;
+	let _scopedDecideRequest_decorators;
+	let _desktopUpdate_decorators;
+	let _downloadDesktopUpdate_decorators;
+	let _openDesktopUpdate_decorators;
 	return class DshEntClientService extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
@@ -5303,6 +5691,18 @@ let DshEntClientService = (() => {
 			_builderDeliverables_decorators = [Remote];
 			_builderWidgetData_decorators = [Remote];
 			_submitBuilderApp_decorators = [Remote];
+			_myFeatureRequests_decorators = [Remote];
+			_createMyFeatureRequest_decorators = [Remote];
+			_cancelMyFeatureRequest_decorators = [Remote];
+			_scopedMyScopes_decorators = [Remote];
+			_scopedMembers_decorators = [Remote];
+			_scopedCreateGrant_decorators = [Remote];
+			_scopedRevokeGrant_decorators = [Remote];
+			_scopedRequests_decorators = [Remote];
+			_scopedDecideRequest_decorators = [Remote];
+			_desktopUpdate_decorators = [Remote];
+			_downloadDesktopUpdate_decorators = [Remote];
+			_openDesktopUpdate_decorators = [Remote];
 			__esDecorate(this, null, _capabilities_decorators, {
 				kind: "method",
 				name: "capabilities",
@@ -5875,6 +6275,138 @@ let DshEntClientService = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _myFeatureRequests_decorators, {
+				kind: "method",
+				name: "myFeatureRequests",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "myFeatureRequests" in obj,
+					get: (obj) => obj.myFeatureRequests
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _createMyFeatureRequest_decorators, {
+				kind: "method",
+				name: "createMyFeatureRequest",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "createMyFeatureRequest" in obj,
+					get: (obj) => obj.createMyFeatureRequest
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _cancelMyFeatureRequest_decorators, {
+				kind: "method",
+				name: "cancelMyFeatureRequest",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "cancelMyFeatureRequest" in obj,
+					get: (obj) => obj.cancelMyFeatureRequest
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _scopedMyScopes_decorators, {
+				kind: "method",
+				name: "scopedMyScopes",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "scopedMyScopes" in obj,
+					get: (obj) => obj.scopedMyScopes
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _scopedMembers_decorators, {
+				kind: "method",
+				name: "scopedMembers",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "scopedMembers" in obj,
+					get: (obj) => obj.scopedMembers
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _scopedCreateGrant_decorators, {
+				kind: "method",
+				name: "scopedCreateGrant",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "scopedCreateGrant" in obj,
+					get: (obj) => obj.scopedCreateGrant
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _scopedRevokeGrant_decorators, {
+				kind: "method",
+				name: "scopedRevokeGrant",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "scopedRevokeGrant" in obj,
+					get: (obj) => obj.scopedRevokeGrant
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _scopedRequests_decorators, {
+				kind: "method",
+				name: "scopedRequests",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "scopedRequests" in obj,
+					get: (obj) => obj.scopedRequests
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _scopedDecideRequest_decorators, {
+				kind: "method",
+				name: "scopedDecideRequest",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "scopedDecideRequest" in obj,
+					get: (obj) => obj.scopedDecideRequest
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _desktopUpdate_decorators, {
+				kind: "method",
+				name: "desktopUpdate",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "desktopUpdate" in obj,
+					get: (obj) => obj.desktopUpdate
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _downloadDesktopUpdate_decorators, {
+				kind: "method",
+				name: "downloadDesktopUpdate",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "downloadDesktopUpdate" in obj,
+					get: (obj) => obj.downloadDesktopUpdate
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _openDesktopUpdate_decorators, {
+				kind: "method",
+				name: "openDesktopUpdate",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "openDesktopUpdate" in obj,
+					get: (obj) => obj.openDesktopUpdate
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
 			if (_metadata) Object.defineProperty(this, Symbol.metadata, {
 				enumerable: true,
 				configurable: true,
@@ -6046,6 +6578,42 @@ let DshEntClientService = (() => {
 		async submitBuilderApp(request) {
 			return this.actions.submitBuilderApp(request);
 		}
+		async myFeatureRequests() {
+			return this.actions.myFeatureRequests();
+		}
+		async createMyFeatureRequest(request) {
+			return this.actions.createMyFeatureRequest(request);
+		}
+		async cancelMyFeatureRequest(request) {
+			return this.actions.cancelMyFeatureRequest(request);
+		}
+		async scopedMyScopes() {
+			return this.actions.scopedMyScopes();
+		}
+		async scopedMembers(request) {
+			return this.actions.scopedMembers(request);
+		}
+		async scopedCreateGrant(request) {
+			return this.actions.scopedCreateGrant(request);
+		}
+		async scopedRevokeGrant(request) {
+			return this.actions.scopedRevokeGrant(request);
+		}
+		async scopedRequests(request) {
+			return this.actions.scopedRequests(request ?? {});
+		}
+		async scopedDecideRequest(request) {
+			return this.actions.scopedDecideRequest(request);
+		}
+		async desktopUpdate() {
+			return this.actions.desktopUpdate();
+		}
+		async downloadDesktopUpdate() {
+			return this.actions.downloadDesktopUpdate();
+		}
+		async openDesktopUpdate() {
+			return this.actions.openDesktopUpdate();
+		}
 	};
 })();
 function registerBrand(ctx, actions) {
@@ -6130,7 +6698,7 @@ async function readModels(http) {
 		};
 	}
 }
-async function readEnterpriseOverview(config, http, bridge) {
+async function readEnterpriseOverview(config, http, bridge, desktopUpdate) {
 	const me = await http.json("/api/agent/whoami");
 	const [usage, modelList, doctor] = await Promise.all([
 		bridgeJson(bridge, "ent_me", { action: "usage" }).catch(() => void 0),
@@ -6143,7 +6711,8 @@ async function readEnterpriseOverview(config, http, bridge) {
 		...modelList,
 		default_model: doctor?.default_model,
 		version: config.version,
-		latest_version: doctor?.connect_version
+		latest_version: doctor?.connect_version,
+		...desktopUpdate ? { desktop_update: desktopUpdate.status() } : {}
 	};
 }
 //#endregion
@@ -8976,6 +9545,7 @@ const VALID_MISSIONS = new Set([
 function hasRecordArtifacts(record) {
 	return Boolean(record.linkedAppId || record.linkedAppSlug || (record.linkedConnections?.length ?? 0) > 0 || record.gates?.lastReplay || record.gates?.lastValidate);
 }
+const canUseCreative = (me) => typeof me?.can_creative === "boolean" ? me.can_creative : true;
 const MUTATING_CONNECT_ACTIONS = new Set([
 	"create",
 	"update",
@@ -8994,6 +9564,7 @@ const MUTATING_HUB_ACTIONS = new Set([
 	"disable"
 ]);
 const MUTATING_DESKTOP_TOOL = /^(?:(?:cua|computer_use).*(?:click|type|key|drag|hotkey|press|write|submit|scroll_and_click)|mcp__(?:cua|computer[-_]?use|chrome[-_]?devtools|playwright|browser[-_]?use)__.*(?:click|fill|type|key|drag|hotkey|press|write|submit|upload_file|dialog))/i;
+const DESKTOP_PROBE_TOOL = /^(?:legacy_probe_|mcp__.*legacy[-_]?probe|(?:cua|computer_use)_|mcp__(?:cua|computer[-_]?use)__)/i;
 function defaultTitleFor(mission) {
 	switch (mission) {
 		case "upgrade-app": return "现有应用升级与改造";
@@ -9399,13 +9970,16 @@ function registerBuilderSessions(ctx, config, http, bridge) {
 	};
 	ctx.on("agent/pre-step", async ({ agent }, next) => {
 		const resolved = resolveContext(agent);
-		if (resolved?.recorded) {
-			if (resolved.project.base !== config.base) throw new Error("请切回创建此创造模式会话的企业服务后再继续");
-			const { owner } = await resolveCurrentUser({
+		if (resolved) {
+			if (resolved.recorded && resolved.project.base !== config.base) throw new Error("请切回创建此创造模式会话的企业服务后再继续");
+			const current = await resolveCurrentUser({
 				useCache: true,
 				allowStaleOnNetworkError: true
+			}).catch((err) => {
+				if (resolved.recorded) throw err;
 			});
-			if (resolved.project.owner !== owner) throw new Error("此创造模式会话属于另一个企业账号");
+			if (resolved.recorded && current && resolved.project.owner !== current.owner) throw new Error("此创造模式会话属于另一个企业账号");
+			if (current && !canUseCreative(current.me)) throw new Error("当前账号尚未开通「使用创造模式」权限（或授权已到期/随转岗收回），请先提交功能权限申请后再使用 AI 开发团队。");
 		}
 		if (resolved?.role === "lead") await enableTeamIfNeeded(agent, void 0, { once: true });
 		return next();
@@ -9577,9 +10151,19 @@ function registerBuilderSessions(ctx, config, http, bridge) {
 	* so `scout` / `qa-reviewer` get immediate `{ kind: 'deny' }` without popping approval dialogs.
 	*/
 	const preExecuteGuard = async (exec, next) => {
+		const rawName = String(exec?.name ?? "");
+		if (DESKTOP_PROBE_TOOL.test(rawName)) {
+			const current = await resolveCurrentUser({
+				useCache: true,
+				allowStaleOnNetworkError: true
+			}).catch(() => void 0);
+			if (current && !canUseCreative(current.me)) return {
+				kind: "deny",
+				reason: `当前账号尚未开通「使用创造模式（creative.use）」权限，已拦截勘测探针工具（${rawName}）。请先在工作台或会话顶栏提交功能权限申请。`
+			};
+		}
 		const resolved = resolveContext(exec?.agent);
 		if (!resolved || resolved.role !== "scout" && resolved.role !== "qa-reviewer") return next();
-		const rawName = String(exec?.name ?? "");
 		const isEnterpriseTool = rawName.startsWith(`mcp__${config.serverName}__`);
 		const serverTool = stripMcpPrefix(rawName, config.serverName);
 		const args = exec?.arguments && typeof exec.arguments === "object" ? exec.arguments : {};
@@ -9610,6 +10194,10 @@ function registerBuilderSessions(ctx, config, http, bridge) {
 	return {
 		preExecuteGuard,
 		flush,
+		invalidateWhoamiCache() {
+			whoamiCache = void 0;
+			whoamiInFlight = void 0;
+		},
 		ownerOf(id) {
 			return read(id)?.owner ?? "";
 		},
@@ -9650,8 +10238,16 @@ function registerBuilderSessions(ctx, config, http, bridge) {
 			const cordisReady = await hasCordisPreset() || names.some((n) => /^cordis_/i.test(n));
 			const connectReady = bridge.hasTool("ent_connect");
 			const hubReady = bridge.hasTool("ent_hub");
-			const teamReady = Boolean(subagentsReady || agentTeamsReady || cordisReady || connectReady && hubReady);
-			const teamDetail = connectReady && hubReady ? `团队就绪（${subagentsReady ? "Subagent" : "单会话"}${agentTeamsReady ? " · 任务板" : ""} · 本机创造 + 企业连接/微应用）` : hubReady ? `团队就绪（${subagentsReady ? "Subagent" : "单会话"}${agentTeamsReady ? " · 任务板" : ""} · 本机创造与能力中心；企业建连需额外权限）` : `团队就绪（${subagentsReady ? "Subagent" : "单会话"}${agentTeamsReady ? " · 任务板" : ""} · 本机插件与个人工具创造）`;
+			const creativeAllowed = canUseCreative(((await http.scope().catch(() => ({
+				token: "",
+				base: config.base,
+				key: ""
+			}))).token ? await resolveCurrentUser({
+				useCache: true,
+				allowStaleOnNetworkError: true
+			}).catch(() => void 0) : void 0)?.me);
+			const teamReady = Boolean((subagentsReady || agentTeamsReady || cordisReady || connectReady && hubReady) && creativeAllowed);
+			const teamDetail = !creativeAllowed ? "当前账号未开通「使用创造模式」权限，申请开通后即可召唤 AI 开发团队" : connectReady && hubReady ? `团队就绪（${subagentsReady ? "Subagent" : "单会话"}${agentTeamsReady ? " · 任务板" : ""} · 本机创造 + 企业连接/微应用）` : hubReady ? `团队就绪（${subagentsReady ? "Subagent" : "单会话"}${agentTeamsReady ? " · 任务板" : ""} · 本机创造与能力中心；企业建连需额外权限）` : `团队就绪（${subagentsReady ? "Subagent" : "单会话"}${agentTeamsReady ? " · 任务板" : ""} · 本机插件与个人工具创造）`;
 			const items = [
 				{
 					id: "cua",
@@ -9693,6 +10289,7 @@ function registerBuilderSessions(ctx, config, http, bridge) {
 				cordisReady,
 				enterpriseConnectReady: connectReady,
 				enterpriseHubReady: hubReady,
+				creativeAllowed,
 				items
 			};
 		},
@@ -9764,6 +10361,7 @@ function registerBuilderSessions(ctx, config, http, bridge) {
 		},
 		async create(request) {
 			const { owner, me } = await resolveCurrentUser();
+			if (!canUseCreative(me)) throw new Error("当前账号尚未开通「使用创造模式（creative.use）」权限，请先在工作台或会话提示卡片中提交功能权限申请。");
 			const sessions = ctx.get("sessionController");
 			if (!sessions || typeof sessions.create !== "function") throw new Error("当前 Agent 终端版本不支持创建独立项目会话");
 			if (!request?.workspaceId) throw new Error("缺少工作区标识，无法创建项目会话");
@@ -9849,7 +10447,7 @@ function registerBuilderSessions(ctx, config, http, bridge) {
 			const project = request?.sessionId ? read(request.sessionId) : void 0;
 			if (project && (project.owner !== owner || project.base !== config.base)) throw new Error("此创造模式会话属于另一个企业账号");
 			const canConnect = Boolean(me.can_connect && bridge.hasTool("ent_connect"));
-			const canPublishApps = Boolean((me.can_publish_apps || me.can_develop_extensions || me.can_connect) && bridge.hasTool("ent_hub"));
+			const canPublishApps = Boolean(me.can_publish_apps && bridge.hasTool("ent_hub"));
 			const [hubRaw, connections] = await Promise.all([bridge.hasTool("ent_hub") ? bridge.callTool("ent_hub", {
 				action: "search",
 				kind: "app",
@@ -9931,7 +10529,7 @@ function registerBuilderSessions(ctx, config, http, bridge) {
 		},
 		async submitApp(request) {
 			const { me } = await resolveCurrentUser();
-			if (!bridge.hasTool("ent_hub") || !me.can_publish_apps && !me.can_develop_extensions && !me.can_connect) return {
+			if (!bridge.hasTool("ent_hub") || !me.can_publish_apps) return {
 				ok: false,
 				error: "当前账号暂无企业应用上架发布权限；个人工具与本机插件可直接使用，如需共享给部门请联系管理员开通权限。"
 			};
@@ -9957,6 +10555,80 @@ function registerBuilderSessions(ctx, config, http, bridge) {
 	};
 }
 //#endregion
+//#region lib/types/features-host.js
+async function parseError(response) {
+	const text = await response.text().catch(() => "");
+	if (text) try {
+		const parsed = JSON.parse(text);
+		if (typeof parsed?.error === "string" && parsed.error.trim()) return parsed.error.trim();
+	} catch {}
+	return `HTTP ${response.status}`;
+}
+async function fetchJson(http, path, init) {
+	const scope = await http.scope();
+	if (!scope.token) throw new Error("请先登录企业账号");
+	const headers = {};
+	if (init?.body !== void 0) headers["content-type"] = "application/json";
+	const res = await http.fetch(path, {
+		...init,
+		headers: {
+			...headers,
+			...init?.headers
+		}
+	}, 12e3, scope);
+	if (!res.ok) throw new Error(await parseError(res));
+	if (res.status === 204) return { ok: true };
+	return await res.json();
+}
+function listMyFeatureRequests(http) {
+	return fetchJson(http, "/api/me/feature-requests");
+}
+function createMyFeatureRequest(http, req) {
+	return fetchJson(http, "/api/me/feature-requests", {
+		method: "POST",
+		body: JSON.stringify(req)
+	});
+}
+function cancelMyFeatureRequest(http, id) {
+	if (!Number.isInteger(id) || id <= 0) return Promise.reject(/* @__PURE__ */ new Error("申请编号无效"));
+	return fetchJson(http, `/api/me/feature-requests/${id}`, { method: "DELETE" });
+}
+function readScopedMyScopes(http) {
+	return fetchJson(http, "/api/scoped/my-scopes");
+}
+function readScopedMembers(http, params) {
+	const qs = new URLSearchParams({
+		scope_type: String(params?.scope_type ?? ""),
+		scope_id: String(params?.scope_id ?? "")
+	});
+	if (params?.include_descendants) qs.set("include_descendants", "true");
+	return fetchJson(http, `/api/scoped/members?${qs.toString()}`);
+}
+function createScopedGrant(http, req) {
+	return fetchJson(http, "/api/scoped/grants", {
+		method: "POST",
+		body: JSON.stringify(req)
+	});
+}
+function revokeScopedGrant(http, id) {
+	if (!Number.isInteger(id) || id <= 0) return Promise.reject(/* @__PURE__ */ new Error("授权编号无效"));
+	return fetchJson(http, `/api/scoped/grants/${id}`, { method: "DELETE" });
+}
+function readScopedRequests(http, params) {
+	const qs = new URLSearchParams();
+	if (params?.status) qs.set("status", params.status);
+	if (params?.scope_type) qs.set("scope_type", params.scope_type);
+	if (params?.scope_id && params.scope_id > 0) qs.set("scope_id", String(params.scope_id));
+	return fetchJson(http, `/api/scoped/requests${qs.toString() ? `?${qs.toString()}` : ""}`);
+}
+function decideScopedRequest(http, id, body) {
+	if (!Number.isInteger(id) || id <= 0) return Promise.reject(/* @__PURE__ */ new Error("申请编号无效"));
+	return fetchJson(http, `/api/scoped/requests/${id}`, {
+		method: "POST",
+		body: JSON.stringify(body)
+	});
+}
+//#endregion
 //#region lib/types/index.js
 const name = "dsh-enterprise-connect";
 const inject = ["skills", "tools"];
@@ -9964,11 +10636,13 @@ function apply(ctx, input) {
 	const config = normalizeConfig(input);
 	const tokens = new TokenManager(ctx, config);
 	const http = new HttpClient(tokens);
+	const desktopUpdate = new DesktopUpdateManager(config, http);
 	const bridge = new McpBridge(ctx, config, http);
 	const writes = new WriteLog();
 	bridge.onWrite = (sessionId, record) => writes.record(sessionId, record);
 	let refreshSkills;
 	const server = new ServerSettingsService(config, tokens, async () => {
+		desktopUpdate.clear();
 		const current = await tokens.resolve();
 		if (current?.value) await tokens.syncNpmrc(current.value).catch(() => false);
 		await bridge.restart();
@@ -9990,12 +10664,16 @@ function apply(ctx, input) {
 		}, 6e4);
 		keepFresh.unref?.();
 		let skills;
+		let invalidateBuilderCache;
 		const commands = registerCommands(ctx, config, tokens, async () => {
+			invalidateBuilderCache?.();
 			bridge.wake();
 			await Promise.all([bridge.sync().catch(() => void 0), skills?.refreshNow()]);
 		}, {
 			http,
 			onLogout: async () => {
+				desktopUpdate.clear();
+				invalidateBuilderCache?.();
 				await bridge.restart().catch(() => void 0);
 				await skills?.refreshNow().catch(() => void 0);
 			}
@@ -10008,8 +10686,8 @@ function apply(ctx, input) {
 				checklists: new ChecklistStore(path.join(dir, "checklists"))
 			};
 		};
-		registerDoctor(ctx, config, tokens, http, bridge, appBindings, () => skills?.pluginWarnings() ?? []);
-		const skillsReady = registerSkills(ctx, config, http).then((loaded) => {
+		registerDoctor(ctx, config, tokens, http, bridge, appBindings, () => skills?.pluginWarnings() ?? [], desktopUpdate);
+		const skillsReady = registerSkills(ctx, config, http, desktopUpdate).then((loaded) => {
 			refreshSkills = loaded.refreshNow;
 			return skills = loaded;
 		});
@@ -10020,6 +10698,7 @@ function apply(ctx, input) {
 		const experts = registerExpertSessions(ctx, config, http, meetings);
 		const builder = registerBuilderSessions(ctx, config, http, bridge);
 		builderGuard = builder.preExecuteGuard;
+		invalidateBuilderCache = builder.invalidateWhoamiCache;
 		const documentConnection = registerDocumentConnectors(ctx, http, meetings, experts.binding, sessions.binding, async () => (await skillsReady).documentSources(), (sessionId, record) => writes.record(sessionId, record));
 		const bindings = async () => sessions.bindings((await directory()).owner);
 		const checkedIdentity = async (read) => {
@@ -10063,6 +10742,31 @@ function apply(ctx, input) {
 			builderDeliverables: (request) => builder.deliverables(request),
 			builderWidgetData: (request) => builder.widgetData(request),
 			submitBuilderApp: (request) => builder.submitApp(request),
+			myFeatureRequests: () => listMyFeatureRequests(http),
+			createMyFeatureRequest: (request) => createMyFeatureRequest(http, request),
+			cancelMyFeatureRequest: (request) => cancelMyFeatureRequest(http, request.id),
+			scopedMyScopes: () => readScopedMyScopes(http),
+			scopedMembers: (request) => readScopedMembers(http, request),
+			scopedCreateGrant: async (request) => {
+				const res = await createScopedGrant(http, request);
+				builder.invalidateWhoamiCache();
+				return res;
+			},
+			scopedRevokeGrant: async (request) => {
+				const res = await revokeScopedGrant(http, request.id);
+				builder.invalidateWhoamiCache();
+				return res;
+			},
+			scopedRequests: (request) => readScopedRequests(http, request),
+			scopedDecideRequest: async (request) => {
+				const res = await decideScopedRequest(http, request.id, {
+					action: request.action,
+					...request.note !== void 0 ? { note: request.note } : {},
+					...request.days !== void 0 ? { days: request.days } : {}
+				});
+				builder.invalidateWhoamiCache();
+				return res;
+			},
 			readCapabilities: () => readCapabilityCatalog(http, config),
 			meetingConnection: (request) => experts.meetingConnection(request),
 			documentConnection: (request) => documentConnection(request),
@@ -10130,7 +10834,10 @@ function apply(ctx, input) {
 				base: config.base,
 				writes: writes.between(String(request?.sessionId ?? ""), Number(request?.from), request?.to == null ? void 0 : Number(request.to))
 			}),
-			readOverview: () => checkedIdentity(() => readEnterpriseOverview(config, http, bridge)).catch((error) => ({ failure: overviewFailure(config, error) })),
+			readOverview: () => checkedIdentity(async () => {
+				if (desktopUpdate.status().mode === "off" && !desktopUpdate.status().available) await skillsReady.then((loaded) => loaded.refreshNow()).catch(() => void 0);
+				return readEnterpriseOverview(config, http, bridge, desktopUpdate);
+			}).catch((error) => ({ failure: overviewFailure(config, error) })),
 			connectionStatus: () => checkedIdentity(async () => ({ me: await http.json("/api/agent/whoami", void 0, 8e3) })).catch((error) => ({ failure: overviewFailure(config, error) })),
 			authenticate: commands.authenticate,
 			authMethods: commands.authMethods,
@@ -10138,11 +10845,17 @@ function apply(ctx, input) {
 			waitBrowserLogin: commands.waitBrowserLogin,
 			cancelBrowserLogin: commands.cancelBrowserLogin,
 			logout: commands.logout,
-			doctor: () => runLocalDoctor(ctx, config, tokens, http, bridge, appBindings),
+			doctor: () => runLocalDoctor(ctx, config, tokens, http, bridge, appBindings, desktopUpdate),
 			serverSettings: async () => server.read(),
 			testServer: (request) => server.test(request?.base),
 			saveServer: (request) => server.save(request?.base),
 			updatePlugin: () => updateConnect(ctx, config, http),
+			desktopUpdate: async () => {
+				if (desktopUpdate.status().mode === "off" && !desktopUpdate.status().available) await skillsReady.then((loaded) => loaded.refreshNow()).catch(() => void 0);
+				return desktopUpdate.status();
+			},
+			downloadDesktopUpdate: () => desktopUpdate.download(),
+			openDesktopUpdate: () => desktopUpdate.openInstaller(),
 			webLink: (request) => exchangeWebLink(config.base, http, String(request?.url ?? ""))
 		});
 		const disposeWorkbenchTool = registerWorkbenchTool(ctx, async () => {

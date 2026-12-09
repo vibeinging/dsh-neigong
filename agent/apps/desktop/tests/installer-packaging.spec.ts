@@ -45,12 +45,16 @@ describe('installer preparation preserves application dependencies', () => {
       const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
       const config = createElectronBuilderConfig(env, platform, 'x64')
       const metadataPackager = new Packager({ projectDir: tmpdir() })
-      const metadata: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+      const rawMetadata = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as Record<string, unknown>
+      const metadata: unknown = { ...rawMetadata, ...config.extraMetadata }
       Object.defineProperties(metadataPackager, {
         config: { value: config },
         metadata: { value: metadata },
       })
       const appInfo = new AppInfo(metadataPackager, undefined)
+      expect(config.extraMetadata).toMatchObject({ name: 'dsh-neigong' })
+      expect(appInfo.name).toBe('dsh-neigong')
+      expect(appInfo.updaterCacheDirName).toBe('dsh-neigong-updater')
       expect(appInfo.companyName).toBe('Hangzhou DeepSeek Artificial Intelligence Co., Ltd.')
       const productName = platform === 'darwin' ? 'DSH-Neigong' : 'dsh-neigong'
       expect(appInfo.productName).toBe(productName)
@@ -101,7 +105,7 @@ describe('installer preparation preserves application dependencies', () => {
       DSH_DESKTOP_TARGET_ARCH: 'x64',
       DSH_DESKTOP_UNSIGNED: '1',
     }, 'win32', 'x64')
-    expect(config.artifactName).toBe('dsh-${version}-${os}-${arch}-unsigned.${ext}')
+    expect(config.artifactName).toBe('dsh-neigong-${version}-${os}-${arch}-unsigned.${ext}')
   })
 
   it('packages every preload entry point the shell loads', async () => {

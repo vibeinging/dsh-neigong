@@ -965,9 +965,17 @@ func (s *Server) handleRegistryCheck(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) registryClient() *http.Client {
 	if s.opts.NpmUpstream != nil {
-		return s.opts.NpmUpstream
+		c := *s.opts.NpmUpstream
+		if c.CheckRedirect == nil {
+			c.CheckRedirect = sameHostRedirect
+		}
+		return &c
 	}
-	return &http.Client{Timeout: 15 * time.Second, Transport: s.opts.DemoSite.guardNpm(&http.Transport{Proxy: http.ProxyFromEnvironment})}
+	return &http.Client{
+		Timeout:       15 * time.Second,
+		Transport:     s.opts.DemoSite.guardNpm(&http.Transport{Proxy: http.ProxyFromEnvironment}),
+		CheckRedirect: sameHostRedirect,
+	}
 }
 
 // ---- 上游预载 ----

@@ -80,6 +80,7 @@ export interface BuilderCapabilitiesSnapshot {
   cordisReady?: boolean
   enterpriseConnectReady?: boolean
   enterpriseHubReady?: boolean
+  creativeAllowed?: boolean
   items: BuilderCapabilityItem[]
 }
 
@@ -150,13 +151,17 @@ interface WhoamiPayload {
   user_id?: number
   username?: string
   can_connect?: boolean
-  can_develop_extensions?: boolean
   can_publish_apps?: boolean
+  can_creative?: boolean
+  can_manage_scoped_permissions?: boolean
 }
+
+const canUseCreative = (me?: WhoamiPayload): boolean => (typeof me?.can_creative === 'boolean' ? me.can_creative : true)
 
 const MUTATING_CONNECT_ACTIONS = new Set(['create', 'update', 'delete', 'toggle_tool', 'sync'])
 const MUTATING_HUB_ACTIONS = new Set(['create', 'new_version', 'discard_draft', 'import_app', 'submit', 'review_app', 'enable', 'disable'])
 const MUTATING_DESKTOP_TOOL = /^(?:(?:cua|computer_use).*(?:click|type|key|drag|hotkey|press|write|submit|scroll_and_click)|mcp__(?:cua|computer[-_]?use|chrome[-_]?devtools|playwright|browser[-_]?use)__.*(?:click|fill|type|key|drag|hotkey|press|write|submit|upload_file|dialog))/i
+const DESKTOP_PROBE_TOOL = /^(?:legacy_probe_|mcp__.*legacy[-_]?probe|(?:cua|computer_use)_|mcp__(?:cua|computer[-_]?use)__)/i
 
 function defaultTitleFor(mission: FieldEngineerMissionId): string {
   switch (mission) {
@@ -626,16 +631,22 @@ export function registerBuilderSessions(
     }
   }
 
-  // 2. Enforce account ownership on persisted Creative Mode sessions and ensure lead team mode once per session
+  // 2. Enforce account ownership & creative.use permission on Creative Mode / cordis sessions and ensure lead team mode once per session
   ctx.on('agent/pre-step', async ({ agent }: { agent: { id: string } }, next: () => Promise<unknown>) => {
     const resolved = resolveContext(agent)
-    if (resolved?.recorded) {
-      if (resolved.project.base !== config.base) {
+    if (resolved) {
+      if (resolved.recorded && resolved.project.base !== config.base) {
         throw new Error('请切回创建此创造模式会话的企业服务后再继续')
       }
-      const { owner } = await resolveCurrentUser({ useCache: true, allowStaleOnNetworkError: true })
-      if (resolved.project.owner !== owner) {
+      const current = await resolveCurrentUser({ useCache: true, allowStaleOnNetworkError: true }).catch((err) => {
+        if (resolved.recorded) throw err
+        return undefined
+      })
+      if (resolved.recorded && current && resolved.project.owner !== current.owner) {
         throw new Error('此创造模式会话属于另一个企业账号')
+      }
+      if (current && !canUseCreative(current.me)) {
+        throw new Error('当前账号尚未开通「使用创造模式」权限（或授权已到期/随转岗收回），请先提交功能权限申请后再使用 AI 开发团队。')
       }
     }
     if (resolved?.role === 'lead') {
@@ -843,11 +854,20 @@ export function registerBuilderSessions(
    * so `scout` / `qa-reviewer` get immediate `{ kind: 'deny' }` without popping approval dialogs.
    */
   const preExecuteGuard = async (exec: any, next: () => Promise<unknown>) => {
+    const rawName = String(exec?.name ?? '')
+    if (DESKTOP_PROBE_TOOL.test(rawName)) {
+      const current = await resolveCurrentUser({ useCache: true, allowStaleOnNetworkError: true }).catch(() => undefined)
+      if (current && !canUseCreative(current.me)) {
+        return {
+          kind: 'deny',
+          reason: `当前账号尚未开通「使用创造模式（creative.use）」权限，已拦截勘测探针工具（${rawName}）。请先在工作台或会话顶栏提交功能权限申请。`,
+        }
+      }
+    }
     const resolved = resolveContext(exec?.agent)
     if (!resolved || (resolved.role !== 'scout' && resolved.role !== 'qa-reviewer')) {
       return next()
     }
-    const rawName = String(exec?.name ?? '')
     const isEnterpriseTool = rawName.startsWith(`mcp__${config.serverName}__`)
     const serverTool = stripMcpPrefix(rawName, config.serverName)
     const args = (exec?.arguments && typeof exec.arguments === 'object') ? exec.arguments : {}
@@ -890,6 +910,10 @@ export function registerBuilderSessions(
   return {
     preExecuteGuard,
     flush,
+    invalidateWhoamiCache() {
+      whoamiCache = undefined
+      whoamiInFlight = undefined
+    },
 
     ownerOf(id: string): string {
       return read(id)?.owner ?? ''
@@ -941,13 +965,20 @@ export function registerBuilderSessions(
       const cordisReady = (await hasCordisPreset()) || names.some(n => /^cordis_/i.test(n))
       const connectReady = bridge.hasTool('ent_connect')
       const hubReady = bridge.hasTool('ent_hub')
-      const teamReady = Boolean(subagentsReady || agentTeamsReady || cordisReady || (connectReady && hubReady))
+      const scope = await http.scope().catch(() => ({ token: '', base: config.base, key: '' }))
+      const current = scope.token
+        ? await resolveCurrentUser({ useCache: true, allowStaleOnNetworkError: true }).catch(() => undefined)
+        : undefined
+      const creativeAllowed = canUseCreative(current?.me)
+      const teamReady = Boolean((subagentsReady || agentTeamsReady || cordisReady || (connectReady && hubReady)) && creativeAllowed)
 
-      const teamDetail = connectReady && hubReady
-        ? `团队就绪（${subagentsReady ? 'Subagent' : '单会话'}${agentTeamsReady ? ' · 任务板' : ''} · 本机创造 + 企业连接/微应用）`
-        : hubReady
-          ? `团队就绪（${subagentsReady ? 'Subagent' : '单会话'}${agentTeamsReady ? ' · 任务板' : ''} · 本机创造与能力中心；企业建连需额外权限）`
-          : `团队就绪（${subagentsReady ? 'Subagent' : '单会话'}${agentTeamsReady ? ' · 任务板' : ''} · 本机插件与个人工具创造）`
+      const teamDetail = !creativeAllowed
+        ? '当前账号未开通「使用创造模式」权限，申请开通后即可召唤 AI 开发团队'
+        : connectReady && hubReady
+          ? `团队就绪（${subagentsReady ? 'Subagent' : '单会话'}${agentTeamsReady ? ' · 任务板' : ''} · 本机创造 + 企业连接/微应用）`
+          : hubReady
+            ? `团队就绪（${subagentsReady ? 'Subagent' : '单会话'}${agentTeamsReady ? ' · 任务板' : ''} · 本机创造与能力中心；企业建连需额外权限）`
+            : `团队就绪（${subagentsReady ? 'Subagent' : '单会话'}${agentTeamsReady ? ' · 任务板' : ''} · 本机插件与个人工具创造）`
 
       const items: BuilderCapabilityItem[] = [
         {
@@ -995,6 +1026,7 @@ export function registerBuilderSessions(
         cordisReady,
         enterpriseConnectReady: connectReady,
         enterpriseHubReady: hubReady,
+        creativeAllowed,
         items,
       }
     },
@@ -1078,6 +1110,9 @@ export function registerBuilderSessions(
 
     async create(request: { title?: string; mission?: FieldEngineerMissionId; workspaceId: string; linkedAppId?: number; linkedAppSlug?: string }): Promise<BuilderProjectRecord> {
       const { owner, me } = await resolveCurrentUser()
+      if (!canUseCreative(me)) {
+        throw new Error('当前账号尚未开通「使用创造模式（creative.use）」权限，请先在工作台或会话提示卡片中提交功能权限申请。')
+      }
       const sessions = ctx.get('sessionController')
       if (!sessions || typeof sessions.create !== 'function') {
         throw new Error('当前 Agent 终端版本不支持创建独立项目会话')
@@ -1183,7 +1218,7 @@ export function registerBuilderSessions(
       }
 
       const canConnect = Boolean(me.can_connect && bridge.hasTool('ent_connect'))
-      const canPublishApps = Boolean((me.can_publish_apps || me.can_develop_extensions || me.can_connect) && bridge.hasTool('ent_hub'))
+      const canPublishApps = Boolean(me.can_publish_apps && bridge.hasTool('ent_hub'))
 
       const [hubRaw, connections] = await Promise.all([
         bridge.hasTool('ent_hub')
@@ -1296,7 +1331,7 @@ export function registerBuilderSessions(
 
     async submitApp(request: { id: number; version: number }): Promise<{ ok: boolean; error?: string }> {
       const { me } = await resolveCurrentUser()
-      if (!bridge.hasTool('ent_hub') || (!me.can_publish_apps && !me.can_develop_extensions && !me.can_connect)) {
+      if (!bridge.hasTool('ent_hub') || !me.can_publish_apps) {
         return { ok: false, error: '当前账号暂无企业应用上架发布权限；个人工具与本机插件可直接使用，如需共享给部门请联系管理员开通权限。' }
       }
       if (!Number.isInteger(request?.id) || !Number.isInteger(request?.version)) {

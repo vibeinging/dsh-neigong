@@ -498,14 +498,52 @@ describe('Real Full-Stack E2E: Ephemeral PostgreSQL + Compiled Go dsh-neigong + 
   })
 
   it('exercises full multi-agent workflow, failed & passing gates, live preview data, fault recovery, concurrency, review publishing, and isolation against real Go + PostgreSQL + Legacy OA', async () => {
-    // 1. Normal employee CAN enter Creative Mode against REAL Go server, create isolated project, and sees output-boundary guard on publish
+    // 1. Normal employee initially blocked by creative.use whitelist -> requests access -> delegated dept manager approves in-app -> enters Creative Mode
+    setActiveToken(stack.tokens.normal)
+    const deniedCaps = await dshEnt.builderCapabilities()
+    expect(deniedCaps.creativeAllowed).toBe(false)
+    expect(deniedCaps.items.find((i: any) => i.id === 'team_gateway')?.ready).toBe(false)
+    await expect(
+      dshEnt.createBuilderProject({ title: '未授权项目', mission: 'custom-plugin', workspaceId: 'ws-1' }),
+    ).rejects.toThrow(/尚未开通.*创造模式/)
+
+    const reqCreated = await dshEnt.createMyFeatureRequest({
+      feature: 'creative.use',
+      reason: '需要为个人效率开发插件',
+      requested_days: 30,
+    })
+    expect(reqCreated.status).toBe('pending')
+
+    // HQ delegates creative.use on deptId to dept-reviewer; dept-reviewer approves via in-app scoped console RPC
+    const delegateRes = await stack.adminPost('POST', '/api/admin/scoped-admins', {
+      user_id: stack.users.reviewerId,
+      scope_type: 'department',
+      scope_id: stack.deptId,
+      delegated_features: ['creative.use'],
+      can_approve_requests: true,
+      reason: '部门研发试点下放',
+    })
+    expect(delegateRes.status).toBe(201)
+
+    setActiveToken(stack.tokens.reviewer)
+    const scopesResp = await dshEnt.scopedMyScopes()
+    expect(scopesResp.scopes.some((s: any) => s.scope_type === 'department' && s.scope_id === stack.deptId)).toBe(true)
+    const approvedReq = await dshEnt.scopedDecideRequest({
+      id: Number(reqCreated.id),
+      action: 'approve',
+      note: '同意部门内试用创造模式',
+      days: 30,
+    })
+    expect(approvedReq.status).toBe('approved')
+
     setActiveToken(stack.tokens.normal)
     const normalCaps = await dshEnt.builderCapabilities()
+    expect(normalCaps.creativeAllowed).toBe(true)
     expect(normalCaps.items.find((i: any) => i.id === 'team_gateway')?.ready).toBe(true)
     const normalProj = await dshEnt.createBuilderProject({ title: '员工个人效率工具', mission: 'custom-plugin', workspaceId: 'ws-1' })
     expect((await dshEnt.builderProjects()).map((p: any) => p.title)).toEqual(['员工个人效率工具'])
     const normalDeliv = await dshEnt.builderDeliverables({ sessionId: normalProj.id })
-    expect(normalDeliv.canConnect).toBe(false)
+    expect(normalDeliv.canConnect).toBe(true)
     expect(normalDeliv.canPublishApps).toBe(false)
     const normalSub = await dshEnt.submitBuilderApp({ id: 1, version: 1 })
     expect(normalSub.ok).toBe(false)

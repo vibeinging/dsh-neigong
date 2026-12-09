@@ -366,10 +366,19 @@ type TransferLeftoverIdentity struct {
 	Reason         string `json:"reason"`
 }
 
+type TransferLeftoverFeature struct {
+	GrantID     int64     `json:"grant_id"`
+	Feature     string    `json:"feature"`
+	FeatureName string    `json:"feature_name,omitempty"`
+	Reason      string    `json:"reason,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
 type TransferLeftovers struct {
 	Assets      []TransferLeftoverAsset      `json:"assets"`
 	Credentials []TransferLeftoverCredential `json:"credentials"`
 	Identities  []TransferLeftoverIdentity   `json:"identities"`
+	Features    []TransferLeftoverFeature    `json:"features,omitempty"`
 }
 
 type TransferLeftoverUserSummary struct {
@@ -379,6 +388,7 @@ type TransferLeftoverUserSummary struct {
 	AssetCount      int    `json:"asset_count"`
 	CredentialCount int    `json:"credential_count"`
 	IdentityCount   int    `json:"identity_count"`
+	FeatureCount    int    `json:"feature_count,omitempty"`
 }
 
 // DepartmentPaths 为部门列表计算完整层级路径（如 "产品研发中心 / 平台组"），遇到异常环路自动截断。
@@ -544,6 +554,9 @@ func (s *Store) ListTransferLeftovers(ctx context.Context, userID int64) (*Trans
 			})
 		}
 	}
+	if feats, err := s.TransferLeftoverUnboundFeatures(ctx, userID); err == nil && len(feats) > 0 {
+		out.Features = feats
+	}
 	return out, nil
 }
 
@@ -593,7 +606,7 @@ func (s *Store) TransferLeftoverSummary(ctx context.Context) ([]TransferLeftover
 		if err != nil {
 			continue
 		}
-		if len(lo.Assets)+len(lo.Credentials)+len(lo.Identities) == 0 {
+		if len(lo.Assets)+len(lo.Credentials)+len(lo.Identities)+len(lo.Features) == 0 {
 			continue
 		}
 		out = append(out, TransferLeftoverUserSummary{
@@ -603,6 +616,7 @@ func (s *Store) TransferLeftoverSummary(ctx context.Context) ([]TransferLeftover
 			AssetCount:      len(lo.Assets),
 			CredentialCount: len(lo.Credentials),
 			IdentityCount:   len(lo.Identities),
+			FeatureCount:    len(lo.Features),
 		})
 	}
 	return out, nil

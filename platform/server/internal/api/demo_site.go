@@ -204,6 +204,8 @@ var demoSiteBlocked = map[string]bool{
 	"POST /api/admin/market-binding/import-template": true,
 	"POST /api/admin/market-binding/import-skill":    true,
 	"POST /api/admin/agent-releases/check":       true,
+	"POST /api/admin/agent-releases/import":      true,
+	"PUT /api/admin/agent-releases/push":         true,
 	"POST /api/admin/agent-releases/{id}/mirror": true,
 	"POST /api/admin/agent-releases/{id}/recommend": true,
 	"DELETE /api/admin/agent-releases/{id}":      true,

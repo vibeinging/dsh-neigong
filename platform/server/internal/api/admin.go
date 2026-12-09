@@ -77,9 +77,22 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "分配角色需要「管理角色与权限」权限")
 		return
 	}
-	// 默认角色是系统约定，不算「授予」；显式指定的角色要过防提权检查
+	// 默认角色是系统约定，不算「授予」；显式指定的角色要过防提权、互斥角色与双人批准检查
 	if req.RoleIDs != nil {
 		if msg, ok := s.checkGrantable(r, roleIDs); !ok {
+			writeErr(w, http.StatusForbidden, msg)
+			return
+		}
+		policy := s.adminPolicy(r.Context())
+		msg, grantsAdmin, err := s.roleChangeProblem(r.Context(), policy, currentUser(r).ID, 0, &rbac.Access{}, dedupe(roleIDs))
+		if err != nil {
+			s.internalErr(w, r, err)
+			return
+		}
+		if msg == "" && grantsAdmin && policy.dual(DualRolesAssign) {
+			msg = "开了双人批准：建账号时不能直接给管理角色。先建账号，再在用户列表里给他分配角色，由另一位管理员批准后生效"
+		}
+		if msg != "" {
 			writeErr(w, http.StatusForbidden, msg)
 			return
 		}

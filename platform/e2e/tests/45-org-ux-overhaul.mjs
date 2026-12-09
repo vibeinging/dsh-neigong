@@ -139,7 +139,7 @@ export default async function (t) {
   step("部门内直接添加成员后人数即时刷新，负责人/审核人及下级切换正常");
 
   // 4. 角色与权限：更新后的权限文案 + 角色成员视图 + 管理约束与审批 + 深色主题截图
-  await admin.goto(BASE + "/admin/roles");
+  await admin.goto(BASE + "/admin/roles?tab=roles");
   await admin.getByText("角色成员（1）").waitFor();
   await admin.getByRole("link", { name: "前往员工管理调整" }).waitFor();
 

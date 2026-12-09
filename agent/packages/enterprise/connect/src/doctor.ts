@@ -5,6 +5,7 @@ import type { DshContext, PluginConfig } from './dsh.js'
 import type { HttpClient } from './http.js'
 import type { TokenManager } from './token.js'
 import type { AppBindings } from './app-bindings.js'
+import type { DesktopUpdateManager } from './desktop-update.js'
 
 export interface Check {
   id: string
@@ -14,10 +15,22 @@ export interface Check {
   fix?: string
 }
 
-/** 比较两个 x.y.z[-pre] 版本，a 比 b 新返回正数。 */
+function compareNumericStrings(a: string, b: string): number {
+  const na = a.replace(/^0+/, '') || '0'
+  const nb = b.replace(/^0+/, '') || '0'
+  if (na.length !== nb.length) return na.length - nb.length
+  return na < nb ? -1 : na > nb ? 1 : 0
+}
+
+/** 按 SemVer 2.0 比较两个版本（剥离 +build 元数据，按段数字比较预发布号），a 比 b 新返回正数。 */
 export function compareVersions(a: string, b: string): number {
   const parse = (v: string) => {
-    const [core, pre] = v.replace(/^v/, '').split('-', 2)
+    const cleaned = v.trim().replace(/^[vV]/, '')
+    const plus = cleaned.indexOf('+')
+    const noBuild = plus >= 0 ? cleaned.slice(0, plus) : cleaned
+    const dash = noBuild.indexOf('-')
+    const core = dash >= 0 ? noBuild.slice(0, dash) : noBuild
+    const pre = dash >= 0 ? noBuild.slice(dash + 1) : ''
     return { nums: core.split('.').map(n => Number.parseInt(n, 10) || 0), pre }
   }
   const x = parse(a)
@@ -29,10 +42,31 @@ export function compareVersions(a: string, b: string): number {
   if (x.pre === y.pre) return 0
   if (!x.pre) return 1
   if (!y.pre) return -1
-  return x.pre < y.pre ? -1 : 1
+  const xs = x.pre.split('.')
+  const ys = y.pre.split('.')
+  const isDigits = (s: string) => /^\d+$/.test(s)
+  for (let i = 0; i < Math.min(xs.length, ys.length); i++) {
+    const xi = xs[i]!
+    const yi = ys[i]!
+    if (xi === yi) continue
+    const xNum = isDigits(xi)
+    const yNum = isDigits(yi)
+    if (xNum && yNum) return compareNumericStrings(xi, yi)
+    if (xNum !== yNum) return xNum ? -1 : 1
+    return xi < yi ? -1 : 1
+  }
+  return xs.length - ys.length
 }
 
-export async function runLocalDoctor(ctx: DshContext, config: PluginConfig, tokens: TokenManager, http: HttpClient, bridge: McpBridge, bindings?: AppBindings): Promise<{ summary: string; checks: Check[] }> {
+export async function runLocalDoctor(
+  ctx: DshContext,
+  config: PluginConfig,
+  tokens: TokenManager,
+  http: HttpClient,
+  bridge: McpBridge,
+  bindings?: AppBindings,
+  desktopUpdate?: DesktopUpdateManager,
+): Promise<{ summary: string; checks: Check[] }> {
   const checks: Check[] = []
   const add = (check: Check) => checks.push(check)
   if (bindings?.warning()) add({ id: 'app_bindings', status: 'warn', title: bindings.warning(), fix: '重新打开微应用会建立新绑定；原损坏文件无需手动删除' })
@@ -137,6 +171,18 @@ export async function runLocalDoctor(ctx: DshContext, config: PluginConfig, toke
     ? { id: 'bridge', status: 'fail', title: '企业工具同步失败', detail: bridge.status.error, fix: '检查网络；输入 /ee-status 看登录状态' }
     : { id: 'bridge', status: 'ok', title: `企业工具已同步（${bridge.status.tools} 个）` })
 
+  // 桌面端版本推送检查
+  const du = desktopUpdate?.status()
+  if (du && du.mode !== 'off' && du.updateAvailable && du.available) {
+    add({
+      id: 'desktop_version',
+      status: 'warn',
+      title: `桌面端有推荐新版本 ${du.available.version}（当前 ${du.currentVersion}）`,
+      detail: du.note || (du.download.state === 'ready' ? '安装包已完成 SHA-512 校验，可直接打开安装' : undefined),
+      fix: '在右侧「企业」面板或「设置 → 企业连接」下载并安装新版本',
+    })
+  }
+
   return { summary: summarize(checks), checks }
 }
 
@@ -147,14 +193,23 @@ function summarize(checks: Check[]): string {
 }
 
 /** 注册本机只读工具 ent_local_doctor。修复交给模型用 Agent 终端自带的文件 / shell 工具做（有终端自己的审批），这里不改任何文件。 */
-export function registerDoctor(ctx: DshContext, config: PluginConfig, tokens: TokenManager, http: HttpClient, bridge: McpBridge, bindings?: AppBindings, pluginWarnings?: () => readonly string[]): void {
+export function registerDoctor(
+  ctx: DshContext,
+  config: PluginConfig,
+  tokens: TokenManager,
+  http: HttpClient,
+  bridge: McpBridge,
+  bindings?: AppBindings,
+  pluginWarnings?: () => readonly string[],
+  desktopUpdate?: DesktopUpdateManager,
+): void {
   const dispose = ctx.tools.register({
     name: 'ent_local_doctor',
-    description: '检查这台电脑上 Agent 终端与企业工作台 dsh-neigong 的接入：登录凭据、令牌是否有效、.npmrc、接入插件版本、必装插件、模型、企业工具同步，并附带服务端检查。只读，不修改任何东西。',
+    description: '检查这台电脑上 Agent 终端与企业工作台 dsh-neigong 的接入：登录凭据、令牌是否有效、.npmrc、接入插件版本、桌面端版本、必装插件、模型、企业工具同步，并附带服务端检查。只读，不修改任何东西。',
     parameters: { type: 'object', properties: {} },
     output: { schema: {}, render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }] },
     execute: async () => {
-      const { checks } = await runLocalDoctor(ctx, config, tokens, http, bridge, bindings)
+      const { checks } = await runLocalDoctor(ctx, config, tokens, http, bridge, bindings, desktopUpdate)
       for (const [index, title] of (pluginWarnings?.() ?? []).entries()) {
         checks.push({ id: `required_plugins.${index}`, status: "warn", title })
       }

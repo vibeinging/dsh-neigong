@@ -53,6 +53,7 @@ export interface Plugin {
 
 export type AgentTarget = "mac-arm64" | "mac-x64" | "win-x64";
 export type AgentReleaseState = "available" | "downloading" | "mirrored" | "failed" | "removed";
+export type AgentPushMode = "off" | "notify" | "auto_download";
 
 export interface AgentRelease {
   id: number;
@@ -64,11 +65,34 @@ export interface AgentRelease {
   sha512: string;
   recommended: boolean;
   verified: boolean;
+  source?: "official" | "import";
   download_url: string;
   file?: string;
   state?: AgentReleaseState;
   downloaded?: number;
   error?: string;
+}
+
+export interface AgentFleetClient {
+  username: string;
+  department: string;
+  client_name: string;
+  last_client: string;
+  last_host: string;
+  host_kind: "neigong_desktop" | "upstream_dsh" | "desktop" | "cli" | "unknown";
+  version: string;
+  target: string;
+  recommended_version: string;
+  status: "up_to_date" | "outdated" | "upstream" | "unknown";
+  last_used_at: string | null;
+}
+
+export interface AgentFleetResponse {
+  push_mode: AgentPushMode;
+  push_note: string;
+  summary: { total: number; up_to_date: number; outdated: number; upstream?: number; unknown: number };
+  recommended: Record<string, string>;
+  clients: AgentFleetClient[];
 }
 
 export interface AgentClient {
@@ -111,6 +135,8 @@ export interface Settings {
     autoSync: "off" | "notify" | "mirror";
     keepVersions: number;
     offerDmg: boolean;
+    pushMode?: AgentPushMode;
+    pushNote?: string;
   };
   brand: {
     enabled: boolean;

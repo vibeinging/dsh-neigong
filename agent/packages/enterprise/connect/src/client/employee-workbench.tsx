@@ -66,6 +66,8 @@ interface Props {
   openSessionById?: (sessionId: string) => Promise<void>
   runAppAction?: (entry: StoreApp, action: WorkbenchAction) => Promise<string>
   runStarter?: (entry: StoreApp, prompt: string) => Promise<string>
+  onOpenTeamPermissions?: () => void
+  onOpenFeatureRequest?: () => void
   onLogout?: () => Promise<void>
   children?: ReactNode
 }
@@ -334,6 +336,8 @@ export function EmployeeWorkbench({
   openSessionById,
   runAppAction,
   runStarter,
+  onOpenTeamPermissions,
+  onOpenFeatureRequest,
   onLogout,
   children,
 }: Props) {
@@ -1442,6 +1446,21 @@ export function EmployeeWorkbench({
           </p>
         </div>
         <div className={css.topActions}>
+          {onOpenTeamPermissions && <Button
+            variant="outline"
+            size="sm"
+            icon={<IconUsersOutlineRegular size={14} aria-hidden="true" />}
+            onClick={onOpenTeamPermissions}
+          >
+            团队权限管理
+          </Button>}
+          {onOpenFeatureRequest && <Button
+            variant="outline"
+            size="sm"
+            onClick={onOpenFeatureRequest}
+          >
+            申请功能权限
+          </Button>}
           <Button
             variant="outline"
             size="sm"

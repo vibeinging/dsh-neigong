@@ -45,6 +45,17 @@ func TestHasAdminPerms(t *testing.T) {
 	if HasAdminPerms(&Access{Perms: map[string]bool{UsersManage: false}}) {
 		t.Fatal("值为 false 的不算")
 	}
+	for _, code := range []string{CreativeUse, RegistryPublish} {
+		if IsAdminPerm(code) {
+			t.Fatalf("可控功能权限 %s 不应被视为管理类权限", code)
+		}
+		if HasAdminPerms(&Access{Perms: map[string]bool{PortalView: true, code: true}}) {
+			t.Fatalf("仅持有可控功能权限 %s 不应算管理员", code)
+		}
+	}
+	if !IsAdminPerm(UsersManage) || IsAdminPerm("unknown.perm") {
+		t.Fatal("IsAdminPerm 应严格以内置 Catalog Kind == admin 为准")
+	}
 }
 
 func TestScopeFilterPreservesAudienceWithoutGrantingAPIAccess(t *testing.T) {

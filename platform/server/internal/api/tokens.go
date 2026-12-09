@@ -328,14 +328,20 @@ func (s *Server) handleRevokeMyToken(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) adminTokenScope(r *http.Request) (string, bool) {
-	if currentAccess(r).Has(rbac.KeysManage) {
+const tokenDeptRevokeDenied = "只能吊销本部门机器人账号的令牌"
+
+func tokenManageScope(access *rbac.Access, u *store.User) (string, bool) {
+	if access.Has(rbac.KeysManage) {
 		return "", true
 	}
-	if currentAccess(r).Has(rbac.TokensDeptManage) && currentUser(r).Department != "" {
-		return currentUser(r).Department, true
+	if access.Has(rbac.TokensDeptManage) && u != nil && u.Department != "" {
+		return u.Department, true
 	}
 	return "", false
+}
+
+func (s *Server) adminTokenScope(r *http.Request) (string, bool) {
+	return tokenManageScope(currentAccess(r), currentUser(r))
 }
 
 func (s *Server) handleAdminTokens(w http.ResponseWriter, r *http.Request) {
@@ -428,7 +434,7 @@ func (s *Server) handleRevokeTokens(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	const deptOnly = "只能吊销本部门机器人账号的令牌"
+	const deptOnly = tokenDeptRevokeDenied
 	if len(req.IDs) > 0 {
 		ids := make([]int64, 0, len(req.IDs))
 		for _, raw := range req.IDs {

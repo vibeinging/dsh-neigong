@@ -135,7 +135,7 @@ export function AppAgentGuide() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-neutral-900 text-[15px] leading-6 font-semibold">{t("appAgent.promptTitle")}</h2>
             <div className="flex gap-2">
-              <a href="dsh://open" className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-sm text-neutral-700 hover:bg-neutral-100">
+              <a href="dsh-neigong://open" className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-sm text-neutral-700 hover:bg-neutral-100">
                 <ExternalLink size={14} /> {t("appAgent.openAgent")}
               </a>
               <Button size="sm" disabled={!prompt} onClick={copy}>

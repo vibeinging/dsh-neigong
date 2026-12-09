@@ -84,6 +84,8 @@ const (
 	auditAgentReleaseCheck        = "agent_release.check"
 	auditAgentReleaseMirror       = "agent_release.mirror"
 	auditAgentReleaseRecommend    = "agent_release.recommend"
+	auditAgentReleasePush         = "agent_release.push"
+	auditAgentReleaseImport       = "agent_release.import"
 	auditAgentReleaseDelete       = "agent_release.delete"
 
 	auditNpmTokenCreate = "npm_token.create"
@@ -175,6 +177,12 @@ var adminRouteAuditActions = map[string]string{
 	"POST /api/admin/roles":                                        "role.create",
 	"PATCH /api/admin/roles/{id}":                                  "role.update",
 	"DELETE /api/admin/roles/{id}":                                 "role.delete",
+	"PUT /api/admin/features/{feature}/policy":                     "feature_policy.update",
+	"POST /api/admin/features/grants":                              "feature_grant.create",
+	"DELETE /api/admin/features/grants/{id}":                       "feature_grant.revoke",
+	"POST /api/admin/scoped-admins":                                "scoped_admin.grant",
+	"DELETE /api/admin/scoped-admins/{id}":                         "scoped_admin.revoke",
+	"POST /api/admin/feature-requests/{id}":                        "feature_request.decide",
 	"POST /api/admin/providers":                                    "provider.create",
 	"PUT /api/admin/models/default":                                "model.change",
 	"PATCH /api/admin/providers/{id}":                              "provider.update",
@@ -233,6 +241,8 @@ var adminRouteAuditActions = map[string]string{
 	"POST /api/admin/connect/publish":                              "connect.publish",
 	"PUT /api/admin/brand/logo":                                    "brand.update",
 	"POST /api/admin/agent-releases/check":                         "agent_release.check",
+	"POST /api/admin/agent-releases/import":                        "agent_release.import",
+	"PUT /api/admin/agent-releases/push":                           "agent_release.push",
 	"POST /api/admin/agent-releases/{id}/mirror":                   "agent_release.mirror",
 	"POST /api/admin/agent-releases/{id}/recommend":                "agent_release.recommend",
 	"DELETE /api/admin/agent-releases/{id}":                        "agent_release.delete",

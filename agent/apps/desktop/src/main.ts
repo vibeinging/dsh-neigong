@@ -385,6 +385,7 @@ async function main(): Promise<void> {
   const updateJournal = journalDirectory === undefined ? undefined : new DesktopUpdateJournal(journalDirectory, app.getVersion())
   const resources = runtimeResources()
   const paths = resolveDesktopPaths()
+  const neigongHome = paths.home
   const development = !app.isPackaged
   const primaryRuntime = development
     ? developmentPrimaryRuntime()
@@ -541,7 +542,12 @@ async function main(): Promise<void> {
     && 'dshDemoAutoLogin' in manifest && manifest.dshDemoAutoLogin === true
   const backend = new DesktopBackendController((onFailure) => {
     const hostInspectPort = developmentHostInspectPort(development)
-    const hostEnv: NodeJS.ProcessEnv = { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() }
+    const hostEnv: NodeJS.ProcessEnv = {
+      ...hostEnvironment,
+      ...(neigongHome !== undefined ? { DSH_HOME: neigongHome } : {}),
+      DSH_NEIGONG_DESKTOP: '1',
+      DSH_CLIENT_VERSION: desktopClientVersion(),
+    }
     if (packagedEnterpriseServerUrl !== undefined && (hostEnv.ENT_SERVER_URL?.trim() ?? '') === '') {
       hostEnv.ENT_SERVER_URL = packagedEnterpriseServerUrl
     }
@@ -1499,7 +1505,7 @@ async function main(): Promise<void> {
     window.focus()
   }
 
-  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('dsh')
+  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('dsh-neigong')
 
   app.on('activate', (_event, hasVisibleWindows) => {
     if (!hasVisibleWindows) focusPrimaryWindow()
@@ -1615,7 +1621,7 @@ const ownsDesktopInstance = claimDesktopSingleInstance(app, () => focusPrimaryWi
 if (ownsDesktopInstance) {
   app.on('open-url', (event, url) => {
     event.preventDefault()
-    if (url === 'dsh://open' || url === 'dsh://open/') focusPrimaryWindow()
+    if (url === 'dsh-neigong://open' || url === 'dsh-neigong://open/') focusPrimaryWindow()
   })
 }
 

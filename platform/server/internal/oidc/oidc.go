@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/vibeinging/dsh-neigong/platform/server/internal/netguard"
 )
 
 // Config 是管理员在系统设置里填的内容。ClientSecret 不参与 JSON，由调用方加密保存。
@@ -57,8 +59,8 @@ type Config struct {
 	FeishuNotify        bool   `json:"feishuNotify"`
 	FeishuNotifyActions bool   `json:"feishuNotifyActions"`
 	// 飞书开发者后台「事件与回调 → 加密策略」里的 Verification Token。卡片回调是公开接口，
-	// 靠它确认请求确实是飞书发来的；开卡片审批必须填。
-	FeishuVerificationToken string `json:"feishuVerificationToken,omitempty"`
+	// 靠它确认请求确实是飞书发来的；开卡片审批必须填。不参与 JSON，由调用方加密保存。
+	FeishuVerificationToken string `json:"-"`
 	// 飞书后台同一页的 Encrypt Key（可选）。填了，回调就按加密的收；不参与 JSON，由调用方加密保存。
 	FeishuEncryptKey string `json:"-"`
 }
@@ -198,7 +200,11 @@ func NewClient(hc *http.Client) *Client {
 	if hc == nil {
 		hc = &http.Client{Timeout: 15 * time.Second}
 	}
-	return &Client{HTTP: hc, disc: map[string]cached[*Provider]{}, keys: map[string]cached[map[string]crypto.PublicKey]{}}
+	c := *hc
+	if c.CheckRedirect == nil {
+		c.CheckRedirect = netguard.SameOriginRedirect
+	}
+	return &Client{HTTP: &c, disc: map[string]cached[*Provider]{}, keys: map[string]cached[map[string]crypto.PublicKey]{}}
 }
 
 func (c *Client) getJSON(ctx context.Context, u string, dst any) error {

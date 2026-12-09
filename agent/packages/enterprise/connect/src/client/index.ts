@@ -68,6 +68,9 @@ const clientRemote = createTypertRemoteInfo({
     'dshEnt/testServer': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/saveServer': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/updatePlugin': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/desktopUpdate': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/downloadDesktopUpdate': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/openDesktopUpdate': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/webLink': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/insertFormRow': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/writeTableRow': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
@@ -81,6 +84,15 @@ const clientRemote = createTypertRemoteInfo({
     'dshEnt/builderDeliverables': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/builderWidgetData': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/submitBuilderApp': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/myFeatureRequests': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/createMyFeatureRequest': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/cancelMyFeatureRequest': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/scopedMyScopes': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/scopedMembers': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/scopedCreateGrant': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/scopedRevokeGrant': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/scopedRequests': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/scopedDecideRequest': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
   },
 }, z)
 
@@ -332,7 +344,19 @@ export async function apply(ctx: any): Promise<void> {
       })
     }
     ctx.slots.inject('settings.launcher.identity', () => ctx.slots.register({ name: 'settings.launcher.identity' }, SidebarIdentity))
-    const apps = registerApps(ctx, remote, useOverview, unwrapRemote, ConnectionControls, async () => { await logoutAccount() })
+    const apps = registerApps(
+      ctx,
+      remote,
+      useOverview,
+      unwrapRemote,
+      ConnectionControls,
+      async () => { await logoutAccount() },
+      {
+        onOverview: overview.onOverview,
+        snapshotOverview: overview.snapshot,
+        refreshOverview: () => overview.refresh(),
+      },
+    )
     // 登录状态轮询、Demo 模式首屏直达工作台/体验码门禁、以及对话轮次结束后立即刷新余额
     ctx.effect(() => {
       const timer = setInterval(() => { void overview.pollLogin() }, LOGIN_POLL_MS)
@@ -393,6 +417,7 @@ export async function apply(ctx: any): Promise<void> {
         return overview.onOverview(listener)
       },
       openWeb: createWebOpener(remote, unwrapRemote),
+      refreshOverview: () => overview.refresh(),
       openCapabilities: () => {
         const nav = typeof ctx.get === 'function' ? ctx.get('pluginNavigation') as { openTab?: (id: string) => void } | undefined : undefined
         if (nav?.openTab) nav.openTab('installed')
@@ -415,6 +440,12 @@ export async function apply(ctx: any): Promise<void> {
       const [notice, setNotice] = useState('')
       const [diagnosis, setDiagnosis] = useState<{ key: string; result: DoctorViewData }>()
       const [diagnosing, setDiagnosing] = useState(false)
+      const downloadingDesktop = state.data?.desktop_update?.download.state === 'downloading'
+      useEffect(() => {
+        if (!downloadingDesktop) return
+        const timer = setInterval(() => { void state.refresh() }, 1200)
+        return () => clearInterval(timer)
+      }, [downloadingDesktop])
       const diagnose = async () => {
         setDiagnosing(true)
         setNotice('')
@@ -446,10 +477,45 @@ export async function apply(ctx: any): Promise<void> {
           setDiagnosing(false)
         }
       }
+      const downloadDesktopUpdate = async () => {
+        setDiagnosing(true)
+        setNotice('')
+        try {
+          const res = unwrapRemote(await remote.downloadDesktopUpdate())
+          if (res?.download?.state === 'error') {
+            setNotice(res.download.error || '下载桌面端安装包失败，请重试。')
+          } else if (res?.download?.state === 'ready') {
+            setNotice('桌面端安装包已下载并校验完成。')
+          }
+          await state.refresh()
+        } catch (error) {
+          setNotice(error instanceof Error ? error.message : '下载桌面端安装包失败，请重试。')
+        } finally {
+          setDiagnosing(false)
+        }
+      }
+      const openDesktopUpdate = async () => {
+        setDiagnosing(true)
+        setNotice('')
+        try {
+          const res = unwrapRemote(await remote.openDesktopUpdate())
+          if (!res?.ok) setNotice(res?.error || '打开安装包失败，请手动打开下载目录。')
+        } catch (error) {
+          setNotice(error instanceof Error ? error.message : '打开安装包失败，请手动打开下载目录。')
+        } finally {
+          setDiagnosing(false)
+        }
+      }
       return createElement(EnterprisePanelView, {
         title: org,
         state: { ...state, busy: state.busy || diagnosing, notice, doctor: diagnosis?.key === quotaKey(state) ? diagnosis.result : undefined },
-        actions: { refresh, doctor: () => void diagnose(), logout: () => void signOut() },
+        actions: {
+          refresh,
+          doctor: () => void diagnose(),
+          logout: () => void signOut(),
+          downloadDesktopUpdate: () => void downloadDesktopUpdate(),
+          openDesktopUpdate: () => void openDesktopUpdate(),
+        },
         connectionControls: createElement(ConnectionControls),
       })
     }

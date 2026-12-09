@@ -26,6 +26,8 @@ export interface EnterprisePanelActions {
   refresh: () => void
   doctor: () => void
   logout?: () => void
+  downloadDesktopUpdate?: () => void
+  openDesktopUpdate?: () => void
 }
 
 export interface QuotaViewData {
@@ -143,6 +145,45 @@ export function EnterprisePanelView({ title, state, actions, connectionControls 
         <dl className={css.details}><dt>默认模型</dt><dd>{data.default_model || '未设置'}</dd></dl>
         <p>{data.models.length ? data.models.join('、') : '没有可用模型或模型列表不可用。'}</p>
       </section>
+      {data.desktop_update && data.desktop_update.mode !== 'off' && data.desktop_update.updateAvailable && data.desktop_update.available && (
+        <section className={css.card} aria-labelledby="ent-panel-desktop-update" data-ent-desktop-update>
+          <div className={css.row}>
+            <h3 id="ent-panel-desktop-update">桌面端新版本</h3>
+            <Tag tone="warning">{data.desktop_update.available.version}</Tag>
+          </div>
+          <p>当前版本 {data.desktop_update.currentVersion}，企业推荐升级到 {data.desktop_update.available.version}。</p>
+          {data.desktop_update.note && <p>{data.desktop_update.note}</p>}
+          {data.desktop_update.download.state === 'downloading' && (
+            <p role="status">
+              正在下载安装包…
+              {data.desktop_update.download.totalBytes
+                ? ` ${Math.min(100, Math.round(((data.desktop_update.download.bytesDownloaded ?? 0) / data.desktop_update.download.totalBytes) * 100))}%`
+                : ''}
+            </p>
+          )}
+          {data.desktop_update.download.state === 'ready' && (
+            <p role="status">
+              {data.desktop_update.download.verified ? '已完成 SHA-512 校验，' : ''}安装包已就绪：{data.desktop_update.download.filePath}
+            </p>
+          )}
+          {data.desktop_update.download.state === 'error' && data.desktop_update.download.error && (
+            <p role="alert">{data.desktop_update.download.error}</p>
+          )}
+          {data.desktop_update.download.state === 'ready'
+            ? actions.openDesktopUpdate && (
+                <Button size="sm" variant="primary" className={css.left} disabled={busy} onClick={actions.openDesktopUpdate}>
+                  打开安装包
+                </Button>
+              )
+            : actions.downloadDesktopUpdate && (
+                <Button size="sm" variant="outline" className={css.left}
+                  disabled={busy || data.desktop_update.download.state === 'downloading'}
+                  onClick={actions.downloadDesktopUpdate}>
+                  {data.desktop_update.download.state === 'downloading' ? '正在下载…' : '下载安装包'}
+                </Button>
+              )}
+        </section>
+      )}
       <section className={css.card} aria-labelledby="ent-panel-plugin">
         <div className={css.row}>
           <h3 id="ent-panel-plugin">接入插件</h3><Tag tone="neutral">{data.version}</Tag>

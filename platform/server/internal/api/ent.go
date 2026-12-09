@@ -237,8 +237,11 @@ type entCatalog struct {
 	// 验证必装插件签名用的企业公钥；旧服务端没有这个字段，Agent 就不验签
 	SigningKeys []entSigningKey `json:"signing_keys"`
 	// 必装插件怎么装；旧服务端没有这个字段，Agent 按「装过就不再动」处理
-	PluginPolicy entPluginPolicy `json:"plugin_policy"`
-	Revision     string          `json:"revision"`
+	PluginPolicy      entPluginPolicy             `json:"plugin_policy"`
+	Features          map[string]rbac.FeatureTrace `json:"features,omitempty"`
+	ScopedAdminGrants []store.ScopedAdminGrant     `json:"scoped_admin_grants,omitempty"`
+	DesktopUpdate     *entDesktopUpdate            `json:"desktop_update,omitempty"`
+	Revision          string                       `json:"revision"`
 	// 企业连接在 Agent 里的工具前缀（mcp__<server_name>__）
 	ServerName string   `json:"server_name"`
 	Brand      entBrand `json:"brand"`
@@ -283,6 +286,12 @@ func (s *Server) userCatalog(ctx context.Context, v viewer) (*entCatalog, error)
 	c := &entCatalog{Skills: []entSkill{}, SkillLibrary: []entLibrarySkill{}, Experts: []entExpertCard{}, Apps: []entApp{}, AvailableApps: []entApp{}, Required: []entPlugin{}, ServerName: s.mcpServerNameCtx(ctx),
 		assets: map[string]*store.Asset{}, specs: map[string]*assetSpec{}}
 	c.UserID = v.user.ID
+	if v.access != nil && len(v.access.FeatureTraces) > 0 {
+		c.Features = v.access.FeatureTraces
+	}
+	if grants, err := s.store.LoadScopedAdminGrants(ctx, v.user.ID); err == nil && len(grants) > 0 {
+		c.ScopedAdminGrants = grants
+	}
 	c.base, _ = s.connectBase(ctx, nil)
 	expertSpecs := map[string]*assetSpec{}
 	var connIDs []int64
@@ -458,9 +467,14 @@ func (s *Server) userCatalog(ctx context.Context, v viewer) (*entCatalog, error)
 		return nil, err
 	}
 	c.Brand = brand
+	du, err := s.desktopUpdateCatalog(ctx, set, "")
+	if err != nil {
+		return nil, err
+	}
+	c.DesktopUpdate = du
 	// 修订号：目录里任何会影响 Agent 的东西变了，它就变
 	h := sha256.New()
-	fmt.Fprintf(h, "user:%d;", c.UserID)
+	fmt.Fprintf(h, "user:%d;base:%s;", c.UserID, strings.TrimRight(strings.TrimSpace(set.BaseURL), "/"))
 	_ = json.NewEncoder(h).Encode(c.Skills)
 	_ = json.NewEncoder(h).Encode(c.SkillLibrary)
 	_ = json.NewEncoder(h).Encode(c.Experts)
@@ -472,6 +486,9 @@ func (s *Server) userCatalog(ctx context.Context, v viewer) (*entCatalog, error)
 	_ = json.NewEncoder(h).Encode(c.SigningKeys)
 	_ = json.NewEncoder(h).Encode(c.PluginPolicy)
 	_ = json.NewEncoder(h).Encode(c.Brand)
+	_ = json.NewEncoder(h).Encode(c.Features)
+	_ = json.NewEncoder(h).Encode(c.ScopedAdminGrants)
+	_ = json.NewEncoder(h).Encode(c.DesktopUpdate)
 	for _, name := range slices.Sorted(maps.Keys(c.system)) {
 		fmt.Fprintf(h, "sys:%s:%s;", name, c.system[name])
 	}
@@ -496,14 +513,18 @@ func (s *Server) handleAgentWhoami(w http.ResponseWriter, r *http.Request) {
 		scopes = append(scopes, scope)
 	}
 	sort.Strings(scopes)
+	scopedGrants, _ := s.store.LoadScopedAdminGrants(r.Context(), p.User.ID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user_id": p.User.ID, "username": p.User.Username, "department": p.User.Department, "scopes": scopes,
 		"token_prefix": p.Prefix, "expires_at": p.ExpiresAt, "client_name": p.Client, "legacy": p.Legacy,
 		"client_kind": p.ClientKind, "refresh_expires_at": p.RefreshExpiresAt,
 		"agent": s.agentOn(r.Context(), p), "admin_live": p.AdminLive, "admin_until": p.AdminUntil,
-		"can_connect":            p.Access.Has(rbac.ConnectionsManage),
-		"can_develop_extensions": p.Account != nil && p.Account.Has(rbac.ExtensionsDevelop),
-		"can_publish_apps":       p.Access.Has(rbac.RegistryPublish),
+		"can_connect":                   p.Access.Has(rbac.ConnectionsManage, rbac.CreativeUse),
+		"can_publish_apps":              p.Access.Has(rbac.RegistryPublish),
+		"can_creative":                  p.Access.Has(rbac.CreativeUse),
+		"can_manage_scoped_permissions": (p.Account != nil && (p.Account.Super || p.Account.Has(rbac.RolesManage))) || len(scopedGrants) > 0,
+		"features":                    p.Access.FeatureTraces,
+		"scoped_admin_grants":         scopedGrants,
 	})
 }
 
@@ -529,6 +550,20 @@ func (s *Server) handleAgentCatalog(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("If-None-Match") == etag {
 		w.WriteHeader(http.StatusNotModified)
 		return
+	}
+	if c.DesktopUpdate != nil {
+		if base := s.publicBase(r); base != "" {
+			rels := make(map[string]entDesktopRelease, len(c.DesktopUpdate.Releases))
+			for k, rel := range c.DesktopUpdate.Releases {
+				if strings.HasPrefix(rel.DownloadURL, "/") {
+					rel.DownloadURL = base + rel.DownloadURL
+				}
+				rels[k] = rel
+			}
+			duCopy := *c.DesktopUpdate
+			duCopy.Releases = rels
+			c.DesktopUpdate = &duCopy
+		}
 	}
 	// Older clients select their launcher from separate catalog fields.
 	dedicated := make(map[string]entExpertCard, len(c.Experts))
@@ -937,7 +972,8 @@ func (s *Server) handleMCPStream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusMethodNotAllowed, "GET 只用于事件流")
 		return
 	}
-	if _, ok := s.entAuth(w, r); !ok {
+	v, ok := s.entAuth(w, r)
+	if !ok {
 		return
 	}
 	flusher, ok := w.(http.Flusher)
@@ -945,7 +981,7 @@ func (s *Server) handleMCPStream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "不支持流式响应")
 		return
 	}
-	ch, cancel := s.hub.subscribe()
+	ch, cancel := s.hub.subscribeUser(v.user.ID)
 	defer cancel()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")

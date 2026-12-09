@@ -20,18 +20,13 @@ var scopePermissions = map[string][]string{
 	ScopeConnections:     {PortalView},
 	// agent 范围含 ConnectionsManage：ent_connect（开发者经 Agent 对接外部系统）不需要管理模式，
 	// 权限由角色门控（connections.manage）；令牌 scope 只是「Agent 可代表我做什么」的上限
-	ScopeAgent:  {PortalView, LLMUse, KeysSelf, RegistryUse, RegistryPublish, ConnectionsManage},
+	ScopeAgent:  {PortalView, LLMUse, KeysSelf, RegistryUse, RegistryPublish, ConnectionsManage, CreativeUse},
 	ScopeConfig: {FieldsManage, RolesManage, UsersView},
 }
 
 func scopeAllows(scope, permission string) bool {
 	if scope == ScopeAdmin {
-		for _, employee := range []string{PortalView, LLMUse, KeysSelf, RegistryUse, RegistryPublish} {
-			if permission == employee {
-				return false
-			}
-		}
-		return true
+		return IsAdminPerm(permission)
 	}
 	for _, code := range scopePermissions[scope] {
 		if code == permission {
@@ -53,6 +48,7 @@ func ScopeFilter(access *Access, scopes []string) *Access {
 	out.Projects = access.Projects
 	out.DelegatedReviewDepartments = access.DelegatedReviewDepartments
 	out.AccountPermissions = access.AccountPermissions
+	out.FeatureTraces = access.FeatureTraces
 	if out.AccountPermissions == nil {
 		out.AccountPermissions = access.Perms
 	}
@@ -86,5 +82,8 @@ func HasAdminPerms(access *Access) bool {
 	return false
 }
 
-// IsAdminPerm 报告一个权限点是不是管理类的（员工自己用的那几个不算）。
-func IsAdminPerm(code string) bool { return scopeAllows(ScopeAdmin, code) }
+// IsAdminPerm 报告一个权限点是不是管理类的（基础员工权限与可控功能权限都不算）。
+func IsAdminPerm(code string) bool {
+	p, ok := PermissionByCode(code)
+	return ok && p.Kind == PermKindAdmin
+}

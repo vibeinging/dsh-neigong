@@ -44,7 +44,7 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
       CFBundleDisplayName: displayName,
       CFBundleExecutable: 'entDev',
       CFBundleIconFile: 'dsh.icns',
-      CFBundleURLTypes: [{ CFBundleURLName: 'dsh', CFBundleURLSchemes: ['dsh'], CFBundleTypeRole: 'Viewer' }],
+      CFBundleURLTypes: [{ CFBundleURLName: 'dsh-neigong', CFBundleURLSchemes: ['dsh-neigong'], CFBundleTypeRole: 'Viewer' }],
     }
     for (const [key, value] of Object.entries(values)) {
       execFileSync('/usr/bin/plutil', ['-replace', key, '-json', JSON.stringify(value), plist])

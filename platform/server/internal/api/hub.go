@@ -449,23 +449,32 @@ func available(v viewer, a *store.Asset) bool {
 
 // ---- 变化通知：Agent 终端的 MCP 长连接与技能目录轮询据此刷新 ----
 
+type hubSub struct {
+	ch     chan struct{}
+	userID int64 // 0 表示未绑定特定用户或全员监听
+}
+
 type hubBroker struct {
 	mu   sync.Mutex
-	subs map[chan struct{}]struct{}
+	subs map[*hubSub]struct{}
 	rev  int64
 }
 
 func (b *hubBroker) subscribe() (chan struct{}, func()) {
-	ch := make(chan struct{}, 1)
+	return b.subscribeUser(0)
+}
+
+func (b *hubBroker) subscribeUser(userID int64) (chan struct{}, func()) {
+	sub := &hubSub{ch: make(chan struct{}, 1), userID: userID}
 	b.mu.Lock()
 	if b.subs == nil {
-		b.subs = map[chan struct{}]struct{}{}
+		b.subs = map[*hubSub]struct{}{}
 	}
-	b.subs[ch] = struct{}{}
+	b.subs[sub] = struct{}{}
 	b.mu.Unlock()
-	return ch, func() {
+	return sub.ch, func() {
 		b.mu.Lock()
-		delete(b.subs, ch)
+		delete(b.subs, sub)
 		b.mu.Unlock()
 	}
 }
@@ -475,10 +484,37 @@ func (b *hubBroker) notify() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.rev++
-	for ch := range b.subs {
+	for sub := range b.subs {
 		select {
-		case ch <- struct{}{}:
+		case sub.ch <- struct{}{}:
 		default:
+		}
+	}
+}
+
+// notifyUsers 仅向受权限/目录变更影响的特定用户推送刷新信号。
+func (b *hubBroker) notifyUsers(userIDs ...int64) {
+	if len(userIDs) == 0 {
+		return
+	}
+	set := make(map[int64]bool, len(userIDs))
+	for _, id := range userIDs {
+		if id > 0 {
+			set[id] = true
+		}
+	}
+	if len(set) == 0 {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.rev++
+	for sub := range b.subs {
+		if sub.userID == 0 || set[sub.userID] {
+			select {
+			case sub.ch <- struct{}{}:
+			default:
+			}
 		}
 	}
 }
@@ -1089,7 +1125,7 @@ func (s *Server) handleHubValidate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := viewerOf(r)
-	if !v.access.Has(rbac.RegistryPublish) && !v.access.Has(rbac.ConnectionsManage) {
+	if !v.access.Has(rbac.RegistryPublish) && !v.access.Has(rbac.ConnectionsManage, rbac.CreativeUse) {
 		writeErr(w, http.StatusForbidden, "你的账号没有校验或发布能力的权限")
 		return
 	}
@@ -1262,11 +1298,11 @@ func (s *Server) handleHubCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "kind 只能是 skill / prompt / app / connection")
 		return
 	}
-	if req.Kind == store.KindConnection && !v.access.Has(rbac.ConnectionsManage) {
-		writeErr(w, http.StatusForbidden, "接入企业连接需要「管理企业连接」权限")
+	if req.Kind == store.KindConnection && !v.access.Has(rbac.ConnectionsManage, rbac.CreativeUse) {
+		writeErr(w, http.StatusForbidden, "接入企业连接需要「管理企业连接」或「使用创造模式」权限")
 		return
 	}
-	if req.Kind != store.KindConnection && !v.access.Has(rbac.RegistryPublish) {
+	if req.Kind != store.KindConnection && !v.access.Has(rbac.RegistryPublish, rbac.CreativeUse) {
 		writeErr(w, http.StatusForbidden, "你的账号没有发布能力的权限")
 		return
 	}
@@ -1300,6 +1336,13 @@ func (s *Server) handleHubCreate(w http.ResponseWriter, r *http.Request) {
 	scope := store.Scope{All: true}
 	if req.Scope != nil {
 		scope = req.Scope.Normalize()
+	}
+	if req.Kind == store.KindConnection && !v.access.Has(rbac.ConnectionsManage) {
+		scope = store.Scope{Users: []int64{v.user.ID}}
+	}
+	// 仅有创造模式但无发布能力时，技能/提示词仅保存为个人自用（微应用本身处于 draft 草稿态，提审上架需 registry.publish）
+	if req.Kind != store.KindConnection && req.Kind != store.KindApp && !v.access.Has(rbac.RegistryPublish) {
+		scope = store.Scope{Users: []int64{v.user.ID}}
 	}
 	delivery := store.DeliveryOptional
 	if req.Delivery != "" {
@@ -1426,6 +1469,10 @@ func (s *Server) handleHubNewVersion(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "修改企业连接需要「管理企业连接」权限")
 		return
 	}
+	if !v.manages(a.Kind) && !v.access.Has(rbac.RegistryPublish) && a.OwnerDepartmentID == 0 && !a.Scope.OnlyUser(v.user.ID) {
+		writeErr(w, http.StatusForbidden, "你的账号没有发布能力的权限")
+		return
+	}
 	var req hubVersionReq
 	if !readJSONLimit(w, r, &req, 6<<20) {
 		return
@@ -1465,24 +1512,27 @@ func (s *Server) handleHubNewVersion(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	status := store.StatusDraft
-	if a.OwnerDepartmentID == 0 {
-		var err error
-		status, err = s.initialStatus(r, a.Kind, a.Scope)
-		if err != nil {
-			s.internalErr(w, r, err)
-			return
-		}
-	}
 	var (
 		ver    int
+		status string
 		reused bool
 		err    error
 	)
-	if req.ReuseDraft && status == store.StatusDraft {
-		ver, reused, err = s.store.UpsertDraftAssetVersion(r.Context(), a.ID, raw, v.user.ID)
+	if a.OwnerDepartmentID > 0 {
+		status = store.StatusDraft
+		if req.ReuseDraft {
+			ver, reused, err = s.store.UpsertDraftAssetVersion(r.Context(), a.ID, raw, v.user.ID)
+		} else {
+			ver, err = s.store.AddAssetVersion(r.Context(), a.ID, raw, status, v.user.ID)
+		}
 	} else {
-		ver, err = s.store.AddAssetVersion(r.Context(), a.ID, raw, status, v.user.ID)
+		// 在资产行锁（FOR UPDATE）内读取最新 scope / pending_scope 判定是否需审核，防止与并发范围申请竞态绕过审核
+		ver, status, err = s.store.AddAssetVersionWith(r.Context(), a.ID, raw, v.user.ID, func(scope store.Scope, pending *store.Scope) (string, error) {
+			if pending != nil {
+				scope = *pending
+			}
+			return s.initialStatus(r, a.Kind, scope)
+		})
 	}
 	if err != nil {
 		if writeDepartmentAppError(w, err) {
@@ -1537,6 +1587,10 @@ func (s *Server) handleHubDiscardDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.Kind == store.KindConnection && !v.manages(a.Kind) {
 		writeErr(w, http.StatusForbidden, "修改企业连接需要「管理企业连接」权限")
+		return
+	}
+	if !v.manages(a.Kind) && !v.access.Has(rbac.RegistryPublish) && a.OwnerDepartmentID == 0 && !a.Scope.OnlyUser(v.user.ID) {
+		writeErr(w, http.StatusForbidden, "你的账号没有发布能力的权限")
 		return
 	}
 	ver, err := strconv.Atoi(r.PathValue("version"))
@@ -1606,6 +1660,10 @@ func (s *Server) handleHubPatch(w http.ResponseWriter, r *http.Request) {
 	var requested *store.Scope
 	if req.Scope != nil {
 		sc := req.Scope.Normalize()
+		if !manage && !sc.OnlyUser(v.user.ID) && !v.access.Has(rbac.RegistryPublish) {
+			writeErr(w, http.StatusForbidden, "你的账号没有发布能力的权限，无法扩大共享范围")
+			return
+		}
 		needReview, err := s.scopeNeedsReview(r, a, sc)
 		if err != nil {
 			s.internalErr(w, r, err)

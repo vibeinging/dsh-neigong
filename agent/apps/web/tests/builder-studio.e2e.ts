@@ -46,8 +46,8 @@ function startEnterpriseFixtureServer() {
     if (req.url === '/api/agent/whoami') {
       res.writeHead(200, { 'content-type': 'application/json' })
       res.end(JSON.stringify(isNormal
-        ? { user_id: 1, username: 'normal-emp', department: '市场部', can_connect: false, can_develop_extensions: false, can_publish_apps: false }
-        : { user_id: 7, username: 'chen-eng', department: '交付中心', can_connect: true, can_develop_extensions: true, can_publish_apps: true }))
+        ? { user_id: 1, username: 'normal-emp', department: '市场部', can_connect: false, can_publish_apps: false }
+        : { user_id: 7, username: 'chen-eng', department: '交付中心', can_connect: true, can_publish_apps: true }))
       return
     }
 

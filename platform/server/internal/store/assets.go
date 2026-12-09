@@ -367,32 +367,42 @@ func nullID(id int64) any {
 
 // AddAssetVersion 追加一个版本，返回版本号。
 func (s *Store) AddAssetVersion(ctx context.Context, assetID int64, spec json.RawMessage, status string, by int64) (int, error) {
+	v, _, err := s.AddAssetVersionWith(ctx, assetID, spec, by, func(Scope, *Scope) (string, error) { return status, nil })
+	return v, err
+}
+
+// AddAssetVersionWith 追加一个版本，版本状态由 decide 在资产行锁（FOR UPDATE）内决定，避免并发范围申请绕过审核。
+func (s *Store) AddAssetVersionWith(ctx context.Context, assetID int64, spec json.RawMessage, by int64, decide func(scope Scope, pending *Scope) (string, error)) (int, string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	defer tx.Rollback()
 	var max sql.NullInt64
-	// 锁住资产行，避免两个人同时提交拿到同一个版本号
+	// 锁住资产行，避免两个人同时提交拿到同一个版本号，并在锁内读取最新 scope / pending_scope
 	a, err := scanAsset(tx.QueryRowContext(ctx, "SELECT "+assetCols+" FROM assets a WHERE a.id=$1 FOR UPDATE OF a", assetID))
 	if err != nil {
-		return 0, err
+		return 0, "", err
+	}
+	status, err := decide(a.Scope, a.PendingScope)
+	if err != nil {
+		return 0, "", err
 	}
 	if a.OwnerDepartmentID > 0 {
 		if status != StatusDraft {
-			return 0, ErrDepartmentState
+			return 0, "", ErrDepartmentState
 		}
 		if err := lockDepartmentEditor(ctx, tx, a, by); err != nil {
-			return 0, err
+			return 0, "", err
 		}
 	}
 	if err := tx.QueryRowContext(ctx, "SELECT MAX(version) FROM asset_versions WHERE asset_id = $1", assetID).Scan(&max); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	v := int(max.Int64) + 1
 	t := now()
 	if err := insertAssetVersion(ctx, tx, assetID, v, spec, status, by, t); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if a.OwnerDepartmentID > 0 {
 		// 第一次上架前，草稿标题随编辑更新。已上架应用的标题须等此次审核通过。
@@ -405,9 +415,9 @@ func (s *Store) AddAssetVersion(ctx context.Context, assetID int64, spec json.Ra
 		_, err = tx.ExecContext(ctx, "UPDATE assets SET updated_at = $1 WHERE id = $2", t, assetID)
 	}
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	return v, tx.Commit()
+	return v, status, tx.Commit()
 }
 
 // UpsertDraftAssetVersion updates the latest version in-place if it is still an unsubmitted

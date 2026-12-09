@@ -29,6 +29,8 @@ const (
 	authAgent
 	// authConfig：网页会话，或带 config 范围的令牌（命令行 dsh-neigong config …、Agent 改权限配置时用）
 	authConfig
+	// authScopedAdmin：应用内一级管理下放台（仅网页完整会话或 DSH 桌面端交互签发的接入令牌，禁止 API Client 令牌）
+	authScopedAdmin
 )
 
 // route 是路由表的一行。网页接口与 Agent 工具同源：处理函数只有一份，
@@ -64,6 +66,8 @@ func (r route) handler(s *Server) http.Handler {
 		return s.requireAgent(r.inner(s))
 	case authConfig:
 		return s.requireConfig(r.inner(s))
+	case authScopedAdmin:
+		return s.requireScopedAdmin(r.inner(s))
 	}
 	return r.inner(s)
 }
@@ -235,6 +239,27 @@ func (s *Server) routes() []route {
 		prm("POST /api/admin/roles", s.handleCreateRole, rbac.RolesManage),
 		prm("PATCH /api/admin/roles/{id}", s.handleUpdateRole, rbac.RolesManage),
 		prm("DELETE /api/admin/roles/{id}", s.handleDeleteRole, rbac.RolesManage),
+		// 可控功能权限策略、多维度授权与一级管理下放
+		prm("GET /api/admin/features", s.handleAdminListFeatures, rbac.RolesManage),
+		prm("PUT /api/admin/features/{feature}/policy", s.handleAdminUpdateFeaturePolicy, rbac.RolesManage),
+		prm("GET /api/admin/features/grants", s.handleAdminListFeatureGrants, rbac.RolesManage),
+		prm("POST /api/admin/features/grants", s.handleAdminCreateFeatureGrant, rbac.RolesManage),
+		prm("DELETE /api/admin/features/grants/{id}", s.handleAdminRevokeFeatureGrant, rbac.RolesManage),
+		prm("GET /api/admin/scoped-admins", s.handleAdminListScopedAdmins, rbac.RolesManage),
+		prm("POST /api/admin/scoped-admins", s.handleAdminCreateScopedAdmin, rbac.RolesManage),
+		prm("DELETE /api/admin/scoped-admins/{id}", s.handleAdminRevokeScopedAdmin, rbac.RolesManage),
+		prm("GET /api/admin/feature-requests", s.handleAdminListFeatureRequests, rbac.RolesManage),
+		prm("POST /api/admin/feature-requests/{id}", s.handleAdminDecideFeatureRequest, rbac.RolesManage),
+		// 员工功能权限自助申请与应用内团队下放管理台
+		{pattern: "GET /api/me/feature-requests", h: s.handleMyFeatureRequests, auth: authEmployeeSelf},
+		{pattern: "POST /api/me/feature-requests", h: s.handleCreateMyFeatureRequest, auth: authEmployeeSelf},
+		{pattern: "DELETE /api/me/feature-requests/{id}", h: s.handleCancelMyFeatureRequest, auth: authEmployeeSelf},
+		{pattern: "GET /api/scoped/my-scopes", h: s.handleScopedMyScopes, auth: authScopedAdmin},
+		{pattern: "GET /api/scoped/members", h: s.handleScopedMembers, auth: authScopedAdmin},
+		{pattern: "POST /api/scoped/grants", h: s.handleScopedCreateGrant, auth: authScopedAdmin},
+		{pattern: "DELETE /api/scoped/grants/{id}", h: s.handleScopedRevokeGrant, auth: authScopedAdmin},
+		{pattern: "GET /api/scoped/requests", h: s.handleScopedListRequests, auth: authScopedAdmin},
+		{pattern: "POST /api/scoped/requests/{id}", h: s.handleScopedDecideRequest, auth: authScopedAdmin},
 
 		// 模型接入与 key
 		prm("GET /api/admin/providers", s.handleListProviders, rbac.ProvidersManage),
@@ -294,14 +319,14 @@ func (s *Server) routes() []route {
 
 		// 能力中心：技能、提示词、微应用、企业连接，应用的可用范围与下发方式
 		prm("GET /api/hub", s.handleHub, rbac.PortalView),
-		prm("POST /api/hub/validate", s.handleHubValidate, rbac.RegistryPublish, rbac.ConnectionsManage),
-		prm("POST /api/hub", s.handleHubCreate, rbac.RegistryPublish, rbac.ConnectionsManage),
+		prm("POST /api/hub/validate", s.handleHubValidate, rbac.RegistryPublish, rbac.ConnectionsManage, rbac.CreativeUse),
+		prm("POST /api/hub", s.handleHubCreate, rbac.RegistryPublish, rbac.ConnectionsManage, rbac.CreativeUse),
 		prm("GET /api/hub/{id}", s.handleHubDetail, rbac.PortalView),
 		prm("PATCH /api/hub/{id}", s.handleHubPatch, rbac.PortalView),
 		prm("PUT /api/hub/{id}/ownership", s.handleHubOwnership, rbac.PortalView),
 		prm("DELETE /api/hub/{id}", s.handleHubDelete, rbac.PluginsManage, rbac.ConnectionsManage),
-		prm("POST /api/hub/{id}/versions", s.handleHubNewVersion, rbac.RegistryPublish, rbac.PluginsManage, rbac.ConnectionsManage),
-		prm("DELETE /api/hub/{id}/versions/{version}", s.handleHubDiscardDraft, rbac.RegistryPublish, rbac.PluginsManage, rbac.ConnectionsManage),
+		prm("POST /api/hub/{id}/versions", s.handleHubNewVersion, rbac.RegistryPublish, rbac.CreativeUse, rbac.PluginsManage, rbac.ConnectionsManage),
+		prm("DELETE /api/hub/{id}/versions/{version}", s.handleHubDiscardDraft, rbac.RegistryPublish, rbac.CreativeUse, rbac.PluginsManage, rbac.ConnectionsManage),
 		prm("GET /api/hub/{id}/export", s.handleAppFileExport, rbac.PortalView),
 		prm("POST /api/hub/import/check", s.handleAppImportCheck, rbac.RegistryPublish, rbac.PluginsManage),
 		prm("POST /api/hub/import", s.handleAppImport, rbac.RegistryPublish, rbac.PluginsManage),
@@ -313,7 +338,7 @@ func (s *Server) routes() []route {
 		usr("POST /api/org/app-reviews/{id}/availability", s.handleDepartmentAvailability),
 		usr("GET /api/org/app-reviews/{id}/history", s.handleDepartmentAppHistory),
 		prm("POST /api/me/workbench-preview", s.handleWorkbenchPreview, rbac.PortalView),
-		prm("POST /api/me/app-drafts", s.handleAppDraft, rbac.RegistryPublish),
+		prm("POST /api/me/app-drafts", s.handleAppDraft, rbac.RegistryPublish, rbac.CreativeUse),
 		prm("POST /api/hub/{id}/subscription", s.handleHubSubscribe, rbac.PortalView),
 		prm("DELETE /api/hub/{id}/subscription", s.handleHubSubscribe, rbac.PortalView),
 		prm("GET /api/admin/hub/review", s.handleHubReviewQueue, rbac.PluginsManage),
@@ -324,10 +349,10 @@ func (s *Server) routes() []route {
 		prm("PUT /api/admin/connections/{id}/shared-credentials/{name}", s.handlePutSharedCredential, rbac.ConnectionsManage),
 		prm("DELETE /api/admin/connections/{id}/shared-credentials/{name}", s.handleDeleteSharedCredential, rbac.ConnectionsManage),
 		prm("POST /api/admin/connections/test", s.handleConnTest, rbac.ConnectionsManage),
-		// 开发者经 Agent 对接外部系统（ent_connect 工具的路由，角色权限=ConnectionsManage）
-		prm("POST /api/me/connections/replay", s.handleConnectReplay, rbac.ConnectionsManage),
-		prm("POST /api/me/connections", s.handleConnectCreate, rbac.ConnectionsManage),
-		prm("POST /api/me/connections/{id}/sync", s.handleConnectSync, rbac.ConnectionsManage),
+		// 开发者或创造模式经 Agent 对接外部系统（ent_connect 工具的路由，角色权限=ConnectionsManage 或 CreativeUse）
+		prm("POST /api/me/connections/replay", s.handleConnectReplay, rbac.ConnectionsManage, rbac.CreativeUse),
+		prm("POST /api/me/connections", s.handleConnectCreate, rbac.ConnectionsManage, rbac.CreativeUse),
+		prm("POST /api/me/connections/{id}/sync", s.handleConnectSync, rbac.ConnectionsManage, rbac.CreativeUse),
 		prm("POST /api/admin/extensions/check", s.handleExtCheck, rbac.ConnectionsManage),
 		prm("POST /api/admin/extensions/install", s.handleExtInstall, rbac.ConnectionsManage),
 		prm("GET /api/admin/fields", s.handleListFields, rbac.FieldsManage, rbac.UsersView),
@@ -410,6 +435,9 @@ func (s *Server) routes() []route {
 		pub("GET /dl/connect/{file}", s.handleConnectTarball),
 		prm("GET /api/admin/agent-releases", s.handleAdminAgentReleases, rbac.DistributionManage),
 		prm("POST /api/admin/agent-releases/check", s.handleCheckAgentReleases, rbac.DistributionManage),
+		prm("POST /api/admin/agent-releases/import", s.handleImportAgentRelease, rbac.DistributionManage),
+		prm("PUT /api/admin/agent-releases/push", s.handleUpdateAgentReleasePush, rbac.DistributionManage),
+		prm("GET /api/admin/agent-releases/clients", s.handleAdminAgentReleaseClients, rbac.DistributionManage),
 		prm("POST /api/admin/agent-releases/{id}/mirror", s.handleMirrorAgentRelease, rbac.DistributionManage),
 		prm("POST /api/admin/agent-releases/{id}/recommend", s.handleRecommendAgentRelease, rbac.DistributionManage),
 		prm("DELETE /api/admin/agent-releases/{id}", s.handleDeleteAgentRelease, rbac.DistributionManage),

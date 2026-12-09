@@ -118,8 +118,9 @@ export function createElectronBuilderConfig(
   const packaged = resolveDesktopBuildCommit(env)
   return {
     appId,
-    protocols: [{ name: 'dsh', schemes: ['dsh'] }],
+    protocols: [{ name: 'dsh-neigong', schemes: ['dsh-neigong'] }],
     extraMetadata: {
+      name: 'dsh-neigong',
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? 'nightly',
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
@@ -132,7 +133,7 @@ export function createElectronBuilderConfig(
     // The default copyright uses author.name; this line names the product instead.
     copyright: `Copyright © ${new Date().getFullYear()} \${productName}`,
     // Unsigned builds carry their own suffix so a shared file can never pass for a release artifact.
-    artifactName: `dsh-\${version}-\${os}-\${arch}${output.suffix}.\${ext}`,
+    artifactName: `dsh-neigong-\${version}-\${os}-\${arch}${output.suffix}.\${ext}`,
     directories: { output: output.directory },
     asar: true,
     electronDist: buildPaths.electron,

@@ -25,6 +25,7 @@ type Permission struct {
 	Name        string    `json:"name"`
 	Group       string    `json:"group"`
 	Description string    `json:"description"`
+	Kind        string    `json:"kind,omitempty"`
 	Builtin     bool      `json:"builtin"`
 	CreatedAt   time.Time `json:"created_at"`
 }
@@ -99,6 +100,9 @@ func (s *Store) ListPermissions(ctx context.Context) ([]*Permission, error) {
 		var p Permission
 		if err := rows.Scan(&p.Code, &p.Name, &p.Group, &p.Description, &p.Builtin, &p.CreatedAt); err != nil {
 			return nil, err
+		}
+		if def, ok := rbac.PermissionByCode(p.Code); ok {
+			p.Kind = def.Kind
 		}
 		out = append(out, &p)
 	}
@@ -449,6 +453,9 @@ func (s *Store) UserAccess(ctx context.Context, userID int64) (*rbac.Access, err
 		return nil, err
 	}
 	if err = s.loadCollaborationAccess(ctx, userID, a); err != nil {
+		return nil, err
+	}
+	if err = s.ApplyFeatureGrants(ctx, userID, a); err != nil {
 		return nil, err
 	}
 	return a, nil

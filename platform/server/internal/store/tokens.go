@@ -189,14 +189,14 @@ func (s *Store) TouchAccessToken(ctx context.Context, id int64, ip string, clien
 		host = clientHost[1]
 	}
 	cutoff := t.Add(-time.Minute)
-	// 登录检查可以更新在线信息，令牌的到期时间由 RenewAccessToken 处理。
+	// 登录检查可以更新在线信息，令牌的到期时间由 RenewAccessToken 处理；客户端或宿主版本变化时立即写库，不等待 1 分钟节流。
 	_, err := s.db.ExecContext(ctx, `UPDATE access_tokens SET
 		last_ip = CASE WHEN $1 <> '' AND (last_ip = '' OR last_used_at IS NULL OR last_used_at < $6) THEN $1 ELSE last_ip END,
-		last_client = CASE WHEN $2 <> '' AND (last_used_at IS NULL OR last_used_at < $6) THEN $2 ELSE last_client END,
-		last_host = CASE WHEN $3 <> '' AND (last_used_at IS NULL OR last_used_at < $6) THEN $3 ELSE last_host END,
-		last_used_at = CASE WHEN last_used_at IS NULL OR last_used_at < $6 THEN $4 ELSE last_used_at END
+		last_client = CASE WHEN $2 <> '' AND (last_client <> $2 OR last_used_at IS NULL OR last_used_at < $6) THEN $2 ELSE last_client END,
+		last_host = CASE WHEN $3 <> '' AND (last_host <> $3 OR last_used_at IS NULL OR last_used_at < $6) THEN $3 ELSE last_host END,
+		last_used_at = CASE WHEN last_used_at IS NULL OR last_used_at < $6 OR ($2 <> '' AND last_client <> $2) OR ($3 <> '' AND last_host <> $3) THEN $4 ELSE last_used_at END
 		WHERE id = $5 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > $4)
-		AND (last_used_at IS NULL OR last_used_at < $6 OR (last_ip = '' AND $1 <> ''))`, ip, client, host, t, id, cutoff)
+		AND (last_used_at IS NULL OR last_used_at < $6 OR (last_ip = '' AND $1 <> '') OR ($2 <> '' AND last_client <> $2) OR ($3 <> '' AND last_host <> $3))`, ip, client, host, t, id, cutoff)
 	return err
 }
 
@@ -222,6 +222,29 @@ func (s *Store) ListActiveAgentClients(ctx context.Context, userID int64, since 
 	var out []*AccessToken
 	for rows.Next() {
 		item, err := scanAccessToken(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ListAllAgentClients(ctx context.Context, since time.Time) ([]*AccessToken, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+accessTokenColumns+`, u.username, u.department, u.account_type
+		FROM access_tokens t JOIN users u ON u.id = t.user_id
+		WHERE t.revoked_at IS NULL AND u.disabled = FALSE
+		AND (COALESCE(t.refresh_expires_at, t.expires_at) IS NULL OR COALESCE(t.refresh_expires_at, t.expires_at) > $2)
+		AND t.last_used_at >= $1 AND t.last_client LIKE 'dsh-enterprise-connect/%'
+		ORDER BY t.last_used_at DESC, t.id DESC LIMIT 500`, since, now())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*AccessToken
+	for rows.Next() {
+		var u, d, at string
+		item, err := scanAccessToken(rows, &u, &d, &at)
 		if err != nil {
 			return nil, err
 		}

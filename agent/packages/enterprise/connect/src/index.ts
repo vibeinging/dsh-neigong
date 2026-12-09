@@ -13,6 +13,7 @@ import { registerBrand } from './brand.js'
 import { overviewFailure, readEmployeeWorkbench, readEnterpriseOverview } from './overview.js'
 import { ServerSettingsService } from './server-settings.js'
 import { updateConnect } from './connect-update.js'
+import { DesktopUpdateManager } from './desktop-update.js'
 import { uploadPackage } from './upload.js'
 import { AppBindings } from './app-bindings.js'
 import { setAppSubscription } from './app-subscription.js'
@@ -24,6 +25,17 @@ import { MeetingCLI } from './meeting-cli.js'
 import { registerDocumentConnectors } from './document-connectors.js'
 import { registerExpertSessions } from './expert-sessions.js'
 import { registerBuilderSessions } from './builder-sessions.js'
+import {
+  cancelMyFeatureRequest,
+  createMyFeatureRequest,
+  createScopedGrant,
+  decideScopedRequest,
+  listMyFeatureRequests,
+  readScopedMembers,
+  readScopedMyScopes,
+  readScopedRequests,
+  revokeScopedGrant,
+} from './features-host.js'
 import type { DshContext, PluginConfig } from './dsh.js'
 import type { JsonValue } from './types.js'
 
@@ -34,12 +46,14 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
   const config = normalizeConfig(input)
   const tokens = new TokenManager(ctx, config)
   const http = new HttpClient(tokens)
+  const desktopUpdate = new DesktopUpdateManager(config, http)
   const bridge = new McpBridge(ctx, config, http)
   const writes = new WriteLog()
   bridge.onWrite = (sessionId, record) => writes.record(sessionId, record)
   let refreshSkills: (() => Promise<void>) | undefined
   // 员工在终端设置里改过地址的话，从这里开始就用改过的地址
   const server = new ServerSettingsService(config, tokens, async () => {
+    desktopUpdate.clear()
     const current = await tokens.resolve()
     if (current?.value) await tokens.syncNpmrc(current.value).catch(() => false)
     await bridge.restart()
@@ -67,17 +81,21 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
     }, 60_000)
     keepFresh.unref?.()
     let skills: Awaited<ReturnType<typeof registerSkills>> | undefined
+    let invalidateBuilderCache: (() => void) | undefined
     const commands = registerCommands(
       ctx,
       config,
       tokens,
       async () => {
+        invalidateBuilderCache?.()
         bridge.wake()
         await Promise.all([bridge.sync().catch(() => undefined), skills?.refreshNow()])
       },
       {
         http,
         onLogout: async () => {
+          desktopUpdate.clear()
+          invalidateBuilderCache?.()
           await bridge.restart().catch(() => undefined)
           await skills?.refreshNow().catch(() => undefined)
         },
@@ -88,8 +106,8 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
       const dir = path.join(dshHome(), 'dsh-ent', 'accounts', owner)
       return { boards: new BoardStore(path.join(dir, 'boards')), checklists: new ChecklistStore(path.join(dir, 'checklists')) }
     }
-    registerDoctor(ctx, config, tokens, http, bridge, appBindings, () => skills?.pluginWarnings() ?? [])
-    const skillsReady = registerSkills(ctx, config, http).then((loaded) => {
+    registerDoctor(ctx, config, tokens, http, bridge, appBindings, () => skills?.pluginWarnings() ?? [], desktopUpdate)
+    const skillsReady = registerSkills(ctx, config, http, desktopUpdate).then((loaded) => {
       refreshSkills = loaded.refreshNow
       return (skills = loaded)
     })
@@ -100,6 +118,7 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
     const experts = registerExpertSessions(ctx, config, http, meetings)
     const builder = registerBuilderSessions(ctx, config, http, bridge)
     builderGuard = builder.preExecuteGuard
+    invalidateBuilderCache = builder.invalidateWhoamiCache
     const documentConnection = registerDocumentConnectors(ctx, http, meetings, experts.binding, sessions.binding,
       async () => (await skillsReady).documentSources(),
       (sessionId, record) => writes.record(sessionId, record))
@@ -136,6 +155,31 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
       builderDeliverables: request => builder.deliverables(request) as unknown as Promise<JsonValue>,
       builderWidgetData: request => builder.widgetData(request) as unknown as Promise<JsonValue>,
       submitBuilderApp: request => builder.submitApp(request) as unknown as Promise<JsonValue>,
+      myFeatureRequests: () => listMyFeatureRequests(http),
+      createMyFeatureRequest: request => createMyFeatureRequest(http, request),
+      cancelMyFeatureRequest: request => cancelMyFeatureRequest(http, request.id),
+      scopedMyScopes: () => readScopedMyScopes(http),
+      scopedMembers: request => readScopedMembers(http, request),
+      scopedCreateGrant: async (request) => {
+        const res = await createScopedGrant(http, request)
+        builder.invalidateWhoamiCache()
+        return res
+      },
+      scopedRevokeGrant: async (request) => {
+        const res = await revokeScopedGrant(http, request.id)
+        builder.invalidateWhoamiCache()
+        return res
+      },
+      scopedRequests: request => readScopedRequests(http, request),
+      scopedDecideRequest: async (request) => {
+        const res = await decideScopedRequest(http, request.id, {
+          action: request.action,
+          ...(request.note !== undefined ? { note: request.note } : {}),
+          ...(request.days !== undefined ? { days: request.days } : {}),
+        })
+        builder.invalidateWhoamiCache()
+        return res
+      },
       readCapabilities: () => readCapabilityCatalog(http, config),
       meetingConnection: request => experts.meetingConnection(request),
       documentConnection: request => documentConnection(request) as unknown as Promise<JsonValue>,
@@ -200,7 +244,12 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
         base: config.base,
         writes: writes.between(String(request?.sessionId ?? ''), Number(request?.from), request?.to == null ? undefined : Number(request.to)),
       }),
-      readOverview: () => checkedIdentity(() => readEnterpriseOverview(config, http, bridge)).catch(error => ({ failure: overviewFailure(config, error) })),
+      readOverview: () => checkedIdentity(async () => {
+        if (desktopUpdate.status().mode === 'off' && !desktopUpdate.status().available) {
+          await skillsReady.then(loaded => loaded.refreshNow()).catch(() => undefined)
+        }
+        return readEnterpriseOverview(config, http, bridge, desktopUpdate)
+      }).catch(error => ({ failure: overviewFailure(config, error) })),
       connectionStatus: () => checkedIdentity(async () => ({ me: await http.json<{ user_id?: number; username: string }>('/api/agent/whoami', undefined, 8_000) })).catch(error => ({ failure: overviewFailure(config, error) })),
       authenticate: commands.authenticate,
       authMethods: commands.authMethods,
@@ -208,11 +257,19 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
       waitBrowserLogin: commands.waitBrowserLogin,
       cancelBrowserLogin: commands.cancelBrowserLogin,
       logout: commands.logout,
-      doctor: () => runLocalDoctor(ctx, config, tokens, http, bridge, appBindings),
+      doctor: () => runLocalDoctor(ctx, config, tokens, http, bridge, appBindings, desktopUpdate),
       serverSettings: async () => server.read(),
       testServer: request => server.test(request?.base),
       saveServer: request => server.save(request?.base),
       updatePlugin: () => updateConnect(ctx, config, http),
+      desktopUpdate: async () => {
+        if (desktopUpdate.status().mode === 'off' && !desktopUpdate.status().available) {
+          await skillsReady.then(loaded => loaded.refreshNow()).catch(() => undefined)
+        }
+        return desktopUpdate.status()
+      },
+      downloadDesktopUpdate: () => desktopUpdate.download(),
+      openDesktopUpdate: () => desktopUpdate.openInstaller(),
       webLink: request => exchangeWebLink(config.base, http, String(request?.url ?? '')),
     })
     const disposeWorkbenchTool = registerWorkbenchTool(ctx, async () => {

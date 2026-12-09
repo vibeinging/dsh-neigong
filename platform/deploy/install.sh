@@ -57,6 +57,23 @@ set_env() {
 }
 
 if [ ! -f .env ]; then
+  existing_containers="$(docker compose -p dsh-neigong ps -aq 2>/dev/null)" || existing_containers=""
+  existing_volumes="$(docker volume ls -q --filter label=com.docker.compose.project=dsh-neigong 2>/dev/null)" || existing_volumes=""
+  if [ -n "$existing_containers" ] || [ -n "$existing_volumes" ]; then
+    if [ "${DSH_NEIGONG_FORCE_INSTALL:-}" = 1 ]; then
+      echo "警告：DSH_NEIGONG_FORCE_INSTALL=1，忽略主机上已有的 dsh-neigong 容器/数据卷，仍按首次安装继续。" >&2
+      echo "      新生成的 DSH_NEIGONG_SECRET_KEY 解不开旧实例已加密的上游 key / 连接凭据；继续会接管旧的容器与数据卷。" >&2
+    else
+      echo "主机上已有 dsh-neigong（数据卷仍在）：请到原安装目录升级，或先迁移 .env。" >&2
+      echo "  在这里继续会生成新的主密钥，却接管旧的容器与数据卷，已加密的上游 key / 连接凭据将无法解密。" >&2
+      echo "  确认新建请设 DSH_NEIGONG_FORCE_INSTALL=1（会继续使用旧数据卷，请先备份 .env 与数据库）。" >&2
+      echo "  查看：docker compose -p dsh-neigong ps -a；docker volume ls --filter label=com.docker.compose.project=dsh-neigong" >&2
+      exit 1
+    fi
+  fi
+fi
+
+if [ ! -f .env ]; then
   echo "· 生成 .env"
   admin_pw="$(rand 20)"
   umask 077

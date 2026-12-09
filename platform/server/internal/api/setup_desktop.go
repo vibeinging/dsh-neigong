@@ -2,15 +2,18 @@ package api
 
 import "net/http"
 
-const desktopAppName = "DeepSeek Harness"
+const (
+	neigongDesktopAppName  = "DSH-Neigong"
+	upstreamDesktopAppName = "DeepSeek Harness"
+)
 
 func (s *Server) desktopShell(r *http.Request) string {
 	pkg, _ := s.connectSetup(r)
 	return `
-# macOS 已安装 Desktop 时，使用它自带的 Node 与 dsh，不要求系统安装 npm / pnpm。
+# macOS 已安装 Desktop 时，优先检测 DSH-Neigong，再兼容原版 DeepSeek Harness，不要求系统安装 npm / pnpm。
 if [ "$(uname -s)" = "Darwin" ]; then
   DESKTOP_APP=""
-  for candidate in "${DSH_DESKTOP_APP:-}" ` + shellQuote("/Applications/"+desktopAppName+".app") + ` "$HOME"` + shellQuote("/Applications/"+desktopAppName+".app") + `; do
+  for candidate in "${DSH_DESKTOP_APP:-}" ` + shellQuote("/Applications/"+neigongDesktopAppName+".app") + ` "$HOME"` + shellQuote("/Applications/"+neigongDesktopAppName+".app") + ` ` + shellQuote("/Applications/"+upstreamDesktopAppName+".app") + ` "$HOME"` + shellQuote("/Applications/"+upstreamDesktopAppName+".app") + `; do
     if [ -n "$candidate" ] && [ -x "$candidate/Contents/Resources/runtime/cli/bin/dsh" ] && [ -x "$candidate/Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node" ]; then
       DESKTOP_APP="$candidate"
       break
@@ -31,7 +34,12 @@ if [ "$(uname -s)" = "Darwin" ]; then
         fi
       done
     fi
-    DSH_DIR="${DSH_HOME:-$HOME/.dsh}"
+    case "$DESKTOP_APP" in
+      *` + neigongDesktopAppName + `.app*) DSH_DIR="${DSH_NEIGONG_HOME:-${DSH_HOME:-$HOME/.dsh-neigong}}" ;;
+      *) DSH_DIR="${DSH_HOME:-$HOME/.dsh}" ;;
+    esac
+    DSH_HOME="$DSH_DIR"
+    export DSH_HOME
     if [ ! -d "$DSH_DIR/profiles/desktop" ]; then
       echo "请先打开一次 Agent 再完全退出，然后重新运行本命令。" >&2
       exit 1

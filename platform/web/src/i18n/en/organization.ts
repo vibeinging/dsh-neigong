@@ -24,6 +24,7 @@ export const organization = {
     assignee: "Applications and pending reviews go to {{name}}",
     noTargetNote: "Archives an empty department directly with no member or app handoff.",
     delegationsRemoved: "{{count}} review delegation(s) for the source department will end.",
+    featureGrantsAffected: "{{grants}} feature grant(s) and {{admins}} delegated team admin(s) bound to the source department will expire when it is archived.",
     transferNote: "Members transfer to the receiving department. Roles, leadership and review rights end with the old appointment. Existing appointments in the receiving department keep their permissions and dates. External directory links need matching after the source department is archived.",
     invites: "{{count}} usable invitations for the source department will be revoked.",
     members: "{{count}} affected employees",

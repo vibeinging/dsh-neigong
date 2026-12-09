@@ -548,7 +548,7 @@ extensions/
 | 4 | 可关闭的超级管理员、互斥角色、不能给自己授权、双人批准、预设 | ✅ | `server/internal/api/admin_policy.go`，「字段与访问规则 → 管理约束」 |
 | 4 | 配置导出 / `plan` / `test` / `apply`、变更请求、批准、回滚 | ✅ | `dsh-ent config …`（`server/cmd/dsh-ent/cli_config.go`），「字段与访问规则 → 变更请求」 |
 | 4 | `dsh-ent admin recover` | ✅ | 同上 |
-| 4 | 配置令牌（`config` 范围）、`extensions.develop` 权限点 | ✅ | `rbac/scopes.go` |
+| 4 | 配置令牌（`config` 范围）、`creative.use`（使用创造模式）功能权限 | ✅ | `rbac/scopes.go` |
 | 4 | `ent-access-config` 技能；两个技能作为系统技能下发给有对应权限的人 | ✅ | `extensions/skills/`，`server/internal/api/agent_skills.go` |
 | 4 | `ee_dev__*` 工具、开发令牌 | ⏳ 按 [agent-dev.md](./agent-dev.md) §10.3「先只做命令行」没做 | |
 | 5 | 端侧 TS SDK（本机 MCP、写操作确认、审计回报） | ✅ | `extensions/sdk-local`，服务端 `server/internal/api/local_ext.go` |

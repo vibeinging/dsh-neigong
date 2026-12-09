@@ -690,6 +690,7 @@ func (s *Server) handleUserTransferCleanup(w http.ResponseWriter, r *http.Reques
 		AssetIDs           []int64 `json:"asset_ids"`
 		CredentialAssetIDs []int64 `json:"credential_asset_ids"`
 		IdentityAssetIDs   []int64 `json:"identity_asset_ids"`
+		FeatureGrantIDs    []int64 `json:"feature_grant_ids"`
 		All                bool    `json:"all"`
 	}
 	if !readJSON(w, r, &req) {
@@ -698,6 +699,7 @@ func (s *Server) handleUserTransferCleanup(w http.ResponseWriter, r *http.Reques
 	assetIDs := dedupe(req.AssetIDs)
 	credIDs := dedupe(req.CredentialAssetIDs)
 	identIDs := dedupe(req.IdentityAssetIDs)
+	featIDs := dedupe(req.FeatureGrantIDs)
 	if req.All {
 		leftovers, err := s.store.ListTransferLeftovers(r.Context(), uid)
 		if err != nil {
@@ -713,9 +715,13 @@ func (s *Server) handleUserTransferCleanup(w http.ResponseWriter, r *http.Reques
 		for _, id := range leftovers.Identities {
 			identIDs = append(identIDs, id.AssetID)
 		}
+		for _, fg := range leftovers.Features {
+			featIDs = append(featIDs, fg.GrantID)
+		}
 		assetIDs = dedupe(assetIDs)
 		credIDs = dedupe(credIDs)
 		identIDs = dedupe(identIDs)
+		featIDs = dedupe(featIDs)
 	}
 	// 撤回跨部门单独放行资产需要 users.manage 或 plugins.manage；撤回个人连接凭据与外部账号映射需要 users.manage 或 connections.manage
 	if len(assetIDs) > 0 && !currentAccess(r).Has(rbac.UsersManage, rbac.PluginsManage) {
@@ -726,10 +732,23 @@ func (s *Server) handleUserTransferCleanup(w http.ResponseWriter, r *http.Reques
 		writeErr(w, http.StatusForbidden, "清理遗留连接凭据与外部账号映射需要「管理员工与部门」或「管理企业连接」权限")
 		return
 	}
+	if len(featIDs) > 0 && !currentAccess(r).Has(rbac.UsersManage, rbac.RolesManage) {
+		writeErr(w, http.StatusForbidden, "清理遗留个人功能授权需要「管理员工与部门」或「管理角色与权限」权限")
+		return
+	}
 	revAssets, revCreds, revIdents, err := s.store.RevokeTransferLeftovers(r.Context(), uid, assetIDs, credIDs, identIDs)
 	if err != nil {
 		s.internalErr(w, r, err)
 		return
+	}
+	revFeatures := 0
+	for _, gid := range featIDs {
+		g, gerr := s.store.GetFeatureGrant(r.Context(), gid)
+		if gerr == nil && g.TargetType == "user" && g.TargetID == uid {
+			if rerr := s.store.RevokeFeatureGrant(r.Context(), gid, currentUser(r).ID); rerr == nil {
+				revFeatures++
+			}
+		}
 	}
 	for _, cid := range dedupe(append(append([]int64{}, credIDs...), identIDs...)) {
 		s.dropUserConnClient(cid, uid)
@@ -739,16 +758,23 @@ func (s *Server) handleUserTransferCleanup(w http.ResponseWriter, r *http.Reques
 		"revoked_assets":       revAssets,
 		"revoked_credentials":  revCreds,
 		"revoked_identities":   revIdents,
+		"revoked_features":     revFeatures,
 		"asset_ids":            assetIDs,
 		"credential_asset_ids": credIDs,
 		"identity_asset_ids":   identIDs,
+		"feature_grant_ids":    featIDs,
 	})
-	s.hub.notify()
+	if revFeatures > 0 {
+		s.hub.notifyUsers(uid)
+	} else {
+		s.hub.notify()
+	}
 	leftovers, _ := s.store.ListTransferLeftovers(r.Context(), uid)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"revoked_assets":      revAssets,
 		"revoked_credentials": revCreds,
 		"revoked_identities":  revIdents,
+		"revoked_features":    revFeatures,
 		"remaining":           leftovers,
 	})
 }

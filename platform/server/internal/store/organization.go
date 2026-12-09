@@ -106,7 +106,11 @@ func (s *Store) SaveDepartment(ctx context.Context, d *Department) error {
 		(SELECT 1 FROM department_appointments a WHERE a.user_id=u.id AND a.department_id=$2 AND a.is_primary)`, d.Name, d.ID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.invalidateFeatureCache()
+	return nil
 }
 
 func organizationReferenceError(err error) error {
@@ -254,7 +258,11 @@ func (s *Store) SetAppointments(ctx context.Context, userID int64, items []rbac.
 		updated_at=$3 WHERE id=$1`, userID, primary, now()); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.invalidateFeatureCache()
+	return nil
 }
 
 // Old invitations and external directories supply only a department name.

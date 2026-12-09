@@ -1,6 +1,6 @@
 /** 与 server/ 对接的接口层。类型与 server/internal/store 的 JSON 字段一一对应。 */
 import i18n from "../i18n";
-import type { AgentClient, AgentRelease, Plugin, PluginKind, PluginStatus, Settings } from "./types";
+import type { AgentClient, AgentFleetResponse, AgentPushMode, AgentRelease, Plugin, PluginKind, PluginStatus, Settings } from "./types";
 
 export interface RoleRef {
   id: number;
@@ -119,6 +119,7 @@ export interface Permission {
   name: string;
   group: string;
   description: string;
+  kind?: "" | "admin" | "feature";
   builtin: boolean;
 }
 
@@ -818,8 +819,9 @@ export interface OidcConfig {
   feishuSyncDisable?: boolean;
   feishuNotify?: boolean;
   feishuNotifyActions?: boolean;
-  /** 飞书开发者后台的 Verification Token；开卡片审批必须填 */
+  /** 飞书 Verification Token：只写，不回显；不传沿用已存的，传空串清除 */
   feishuVerificationToken?: string;
+  feishuVerificationTokenSet?: boolean;
   /** 飞书 Encrypt Key：只写，不回显；不传沿用已存的，传空串清除 */
   feishuEncryptKey?: string;
   feishuEncryptKeySet?: boolean;
@@ -1317,10 +1319,90 @@ export interface UserIdentityBinding {
   updated_at: string;
 }
 
+export interface TransferLeftoverFeature {
+  grant_id: number;
+  feature: string;
+  feature_name?: string;
+  reason?: string;
+  created_at: string;
+}
+
 export interface TransferLeftovers {
   assets: { asset_id: number; kind: string; slug: string; title: string; owner_department_id?: number; owner_department_name?: string; reason: string }[];
   credentials: { asset_id: number; slug: string; title: string; hint?: string; reason: string }[];
   identities: { asset_id: number; slug: string; title: string; external_user_id: string; reason: string }[];
+  features?: TransferLeftoverFeature[];
+}
+
+export interface FeaturePolicy {
+  feature: string;
+  name: string;
+  group: string;
+  description: string;
+  default_mode: "whitelist" | "all_except";
+  delegatable: boolean;
+  updated_by?: number;
+  updated_at?: string;
+}
+
+export interface FeatureGrant {
+  id: number;
+  feature: string;
+  target_type: "global_role" | "department" | "project" | "user";
+  target_id: number;
+  target_name?: string;
+  effect: "allow" | "deny";
+  include_descendants: boolean;
+  scoped_role_id?: number | null;
+  scoped_role_name?: string;
+  bound_scope_type?: "" | "department" | "project";
+  bound_scope_id?: number;
+  bound_scope_name?: string;
+  starts_at?: string | null;
+  expires_at?: string | null;
+  reason?: string;
+  granted_by?: number;
+  granted_by_name?: string;
+  created_at: string;
+}
+
+export interface ScopedAdminGrant {
+  id: number;
+  user_id: number;
+  username?: string;
+  display_name?: string;
+  scope_type: "department" | "project";
+  scope_id: number;
+  scope_name?: string;
+  include_descendants: boolean;
+  delegated_features: string[];
+  can_approve_requests: boolean;
+  starts_at?: string | null;
+  expires_at?: string | null;
+  reason?: string;
+  granted_by?: number;
+  granted_by_name?: string;
+  created_at: string;
+}
+
+export interface FeatureRequestItem {
+  id: number;
+  user_id: number;
+  username?: string;
+  display_name?: string;
+  feature: string;
+  scope_type?: string;
+  scope_id?: number;
+  scope_name?: string;
+  reason: string;
+  requested_days: number;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  reviewed_by?: number;
+  reviewer_name?: string;
+  reviewed_at?: string;
+  review_note?: string;
+  grant_id?: number;
+  created_at: string;
 }
 
 /** 员工在一个连接上看到的自己的凭据状态。 */
@@ -1937,8 +2019,51 @@ export const api = {
     request<UserIdentityBinding>("POST", `/api/admin/users/${userId}/identities`, p),
   deleteUserIdentity: (userId: number, identId: number) => request<void>("DELETE", `/api/admin/users/${userId}/identities/${identId}`),
   userTransferAudit: (userId: number) => request<TransferLeftovers>("GET", `/api/admin/users/${userId}/transfer-audit`),
-  userTransferCleanup: (userId: number, p: { all?: boolean; asset_ids?: number[]; credential_asset_ids?: number[]; identity_asset_ids?: number[] }) =>
-    request<{ revoked_assets: number; revoked_credentials: number; revoked_identities: number; remaining: TransferLeftovers }>("POST", `/api/admin/users/${userId}/transfer-cleanup`, p),
+  userTransferCleanup: (userId: number, p: { all?: boolean; asset_ids?: number[]; credential_asset_ids?: number[]; identity_asset_ids?: number[]; feature_grant_ids?: number[] }) =>
+    request<{ revoked_assets: number; revoked_credentials: number; revoked_identities: number; revoked_features?: number; remaining: TransferLeftovers }>("POST", `/api/admin/users/${userId}/transfer-cleanup`, p),
+  featurePolicies: () => request<{ policies: FeaturePolicy[] }>("GET", "/api/admin/features").then((r) => r.policies),
+  updateFeaturePolicy: (feature: string, body: { default_mode: "whitelist" | "all_except"; description?: string }) =>
+    request<FeaturePolicy>("PUT", `/api/admin/features/${encodeURIComponent(feature)}/policy`, body),
+  featureGrants: (params?: { feature?: string; target_type?: string; target_id?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.feature) qs.set("feature", params.feature);
+    if (params?.target_type) qs.set("target_type", params.target_type);
+    if (params?.target_id) qs.set("target_id", String(params.target_id));
+    const q = qs.toString();
+    return request<{ grants: FeatureGrant[] }>("GET", `/api/admin/features/grants${q ? "?" + q : ""}`).then((r) => r.grants);
+  },
+  createFeatureGrant: (body: {
+    feature: string;
+    target_type: "global_role" | "department" | "project" | "user";
+    target_id: number;
+    effect: "allow" | "deny";
+    include_descendants?: boolean;
+    scoped_role_id?: number | null;
+    bound_scope_type?: "" | "department" | "project";
+    bound_scope_id?: number;
+    expires_at?: string | null;
+    reason?: string;
+  }) => request<FeatureGrant>("POST", "/api/admin/features/grants", body),
+  revokeFeatureGrant: (id: number) => request<void>("DELETE", `/api/admin/features/grants/${id}`),
+  scopedAdmins: (userId?: number) =>
+    request<{ scoped_admins: ScopedAdminGrant[] }>("GET", `/api/admin/scoped-admins${userId ? `?user_id=${userId}` : ""}`).then((r) => r.scoped_admins),
+  createScopedAdmin: (body: {
+    user_id: number;
+    scope_type: "department" | "project";
+    scope_id: number;
+    include_descendants?: boolean;
+    delegated_features: string[];
+    can_approve_requests?: boolean;
+    expires_at?: string | null;
+    reason?: string;
+  }) => request<ScopedAdminGrant>("POST", "/api/admin/scoped-admins", body),
+  revokeScopedAdmin: (id: number) => request<void>("DELETE", `/api/admin/scoped-admins/${id}`),
+  adminFeatureRequests: (status?: string) =>
+    request<{ requests: FeatureRequestItem[] }>("GET", `/api/admin/feature-requests${status ? `?status=${encodeURIComponent(status)}` : ""}`).then((r) => r.requests),
+  decideFeatureRequest: (
+    id: number,
+    body: { action: "approve" | "reject"; note?: string; days?: number; bound_scope_type?: string; bound_scope_id?: number; include_descendants?: boolean },
+  ) => request<FeatureRequestItem>("POST", `/api/admin/feature-requests/${id}`, body),
   eeJwtInfo: () => request<EeJwtInfo>("GET", "/api/admin/ee-jwt"),
   rotateEeJwt: () => request<EeJwtInfo>("POST", "/api/admin/ee-jwt/rotate"),
   connectInfo: () => request<ConnectInfo>("GET", "/api/connect"),
@@ -1952,12 +2077,19 @@ export const api = {
   putWelcome: (dismissed: boolean) => request<{ dismissed: boolean }>("PUT", "/api/me/welcome", { dismissed }),
   getStarted: (admin: boolean) => request<GetStarted>("POST", "/api/me/get-started", { admin }),
   getStartedStatus: (code: string) => request<GetStartedStatus>("GET", `/api/me/get-started/${encodeURIComponent(code)}`),
-  entReleases: () => request<{ enabled: boolean; releases: AgentRelease[] }>("GET", "/api/agent/releases"),
-  adminAgentReleases: () => request<{ releases: AgentRelease[] }>("GET", "/api/admin/agent-releases").then((r) => r.releases),
+  entReleases: () => request<{ enabled: boolean; push_mode?: AgentPushMode; push_note?: string; releases: AgentRelease[] }>("GET", "/api/agent/releases"),
+  adminAgentReleases: () => request<{ releases: AgentRelease[]; upstream_feed?: boolean }>("GET", "/api/admin/agent-releases").then((r) => r.releases),
+  adminAgentReleasesMeta: () => request<{ releases: AgentRelease[]; upstream_feed?: boolean }>("GET", "/api/admin/agent-releases"),
   checkAgentReleases: () => request<{ ok: boolean }>("POST", "/api/admin/agent-releases/check"),
   mirrorAgentRelease: (id: number) => request<{ ok: boolean }>("POST", `/api/admin/agent-releases/${id}/mirror`),
   recommendAgentRelease: (id: number) => request<{ ok: boolean }>("POST", `/api/admin/agent-releases/${id}/recommend`),
   deleteAgentRelease: (id: number) => request<void>("DELETE", `/api/admin/agent-releases/${id}`),
+  updateAgentReleasePush: (pushMode: AgentPushMode, pushNote: string) =>
+    request<{ ok: boolean; push_mode: AgentPushMode; push_note: string }>("PUT", "/api/admin/agent-releases/push", {
+      push_mode: pushMode,
+      push_note: pushNote,
+    }),
+  adminAgentReleaseClients: () => request<AgentFleetResponse>("GET", "/api/admin/agent-releases/clients"),
   agentClients: () => request<{ clients: AgentClient[] }>("GET", "/api/me/agent-clients").then((r) => r.clients),
   uploadBrandLogo: (file: File) => {
     const form = new FormData();

@@ -40,8 +40,16 @@ const (
 
 	// 扩展字段和访问规则（docs/access-control.md）
 	FieldsManage = "fields.manage"
-	// 写扩展、跑开发命令（docs/agent-dev.md §7）
-	ExtensionsDevelop = "extensions.develop"
+	// 可控功能权限（默认策略 + 多维度授权 + 一级下放）
+	CreativeUse = "creative.use"
+)
+
+const (
+	PermKindAdmin   = "admin"
+	PermKindFeature = "feature"
+
+	DefaultPolicyWhitelist = "whitelist"
+	DefaultPolicyAllExcept = "all_except"
 )
 
 type Permission struct {
@@ -51,35 +59,74 @@ type Permission struct {
 	Description string
 	// 首次出现时自动授予的角色（按角色 code）。
 	DefaultRoles []string
+	// 权限分类：""（基础员工能力）、PermKindAdmin（管理后台权限）、PermKindFeature（可控功能权限）
+	Kind string
+	// 功能权限的默认启用模式（"whitelist" 或 "all_except"，仅 PermKindFeature 使用）
+	DefaultMode string
+	// 是否允许通过一级权限下放授予（scoped_admin_grants / feature_grants）
+	Delegatable bool
 }
 
 // Catalog 是代码内置的全部权限点，顺序即展示顺序。
 var Catalog = []Permission{
-	{PortalView, "使用工作台", "工作台", "在 PC / Web 客户端中使用工作台、微应用、能力中心与企业连接", []string{RoleMember}},
-	{LLMUse, "调用大模型", "工作台", "通过企业模型网关调用已开放的模型服务", []string{RoleMember}},
-	{KeysSelf, "管理个人令牌", "工作台", "查看个人额度、管理自己的接入设备与个人凭据", []string{RoleMember}},
-	{RegistryUse, "安装能力", "工作台", "从企业源安装已授权的插件、技能与微应用", []string{RoleMember}},
-	{RegistryPublish, "发布能力", "工作台", "发布技能、提示词、微应用或插件包并提交审核", []string{RoleMember}},
+	{Code: PortalView, Name: "使用工作台", Group: "工作台", Description: "在 PC / Web 客户端中使用工作台、微应用、能力中心与企业连接", DefaultRoles: []string{RoleMember}},
+	{Code: LLMUse, Name: "调用大模型", Group: "工作台", Description: "通过企业模型网关调用已开放的模型服务", DefaultRoles: []string{RoleMember}},
+	{Code: KeysSelf, Name: "管理个人令牌", Group: "工作台", Description: "查看个人额度、管理自己的接入设备与个人凭据", DefaultRoles: []string{RoleMember}},
+	{Code: RegistryUse, Name: "安装能力", Group: "工作台", Description: "从企业源安装已授权的插件、技能与微应用", DefaultRoles: []string{RoleMember}},
+	{Code: RegistryPublish, Name: "发布能力", Group: "工作台", Description: "将做好的微应用、连接、技能或插件包提交审核、发布到企业能力中心共享", DefaultRoles: []string{RoleMember}, Kind: PermKindFeature, DefaultMode: DefaultPolicyAllExcept, Delegatable: true},
 
-	{UsersView, "查看员工", "用户与权限", "查看员工列表、部门成员与额度明细", nil},
-	{UsersManage, "管理员工与部门", "用户与权限", "新建/停用员工、管理邀请码、维护部门层级、成员归属与部门变更", nil},
-	{RolesManage, "管理角色与权限", "用户与权限", "新建和编辑角色、给员工分配全局/部门角色、指定审核人与项目组", nil},
+	{Code: CreativeUse, Name: "使用创造模式", Group: "功能权限", Description: "召唤 AI 开发团队（含看屏探针、老系统勘测、扩展开发与个人草稿连接/微应用创建）", Kind: PermKindFeature, DefaultMode: DefaultPolicyWhitelist, Delegatable: true},
 
-	{ProvidersManage, "管理模型接入", "大模型", "配置上游模型供应商、密钥与对外模型映射", nil},
-	{QuotasManage, "分配额度", "大模型", "设置员工月度 token 额度、可用模型范围与有效期", nil},
-	{KeysManage, "管理企业令牌与客户端", "大模型", "查看、签发和吊销全员访问令牌与 API 客户端", nil},
-	{TokensDeptManage, "本部门令牌管理", "大模型", "查看、下发和吊销本部门机器人账号的令牌", nil},
+	{Code: UsersView, Name: "查看员工", Group: "用户与权限", Description: "查看员工列表、部门成员与额度明细", Kind: PermKindAdmin},
+	{Code: UsersManage, Name: "管理员工与部门", Group: "用户与权限", Description: "新建/停用员工、管理邀请码、维护部门层级、成员归属与部门变更", Kind: PermKindAdmin},
+	{Code: RolesManage, Name: "管理角色与权限", Group: "用户与权限", Description: "新建和编辑角色、给员工分配全局/部门角色、指定审核人与项目组", Kind: PermKindAdmin},
 
-	{DashboardView, "查看总览与用量", "能力与分发", "查看后台总览、模型用量统计与月度报告", nil},
-	{AuditView, "查看审计日志", "能力与分发", "查看登录、账号、组织变更、权限、审核与设置等审计记录", nil},
-	{PluginsManage, "管理应用商城与审核", "能力与分发", "审核应用/技能/插件版本，管理上下架、可见范围与下发方式", nil},
-	{ConnectionsManage, "管理企业连接", "能力与分发", "接入企业 MCP 服务与业务 API，托管凭据、配置工具与角色授权", nil},
-	{RegistryManage, "管理企业插件源", "能力与分发", "维护企业私有源策略、作用域与同步配置", nil},
-	{UpstreamManage, "管理上游同步", "能力与分发", "从上游源在线同步或离线导入能力包", nil},
-	{DistributionManage, "管理客户端分发", "能力与分发", "维护 PC 客户端安装包镜像、推荐版本与自动更新", nil},
-	{SettingsManage, "管理系统设置", "能力与分发", "维护企业品牌信息、登录认证、通讯录同步与全局设置", nil},
-	{FieldsManage, "管理约束与审批", "用户与权限", "管理扩展字段、访问控制规则、管理约束与双人审批", nil},
-	{ExtensionsDevelop, "开发扩展", "能力与分发", "获取扩展开发与老系统黑盒勘测技能及命令行说明（ent-extension-dev、ent-legacy-probe）", nil},
+	{Code: ProvidersManage, Name: "管理模型接入", Group: "大模型", Description: "配置上游模型供应商、密钥与对外模型映射", Kind: PermKindAdmin},
+	{Code: QuotasManage, Name: "分配额度", Group: "大模型", Description: "设置员工月度 token 额度、可用模型范围与有效期", Kind: PermKindAdmin},
+	{Code: KeysManage, Name: "管理企业令牌与客户端", Group: "大模型", Description: "查看、签发和吊销全员访问令牌与 API 客户端", Kind: PermKindAdmin},
+	{Code: TokensDeptManage, Name: "本部门令牌管理", Group: "大模型", Description: "查看、下发和吊销本部门机器人账号的令牌", Kind: PermKindAdmin},
+
+	{Code: DashboardView, Name: "查看总览与用量", Group: "能力与分发", Description: "查看后台总览、模型用量统计与月度报告", Kind: PermKindAdmin},
+	{Code: AuditView, Name: "查看审计日志", Group: "能力与分发", Description: "查看登录、账号、组织变更、权限、审核与设置等审计记录", Kind: PermKindAdmin},
+	{Code: PluginsManage, Name: "管理应用商城与审核", Group: "能力与分发", Description: "审核应用/技能/插件版本，管理上下架、可见范围与下发方式", Kind: PermKindAdmin},
+	{Code: ConnectionsManage, Name: "管理企业连接", Group: "能力与分发", Description: "接入企业 MCP 服务与业务 API，托管凭据、配置工具与角色授权", Kind: PermKindAdmin},
+	{Code: RegistryManage, Name: "管理企业插件源", Group: "能力与分发", Description: "维护企业私有源策略、作用域与同步配置", Kind: PermKindAdmin},
+	{Code: UpstreamManage, Name: "管理上游同步", Group: "能力与分发", Description: "从上游源在线同步或离线导入能力包", Kind: PermKindAdmin},
+	{Code: DistributionManage, Name: "管理客户端分发", Group: "能力与分发", Description: "维护 PC 客户端安装包镜像、推荐版本与自动更新", Kind: PermKindAdmin},
+	{Code: SettingsManage, Name: "管理系统设置", Group: "能力与分发", Description: "维护企业品牌信息、登录认证、通讯录同步与全局设置", Kind: PermKindAdmin},
+	{Code: FieldsManage, Name: "管理约束与审批", Group: "用户与权限", Description: "管理扩展字段、访问控制规则、管理约束与双人审批", Kind: PermKindAdmin},
+}
+
+var catalogByCode = func() map[string]Permission {
+	m := make(map[string]Permission, len(Catalog))
+	for _, p := range Catalog {
+		m[p.Code] = p
+	}
+	return m
+}()
+
+// PermissionByCode 返回内置权限点定义。
+func PermissionByCode(code string) (Permission, bool) {
+	p, ok := catalogByCode[code]
+	return p, ok
+}
+
+// ControllableFeatures 返回全部可控功能权限点（Kind == PermKindFeature），按业务心智排序：先造（使用创造模式），再发（发布能力）。
+func ControllableFeatures() []Permission {
+	codes := []string{CreativeUse, RegistryPublish}
+	out := make([]Permission, 0, len(codes))
+	for _, c := range codes {
+		if p, ok := catalogByCode[c]; ok && p.Kind == PermKindFeature {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// IsControllableFeature 报告权限点是否为可下放的可控功能权限。
+func IsControllableFeature(code string) bool {
+	p, ok := catalogByCode[code]
+	return ok && p.Kind == PermKindFeature && p.Delegatable
 }
 
 // Menu 是默认菜单树的一项。Kind: group / page / link。Hidden 的页面有路由、不在侧边栏显示。
@@ -126,12 +173,22 @@ type ProjectMembership struct {
 	RoleIDs     []int64
 	Permissions []string
 }
+type FeatureTrace struct {
+	Feature    string `json:"feature"`
+	Allowed    bool   `json:"allowed"`
+	SourceType string `json:"source_type"` // global_role | user | department | project | policy | denied | super
+	Effect     string `json:"effect"`      // allow | deny
+	ScopeLabel string `json:"scope_label,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+}
+
 type Access struct {
 	Projects                   []ProjectMembership
 	DelegatedReviewDepartments []int64
 	Appointments               []Appointment
 	// Used only to match audiences. Route authorization uses Has and Perms.
 	AccountPermissions map[string]bool
+	FeatureTraces      map[string]FeatureTrace
 	Super              bool
 	RoleIDs            []int64
 	RoleCodes          []string

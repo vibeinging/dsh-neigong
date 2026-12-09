@@ -121,6 +121,18 @@ func (s *Store) UpdateAgentReleaseMetadata(ctx context.Context, r *AgentRelease)
 	return err
 }
 
+func (s *Store) UpdateImportedAgentReleaseMetadata(ctx context.Context, r *AgentRelease) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE agent_releases SET released_at = $1, file = $2, upstream_url = '', error = NULL
+		WHERE id = $3`, r.ReleasedAt, r.File, r.ID)
+	return err
+}
+
+func (s *Store) RestoreAgentReleaseState(ctx context.Context, old *AgentRelease) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE agent_releases SET state = $1, local_path = $2, error = $3, mirrored_at = $4
+		WHERE id = $5`, old.State, nullableReleaseText(old.LocalPath), nullableReleaseText(old.Error), old.MirroredAt, old.ID)
+	return err
+}
+
 func (s *Store) FinishAgentRelease(ctx context.Context, id, size int64, sha512, localPath string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE agent_releases SET state = 'mirrored', size = $1, sha512 = $2, local_path = $3, error = NULL, mirrored_at = $4 WHERE id = $5`,
 		size, sha512, localPath, now(), id)
@@ -144,7 +156,7 @@ func (s *Store) SetAgentReleaseRecommended(ctx context.Context, id int64) error 
 	if state != ReleaseMirrored {
 		return ErrReleaseNotMirrored
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE agent_releases SET recommended = FALSE WHERE target = $1 AND kind = 'zip'", target); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE agent_releases SET recommended = FALSE WHERE target = $1", target); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE agent_releases SET recommended = TRUE WHERE id = $1", id); err != nil {

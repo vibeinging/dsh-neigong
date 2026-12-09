@@ -330,7 +330,7 @@ export async function startRealEnterpriseStack(): Promise<RealEnterpriseStack> {
     const engRoleRes = await adminClient.json('POST', '/api/admin/roles', {
       code: 'field-implementer',
       name: 'IT 实施交付工程师',
-      permissions: ['portal.view', 'llm.use', 'registry.use', 'connections.manage', 'extensions.develop', 'registry.publish'],
+      permissions: ['portal.view', 'llm.use', 'registry.use', 'connections.manage', 'registry.publish', 'creative.use'],
     })
     if (engRoleRes.status !== 201) throw new Error(`create eng role failed: ${engRoleRes.status} ${engRoleRes.text}`)
     const engRoleId = Number(engRoleRes.data.id)
@@ -344,7 +344,7 @@ export async function startRealEnterpriseStack(): Promise<RealEnterpriseStack> {
     const normRoleId = Number(normRoleRes.data.id)
 
     const engScopes = ['models', 'registry:read', 'registry:publish', 'hub', 'connections', 'agent']
-    const normScopes = ['models', 'registry:read', 'hub', 'connections']
+    const normScopes = ['models', 'registry:read', 'hub', 'connections', 'agent']
 
     const createUser = async (username: string, displayName: string, roleId: number, canReview: boolean, scopes: string[]) => {
       const uRes = await adminClient.json('POST', '/api/admin/users', {
@@ -368,6 +368,7 @@ export async function startRealEnterpriseStack(): Promise<RealEnterpriseStack> {
         user_id: userId,
         name: `${username}-agent`,
         scopes,
+        client_kind: 'dsh',
       })
       if (tRes.status !== 201 || !tRes.data?.token) {
         throw new Error(`issue token for ${username} failed: ${tRes.status} ${tRes.text}`)

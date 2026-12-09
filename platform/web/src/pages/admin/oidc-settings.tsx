@@ -20,7 +20,13 @@ const PRESETS: Record<OidcConfig["preset"], Partial<OidcConfig>> = {
 };
 
 function configOf(v: OidcView): OidcConfig {
-  const { clientSecretSet: _s, redirectUri: _r, ...c } = v;
+  const {
+    clientSecretSet: _s,
+    redirectUri: _r,
+    feishuVerificationToken: _ft,
+    feishuEncryptKey: _fk,
+    ...c
+  } = v;
   return c;
 }
 
@@ -40,6 +46,10 @@ export default function OidcSettings() {
   const [saved, setSaved] = useState<OidcView | null>(null);
   const [form, setForm] = useState<OidcConfig | null>(null);
   const [secret, setSecret] = useState("");
+  const [feishuVerificationToken, setFeishuVerificationToken] = useState("");
+  const [feishuEncryptKey, setFeishuEncryptKey] = useState("");
+  const [clearFeishuVerificationToken, setClearFeishuVerificationToken] = useState(false);
+  const [clearFeishuEncryptKey, setClearFeishuEncryptKey] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [test, setTest] = useState<OidcTestResult | null>(null);
   const save = useAction();
@@ -54,6 +64,10 @@ export default function OidcSettings() {
     if (!data) return;
     setSaved(data);
     setForm(configOf(data));
+    setFeishuVerificationToken("");
+    setFeishuEncryptKey("");
+    setClearFeishuVerificationToken(false);
+    setClearFeishuEncryptKey(false);
   }, [data]);
 
   if (!form || !saved) {
@@ -65,8 +79,27 @@ export default function OidcSettings() {
   }
 
   const set = (patch: Partial<OidcConfig>) => setForm((f) => (f ? { ...f, ...patch } : f));
-  const dirty = JSON.stringify(form) !== JSON.stringify(configOf(saved)) || secret !== "";
-  const input = () => ({ ...form, ...(secret ? { clientSecret: secret } : {}) });
+  const dirty =
+    JSON.stringify(form) !== JSON.stringify(configOf(saved)) ||
+    secret !== "" ||
+    feishuVerificationToken !== "" ||
+    feishuEncryptKey !== "" ||
+    clearFeishuVerificationToken ||
+    clearFeishuEncryptKey;
+  const input = () => ({
+    ...form,
+    ...(secret ? { clientSecret: secret } : {}),
+    ...(clearFeishuVerificationToken
+      ? { feishuVerificationToken: "" }
+      : feishuVerificationToken
+        ? { feishuVerificationToken }
+        : {}),
+    ...(clearFeishuEncryptKey
+      ? { feishuEncryptKey: "" }
+      : feishuEncryptKey
+        ? { feishuEncryptKey }
+        : {}),
+  });
   const off = !form.enabled;
   const roleOptions = (roles.data ?? []).map((r) => ({ value: String(r.id), label: L.role(r) }));
   const roleName = (id: number) => {
@@ -81,6 +114,10 @@ export default function OidcSettings() {
     setSaved(r.value);
     setForm(configOf(r.value));
     setSecret("");
+    setFeishuVerificationToken("");
+    setFeishuEncryptKey("");
+    setClearFeishuVerificationToken(false);
+    setClearFeishuEncryptKey(false);
     notify(t("oidcAdmin.saved"));
   };
 
@@ -229,13 +266,87 @@ export default function OidcSettings() {
             <ToggleRow label={t("oidcAdmin.feishu.notify")} desc={t("oidcAdmin.feishu.notifyDesc")} checked={!!form.feishuNotify} onChange={(v) => set({ feishuNotify: v })} />
             <ToggleRow label={t("oidcAdmin.feishu.notifyActions")} desc={t("oidcAdmin.feishu.notifyActionsDesc")} checked={!!form.feishuNotifyActions} onChange={(v) => set({ feishuNotifyActions: v })} />
             {form.feishuNotifyActions && (
-              <Field label={t("oidcAdmin.feishu.verificationToken")} hint={t("oidcAdmin.feishu.verificationTokenHint")}>
-                <input className={cx(inputCls, "font-mono")} autoComplete="off" value={form.feishuVerificationToken ?? ""} onChange={(e) => set({ feishuVerificationToken: e.target.value })} />
+              <Field
+                label={t("oidcAdmin.feishu.verificationToken")}
+                hint={
+                  clearFeishuVerificationToken
+                    ? t("oidcAdmin.feishu.willClearSecretHint")
+                    : saved.feishuVerificationTokenSet && feishuVerificationToken === ""
+                      ? t("oidcAdmin.feishu.encryptKeySetHint")
+                      : t("oidcAdmin.feishu.verificationTokenHint")
+                }
+              >
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <PasswordInput
+                      label={t("oidcAdmin.feishu.verificationToken")}
+                      className={cx(inputCls, "font-mono")}
+                      autoComplete="new-password"
+                      disabled={clearFeishuVerificationToken}
+                      value={feishuVerificationToken}
+                      placeholder={saved.feishuVerificationTokenSet && !clearFeishuVerificationToken ? "••••••••" : ""}
+                      onChange={(e) => {
+                        setFeishuVerificationToken(e.target.value);
+                        if (e.target.value) setClearFeishuVerificationToken(false);
+                      }}
+                    />
+                  </div>
+                  {saved.feishuVerificationTokenSet && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setClearFeishuVerificationToken((v) => !v);
+                        setFeishuVerificationToken("");
+                      }}
+                    >
+                      {clearFeishuVerificationToken ? t("oidcAdmin.feishu.undoClearSecret") : t("oidcAdmin.feishu.clearSavedSecret")}
+                    </Button>
+                  )}
+                </div>
               </Field>
             )}
             {form.feishuNotifyActions && (
-              <Field label={t("oidcAdmin.feishu.encryptKey")} hint={form.feishuEncryptKeySet && form.feishuEncryptKey === undefined ? t("oidcAdmin.feishu.encryptKeySetHint") : t("oidcAdmin.feishu.encryptKeyHint")}>
-                <input className={cx(inputCls, "font-mono")} type="password" autoComplete="new-password" value={form.feishuEncryptKey ?? ""} placeholder={form.feishuEncryptKeySet ? "••••••••" : ""} onChange={(e) => set({ feishuEncryptKey: e.target.value })} />
+              <Field
+                label={t("oidcAdmin.feishu.encryptKey")}
+                hint={
+                  clearFeishuEncryptKey
+                    ? t("oidcAdmin.feishu.willClearSecretHint")
+                    : saved.feishuEncryptKeySet && feishuEncryptKey === ""
+                      ? t("oidcAdmin.feishu.encryptKeySetHint")
+                      : t("oidcAdmin.feishu.encryptKeyHint")
+                }
+              >
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <PasswordInput
+                      label={t("oidcAdmin.feishu.encryptKey")}
+                      className={cx(inputCls, "font-mono")}
+                      autoComplete="new-password"
+                      disabled={clearFeishuEncryptKey}
+                      value={feishuEncryptKey}
+                      placeholder={saved.feishuEncryptKeySet && !clearFeishuEncryptKey ? "••••••••" : ""}
+                      onChange={(e) => {
+                        setFeishuEncryptKey(e.target.value);
+                        if (e.target.value) setClearFeishuEncryptKey(false);
+                      }}
+                    />
+                  </div>
+                  {saved.feishuEncryptKeySet && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setClearFeishuEncryptKey((v) => !v);
+                        setFeishuEncryptKey("");
+                      }}
+                    >
+                      {clearFeishuEncryptKey ? t("oidcAdmin.feishu.undoClearSecret") : t("oidcAdmin.feishu.clearSavedSecret")}
+                    </Button>
+                  )}
+                </div>
               </Field>
             )}
             <Field label={t("oidcAdmin.feishu.workspaceNext")} hint={t("oidcAdmin.feishu.workspaceNextHint")}>

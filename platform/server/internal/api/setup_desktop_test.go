@@ -122,4 +122,79 @@ exit 1`+"\n")
 	if !strings.Contains(string(output), "请先打开一次 Agent 再完全退出，然后重新运行本命令") {
 		t.Fatalf("缺 profile 提示不对：%s", output)
 	}
+
+	// DSH-Neigong.app 默认使用 $HOME/.dsh-neigong，不触碰原版 $HOME/.dsh
+	neigongApp := filepath.Join(root, "DSH-Neigong.app")
+	writeFakeExecutable(t, filepath.Join(neigongApp, "Contents/Resources/runtime/cli/bin/dsh"), `printf 'neigong-dsh %s\n' "$*" >> "$FAKE_LOG"`+"\n")
+	writeFakeExecutable(t, filepath.Join(neigongApp, "Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node"), `printf 'neigong-node %s\n' "$*" >> "$FAKE_LOG"`+"\n")
+	neigongHome := filepath.Join(root, "neigong-home")
+	if err := os.MkdirAll(filepath.Join(neigongHome, ".dsh-neigong", "profiles", "desktop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(neigongHome, ".dsh", "profiles", "desktop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	origDshNpmrc := filepath.Join(neigongHome, ".dsh", "profiles", "desktop", ".npmrc")
+	if err := os.WriteFile(origDshNpmrc, []byte("registry=https://upstream.example/npm/\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	neigongPgrep := filepath.Join(root, "neigong-pgrep.done")
+	if err := os.WriteFile(neigongPgrep, []byte("2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.Command("sh", scriptPath, "--token", "ent_at_neigong_test")
+	cmd.Env = []string{"HOME=" + neigongHome, "DSH_DESKTOP_APP=" + neigongApp, "PATH=" + bin + ":/usr/bin:/bin", "FAKE_LOG=" + log, "FAKE_PGREP_DONE=" + neigongPgrep}
+	output, err = cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("DSH-Neigong Desktop 脚本执行失败：%v\n%s", err, output)
+	}
+	neigongNpmrc, err := os.ReadFile(filepath.Join(neigongHome, ".dsh-neigong", "profiles", "desktop", ".npmrc"))
+	if err != nil || !strings.Contains(string(neigongNpmrc), "ent_at_neigong_test") {
+		t.Fatalf("DSH-Neigong profile .npmrc 应写入 ~/.dsh-neigong：%q %v", neigongNpmrc, err)
+	}
+	untouched, err := os.ReadFile(origDshNpmrc)
+	if err != nil || string(untouched) != "registry=https://upstream.example/npm/\n" {
+		t.Fatalf("原版 ~/.dsh 不应被 DSH-Neigong 接入脚本修改：%q %v", untouched, err)
+	}
+
+	// DSH-Neigong.app 在无 --token 的浏览器设备登录分支也必须把 DSH_HOME 导出为 ~/.dsh-neigong，
+	// 确保 setupDeviceJS 把 token.pending 写入 ~/.dsh-neigong/dsh-ent/token.pending 而不触碰 ~/.dsh
+	deviceHome := filepath.Join(root, "neigong-device-home")
+	if err := os.MkdirAll(filepath.Join(deviceHome, ".dsh-neigong", "profiles", "desktop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(deviceHome, ".dsh", "profiles", "desktop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	deviceApp := filepath.Join(root, "device-app", "DSH-Neigong.app")
+	writeFakeExecutable(t, filepath.Join(deviceApp, "Contents/Resources/runtime/cli/bin/dsh"), `printf 'device-dsh DSH_HOME=%s %s\n' "$DSH_HOME" "$*" >> "$FAKE_LOG"`+"\n")
+	writeFakeExecutable(t, filepath.Join(deviceApp, "Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node"), `mkdir -p "$DSH_HOME/dsh-ent" && printf 'ent_at_device_neigong\n' > "$DSH_HOME/dsh-ent/token.pending"`+"\n")
+	devicePgrep := filepath.Join(root, "neigong-device-pgrep.done")
+	if err := os.WriteFile(devicePgrep, []byte("2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.Command("sh", scriptPath)
+	cmd.Env = []string{
+		"HOME=" + deviceHome,
+		"DSH_DESKTOP_APP=" + deviceApp,
+		"DSH_NEIGONG_SETUP_INTERACTIVE=1",
+		"PATH=" + bin + ":/usr/bin:/bin",
+		"FAKE_LOG=" + log,
+		"FAKE_PGREP_DONE=" + devicePgrep,
+	}
+	output, err = cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("DSH-Neigong 设备登录脚本执行失败：%v\n%s", err, output)
+	}
+	pendingPath := filepath.Join(deviceHome, ".dsh-neigong", "dsh-ent", "token.pending")
+	pendingBytes, err := os.ReadFile(pendingPath)
+	if err != nil || strings.TrimSpace(string(pendingBytes)) != "ent_at_device_neigong" {
+		t.Fatalf("token.pending 应写入 ~/.dsh-neigong/dsh-ent/token.pending：%q %v", pendingBytes, err)
+	}
+	if pInfo, err := os.Stat(pendingPath); err != nil || pInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("token.pending 权限应为 600：%v %v", pInfo, err)
+	}
+	if _, err := os.Stat(filepath.Join(deviceHome, ".dsh", "dsh-ent")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("原版 ~/.dsh 不应被设备登录脚本创建 dsh-ent 目录：%v", err)
+	}
 }

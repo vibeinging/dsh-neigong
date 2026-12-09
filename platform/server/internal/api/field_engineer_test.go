@@ -24,14 +24,14 @@ func TestFieldEngineerCapabilityGateAndMultiProtocolConnect(t *testing.T) {
 	code, whoRaw, _ := empCli.do("GET", "/api/agent/whoami", nil, nil)
 	expect(t, "普通员工 whoami", code, 200, whoRaw)
 	var empWho struct {
-		CanConnect           bool `json:"can_connect"`
-		CanDevelopExtensions bool `json:"can_develop_extensions"`
-		CanPublishApps       bool `json:"can_publish_apps"`
+		CanConnect     bool `json:"can_connect"`
+		CanCreative    bool `json:"can_creative"`
+		CanPublishApps bool `json:"can_publish_apps"`
 	}
 	if err := json.Unmarshal(whoRaw, &empWho); err != nil {
 		t.Fatalf("decode emp whoami: %v", err)
 	}
-	if empWho.CanConnect || empWho.CanDevelopExtensions {
+	if empWho.CanConnect || empWho.CanCreative {
 		t.Fatalf("普通员工不应开放实施团队标记: %+v", empWho)
 	}
 	if slices.Contains(empCli.catalog().skillNames(), "ent-field-engineer") {
@@ -41,7 +41,7 @@ func TestFieldEngineerCapabilityGateAndMultiProtocolConnect(t *testing.T) {
 		t.Fatalf("普通员工读取 ent-field-engineer 应为 404，实际 %d", sCode)
 	}
 
-	// 2. 实施研发工程师：赋予 ConnectionsManage + ExtensionsDevelop + RegistryPublish
+	// 2. 实施研发工程师：赋予 ConnectionsManage + CreativeUse + RegistryPublish
 	code, body := f.admin.do("POST", "/api/admin/roles", map[string]any{
 		"code": "field-eng",
 		"name": "现场实施工程师",
@@ -51,7 +51,7 @@ func TestFieldEngineerCapabilityGateAndMultiProtocolConnect(t *testing.T) {
 			rbac.RegistryUse,
 			rbac.RegistryPublish,
 			rbac.ConnectionsManage,
-			rbac.ExtensionsDevelop,
+			rbac.CreativeUse,
 		},
 	}, nil)
 	expect(t, "新建实施工程师角色", code, 201, body)
@@ -68,15 +68,15 @@ func TestFieldEngineerCapabilityGateAndMultiProtocolConnect(t *testing.T) {
 	code, whoRaw, _ = engCli.do("GET", "/api/agent/whoami", nil, nil)
 	expect(t, "工程师 whoami", code, 200, whoRaw)
 	var engWho struct {
-		CanConnect           bool `json:"can_connect"`
-		CanDevelopExtensions bool `json:"can_develop_extensions"`
-		CanPublishApps       bool `json:"can_publish_apps"`
+		CanConnect     bool `json:"can_connect"`
+		CanCreative    bool `json:"can_creative"`
+		CanPublishApps bool `json:"can_publish_apps"`
 	}
 	if err := json.Unmarshal(whoRaw, &engWho); err != nil {
 		t.Fatalf("decode eng whoami: %v", err)
 	}
-	if !engWho.CanConnect || !engWho.CanDevelopExtensions || !engWho.CanPublishApps {
-		t.Fatalf("实施工程师 whoami 应开启连接/扩展/发布能力: %+v", engWho)
+	if !engWho.CanConnect || !engWho.CanCreative || !engWho.CanPublishApps {
+		t.Fatalf("实施工程师 whoami 应开启连接/创造/发布能力: %+v", engWho)
 	}
 	if !slices.Contains(engCli.catalog().skillNames(), "ent-field-engineer") {
 		t.Fatalf("实施工程师应可见 ent-field-engineer 技能: %v", engCli.catalog().skillNames())

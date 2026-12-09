@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -46,8 +47,9 @@ func subset(actor *rbac.Access, perms []string) bool {
 	return true
 }
 
-// outranks：actor 是超级管理员，或目标不是超级管理员且权限是 actor 的子集。
-// 用来阻止低权限管理员禁用、重置或改动比自己权限大的人。
+// outranks：actor 是超级管理员，或目标不是超级管理员且管理类权限是 actor 的子集。
+// 仅比对 rbac.IsAdminPerm 权限点，避免员工获授功能权限（如 creative.use、registry.publish）后
+// 反过来锁死没有对应功能权限的 HR/SCIM 管理员。
 func outranks(actor, target *rbac.Access) bool {
 	if actor.Super {
 		return true
@@ -55,7 +57,10 @@ func outranks(actor, target *rbac.Access) bool {
 	if target.Super {
 		return false
 	}
-	for p := range target.Perms {
+	for p, on := range target.Perms {
+		if !on || !rbac.IsAdminPerm(p) {
+			continue
+		}
 		if !actor.Perms[p] {
 			return false
 		}
@@ -361,6 +366,24 @@ func (s *Server) handleUpdateRole(w http.ResponseWriter, r *http.Request) {
 		perms, ok := s.validPermissions(w, r, *req.Permissions)
 		if !ok {
 			return
+		}
+		if len(addedAdminPerms(role.Permissions, perms)) > 0 {
+			policy := s.adminPolicy(r.Context())
+			if policy.NoSelfGrant && slices.Contains(actor.RoleIDs, role.ID) {
+				writeErr(w, http.StatusForbidden, "不能给自己持有的角色新增管理权限点")
+				return
+			}
+			if policy.dual(DualRolesAssign) {
+				held, err := s.roleHeldOrMapped(r.Context(), role.ID)
+				if err != nil {
+					s.internalErr(w, r, err)
+					return
+				}
+				if held {
+					writeErr(w, http.StatusConflict, "开了双人批准：该角色已有人持有或被目录组映射引用，不能直接新增管理权限点")
+					return
+				}
+			}
 		}
 		p.Permissions = perms
 	}

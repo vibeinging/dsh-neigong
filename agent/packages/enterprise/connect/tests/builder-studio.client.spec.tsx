@@ -115,7 +115,7 @@ describe('Option A: Native Creative Mode conversation integration', () => {
       busy: false,
       failed: false,
       data: {
-        me: { user_id: 1, owner: 'o-emp', username: '普通员工', department: '市场', token_prefix: 'ent_', can_connect: false, can_develop_extensions: false },
+        me: { user_id: 1, owner: 'o-emp', username: '普通员工', department: '市场', token_prefix: 'ent_', can_connect: false },
         models: ['deepseek-chat'],
         version: '1.0.14',
       },
@@ -441,7 +441,7 @@ describe('Option A: Native Creative Mode conversation integration', () => {
       busy: false,
       failed: false,
       data: {
-        me: { user_id: 1, owner: 'owner-A', username: '用户A', department: '市场', token_prefix: 'ent_', can_connect: true, can_develop_extensions: false },
+        me: { user_id: 1, owner: 'owner-A', username: '用户A', department: '市场', token_prefix: 'ent_', can_connect: true },
         models: ['deepseek-chat'],
         version: '1.0.14',
       },
@@ -576,7 +576,7 @@ describe('Option A: Native Creative Mode conversation integration', () => {
       busy: false,
       failed: false,
       data: {
-        me: { user_id: 1, owner: 'owner-A', username: '用户A', department: '市场', token_prefix: 'ent_', can_connect: true, can_develop_extensions: false },
+        me: { user_id: 1, owner: 'owner-A', username: '用户A', department: '市场', token_prefix: 'ent_', can_connect: true },
         models: ['deepseek-chat'],
         version: '1.0.15',
       },
@@ -599,7 +599,7 @@ describe('Option A: Native Creative Mode conversation integration', () => {
       busy: false,
       failed: false,
       data: {
-        me: { user_id: 2, owner: 'owner-B', username: '用户B', department: '研发', token_prefix: 'ent_', can_connect: true, can_develop_extensions: false },
+        me: { user_id: 2, owner: 'owner-B', username: '用户B', department: '研发', token_prefix: 'ent_', can_connect: true },
         models: ['deepseek-chat'],
         version: '1.0.15',
       },

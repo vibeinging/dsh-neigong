@@ -60,8 +60,10 @@ type ChangePreview struct {
 	Members         []ChangeMember        `json:"members"`
 	Apps            []ChangeApp           `json:"apps"`
 	InviteIDs       []int64               `json:"invite_ids"`
-	DelegationCount int                   `json:"delegation_count,omitempty"`
-	Token           string                `json:"token,omitempty"`
+	DelegationCount   int                   `json:"delegation_count,omitempty"`
+	FeatureGrantCount int                   `json:"feature_grant_count,omitempty"`
+	ScopedAdminCount  int                   `json:"scoped_admin_count,omitempty"`
+	Token             string                `json:"token,omitempty"`
 	ExpiresAt       *time.Time            `json:"expires_at,omitempty"`
 }
 type changeTree map[int64]Department
@@ -205,6 +207,12 @@ func buildChange(ctx context.Context, tx *sql.Tx, source int64, req DepartmentCh
 			return nil, err
 		}
 		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM org_review_delegations WHERE department_id=$1", source).Scan(&preview.DelegationCount); err != nil {
+			return nil, err
+		}
+		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM active_feature_grants WHERE (target_type='department' AND target_id=$1) OR (bound_scope_type='department' AND bound_scope_id=$1)", source).Scan(&preview.FeatureGrantCount); err != nil {
+			return nil, err
+		}
+		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM active_scoped_admin_grants WHERE scope_type='department' AND scope_id=$1", source).Scan(&preview.ScopedAdminCount); err != nil {
 			return nil, err
 		}
 		inviteRows, err := tx.QueryContext(ctx, "SELECT id FROM invites WHERE preset_department_id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now()) AND (max_uses<=0 OR used_count<max_uses) ORDER BY id", source)
@@ -398,7 +406,11 @@ func (s *Store) PreviewDepartmentChange(ctx context.Context, source, actor int64
 		return nil, err
 	}
 	pre.ExpiresAt = &until
-	return pre, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	s.invalidateFeatureCache()
+	return pre, nil
 }
 
 func changeLockError(err error) error {
@@ -623,7 +635,11 @@ func (s *Store) ApplyDepartmentChange(ctx context.Context, source, actor int64, 
 	if _, err = tx.ExecContext(ctx, "DELETE FROM department_change_previews WHERE token=$1", token); err != nil {
 		return nil, err
 	}
-	return pre, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	s.invalidateFeatureCache()
+	return pre, nil
 }
 
 type DepartmentChangeHistory struct {

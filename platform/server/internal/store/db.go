@@ -27,7 +27,8 @@ var ErrNotFound = errors.New("not found")
 type Store struct {
 	db *sql.DB
 	// 超级管理员被关掉了（docs/access-control.md §3.1）：UserAccess 里 Super 永远是 false
-	superOff atomic.Bool
+	superOff     atomic.Bool
+	featureCache featurePolicyCache
 }
 
 // SetSuperDisabled 打开或关掉「超级管理员」这个内置角色。

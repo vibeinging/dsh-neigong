@@ -28,6 +28,8 @@ const cliUsage = `用法：
   dsh-neigong extension report <目录|地址>      生成给管理员看的交付说明（Markdown）
   dsh-neigong config export|plan|test|apply|explain|simulate …
                                          把权限配置（角色、字段、访问规则）当文件来改，见 dsh-neigong config help
+  dsh-neigong agent push [--server 地址] [--token 令牌] <文件或目录>...
+                                         推送离线客户端安装包（.zip / .dmg / .exe / .msi）到内功台分发中心
   dsh-neigong admin recover                   在服务器上生成一个 1 小时有效的恢复账号（把自己锁在外面时用）
   dsh-neigong schema list [--json]            列出规格
   dsh-neigong schema get <名字>                打印一份规格（manifest：清单；errors：检查项）
@@ -51,6 +53,8 @@ func runCLI(args []string, stdout, stderr io.Writer) (handled bool, code int) {
 		return true, cliSchema(args[1:], stdout, stderr)
 	case "config":
 		return true, cliConfig(args[1:], stdout, stderr)
+	case "agent", "dsh":
+		return true, cliAgentPush(args[1:], stdout, stderr)
 	case "admin":
 		return true, cliAdmin(args[1:], stdout, stderr)
 	}

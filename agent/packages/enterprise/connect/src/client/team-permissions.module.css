@@ -1,0 +1,364 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.dialog {
+  width: min(560px, 100%);
+  max-height: 86vh;
+  overflow: auto;
+  border-radius: 14px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.28));
+  background: var(--background, #ffffff);
+  color: var(--foreground, #0f172a);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dialogHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dialogTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.dialogDesc {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted-foreground, #64748b);
+  line-height: 1.5;
+}
+
+.fieldGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+}
+
+.fieldLabel {
+  font-weight: 500;
+  color: var(--foreground, #0f172a);
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.35));
+  background: var(--background, #ffffff);
+  color: var(--foreground, #0f172a);
+  padding: 7px 10px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.notice {
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  background: rgba(59, 130, 246, 0.08);
+  color: var(--foreground, #1e293b);
+}
+
+.error {
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+}
+
+/* ---- In-App Team Permission Console ---- */
+
+.page {
+  height: 100%;
+  overflow: auto;
+  padding: 20px 24px 36px;
+  box-sizing: border-box;
+  color: var(--foreground, #0f172a);
+}
+
+.inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted-foreground, #64748b);
+}
+
+.scopeBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scopeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.35));
+  background: var(--background, #ffffff);
+  color: var(--foreground, #0f172a);
+  padding: 6px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.scopeChip[data-active='true'] {
+  border-color: var(--primary, #2563eb);
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--primary, #1d4ed8);
+  font-weight: 600;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--foreground, #334155);
+}
+
+.badgeAllow {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+.badgeDeny {
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+}
+
+.badgeWarn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+  padding-bottom: 8px;
+}
+
+.tabBtn {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-foreground, #64748b);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tabBtn[data-active='true'] {
+  background: var(--muted, rgba(148, 163, 184, 0.14));
+  color: var(--foreground, #0f172a);
+  font-weight: 600;
+}
+
+.card {
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.26));
+  background: var(--card, var(--background, #ffffff));
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cardHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.formRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th,
+.table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border, rgba(148, 163, 184, 0.18));
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground, #64748b);
+}
+
+.memberName {
+  font-weight: 600;
+}
+
+.memberSub {
+  font-size: 11.5px;
+  color: var(--muted-foreground, #64748b);
+}
+
+.featureCell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.smallBtn {
+  border-radius: 6px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.35));
+  background: var(--background, #ffffff);
+  color: var(--foreground, #0f172a);
+  padding: 3px 8px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.smallBtn:hover:not(:disabled) {
+  background: var(--muted, rgba(148, 163, 184, 0.14));
+}
+
+.smallBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.listItem {
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.22));
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gateBox {
+  margin: 14px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gateTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.gateText {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted-foreground, #475569);
+}
+
+.empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted-foreground, #64748b);
+}

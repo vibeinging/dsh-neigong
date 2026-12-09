@@ -20,7 +20,7 @@ func TestAppAuthoringAndLegacyProbeE2E(t *testing.T) {
 	f := newPrincipalFixture(t)
 	type obj = map[string]any
 
-	// 1. 建部门与角色：研发（有 extensions.develop + registry.publish）、审核人、普通业务员工（无 extensions.develop）
+	// 1. 建部门与角色：研发（有 creative.use + registry.publish）、审核人、普通业务员工（无 creative.use）
 	code, body := f.admin.do("POST", "/api/admin/org/departments", obj{"name": "财务共享中心"}, nil)
 	expect(t, "建部门", code, 201, body)
 	deptID := int64(decodeAs[struct{ ID int64 }](t, body).ID)
@@ -28,7 +28,7 @@ func TestAppAuthoringAndLegacyProbeE2E(t *testing.T) {
 	code, body = f.admin.do("POST", "/api/admin/roles", obj{
 		"code":        "ext-app-builder",
 		"name":        "扩展与应用研发",
-		"permissions": []string{rbac.PortalView, rbac.LLMUse, rbac.RegistryPublish, rbac.ExtensionsDevelop},
+		"permissions": []string{rbac.PortalView, rbac.LLMUse, rbac.RegistryPublish, rbac.CreativeUse},
 	}, nil)
 	expect(t, "建研发角色", code, 201, body)
 	devRoleID := decodeAs[struct{ ID int64 }](t, body).ID
