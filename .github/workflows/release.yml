@@ -20,7 +20,8 @@ env:
 
 jobs:
   binaries:
-    name: Build single-file binaries & deploy kit
+    name: Build single-file binaries, deploy kit & publish GitHub Release
+    needs: [docker]
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
@@ -106,12 +107,90 @@ jobs:
             cat SHA256SUMS.txt
           )
 
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-assets
-          path: release-out/*
-          if-no-files-found: error
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<EOF
+          # 内功台 DSH Neigong ${VERSION}
+
+          企业私有化 AI 智能体系统——零改源码接入传统 ERP / 费控 / CRM / OA，单二进制纯离线可部署，数据与密钥不出内网。
+
+          ## 核心更新亮点（${VERSION}）
+
+          - **创造模式（人人可召唤的 AI 开发团队）**：纯对话自动路由看屏勘测、老系统连接装配与微应用新建/升级，附右侧实时交付物画布。
+          - **多维功能权限开关 & 一级权限下放**：黑白名单管控创造模式与发布权限，支持下放部门/项目负责人在客户端内「团队权限管理」自助审批开通（免进重后台，调岗自动收权）。
+          - **内网桌面端分发推送 & 30 天版本看板**：新增 \`dsh-neigong agent push\` 一键推送内网客户端更新（SHA-512 校验）与后台 30 天设备版本分布监控。
+          - **与原版 DSH 完全隔离同机并存**：桌面端独立运行目录 \`~/.dsh-neigong\`、独立应用包标识与 \`dsh-neigong://\` 协议，与原版 \`DeepSeek Harness\`（\`~/.dsh\`）零冲突并存。
+          - **出站防 SSRF 安全护栏**：内置 \`netguard\` 全面拦截高危内网地址探测。
+
+          ## 30 秒快速启动（Docker Compose · 无需克隆源码与本地编译）
+
+          \`\`\`bash
+          curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/download/${VERSION}/dsh-neigong-deploy-compose.tar.gz | tar xz
+          cd dsh-neigong-deploy && ./install.sh pg
+          \`\`\`
+
+          预构建多架构镜像（\`linux/amd64\` + \`linux/arm64\`）：
+          \`\`\`bash
+          docker pull ghcr.io/vibeinging/dsh-neigong:${VERSION}
+          # 或最新版
+          docker pull ghcr.io/vibeinging/dsh-neigong:latest
+          \`\`\`
+
+          ## 单文件 Go 二进制（零运行时依赖 · 适合纯离线内网 / systemd）
+
+          \`\`\`bash
+          # Linux amd64（另有 linux-arm64 / darwin-arm64 / darwin-amd64）
+          curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/download/${VERSION}/dsh-neigong-linux-amd64.tar.gz | tar xz
+          export DSH_NEIGONG_DSN='postgres://dsh_ent:password@127.0.0.1:5432/dsh_ent?sslmode=disable'
+          export DSH_NEIGONG_SECRET_KEY="\$(openssl rand -base64 32)"
+          ./dsh-neigong
+          \`\`\`
+
+          ## 桌面客户端（macOS / Windows · 预置体验版 + 纯净企业标准版）
+
+          提供 **预置体验版**（内置 \`https://neigong.mediaprogram.cn\`，体验口令自动开通独立账号体验 6 大样板间，随时可切回自部署服务端）与 **纯净企业标准版**（零外部预设，专供自部署内网）：
+
+          - **✨ 预置体验版**：\`DSH-Neigong-Demo-mac-arm64.dmg\` / \`DSH-Neigong-Demo-mac-x64.dmg\` / \`DSH-Neigong-Demo-win-x64-setup.exe\`
+          - **🏢 纯净企业标准版**：\`DSH-Neigong-mac-arm64.dmg\` / \`DSH-Neigong-mac-x64.dmg\` / \`DSH-Neigong-win-x64-setup.exe\`
+          - 校验清单：\`SHA256SUMS-desktop.txt\`（由 \`Release Desktop Apps\` 并行构建并自动附加至本 Release）
+          - **独立隔离目录**：运行于 \`~/.dsh-neigong\` 与 \`dsh-neigong://\`，与原版 DSH（\`~/.dsh\`）同机并存零冲突。
+
+          > 开源构建未附带商业代码签名证书：macOS 首次打开请右键应用选择「打开」（或 \`xattr -cr /Applications/DSH-Neigong.app\`）；Windows 如遇 SmartScreen 提示，点击「更多信息 → 仍要运行」。
+
+          ## 本次发布产物
+
+          - \`dsh-neigong-deploy-compose.tar.gz\` — 独立 Docker Compose 部署套件（含 \`compose.yml\` / \`compose.pg.yml\` / \`install.sh\` / \`systemd/\`）
+          - \`dsh-neigong-linux-amd64.tar.gz\` / \`dsh-neigong-linux-arm64.tar.gz\` — Linux 单文件静态二进制（内嵌管理台前端、企业接入插件与 L3 官方探针）
+          - \`dsh-neigong-darwin-arm64.tar.gz\` / \`dsh-neigong-darwin-amd64.tar.gz\` — macOS 单文件二进制
+          - \`dsh-neigong-legacy-probe-0.1.0.tgz\` — 官方 L3 无文档老系统离线勘测插件包（服务端二进制也已内置，纯离线环境可直接上架）
+          - \`SHA256SUMS.txt\` — 全部产物 SHA-256 校验清单
+
+          ---
+
+          - 🌐 在线交互官网：https://vibeinging.github.io/dsh-neigong/
+          - 📖 部署文档：https://github.com/vibeinging/dsh-neigong/blob/main/platform/deploy/README.md
+          - 💬 开源交流群与讨论区：https://github.com/vibeinging/dsh-neigong#交流群与反馈联系
+          EOF
+
+          PRERELEASE_FLAG=""
+          if [[ "$VERSION" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release edit "$VERSION" --notes-file release-notes.md $PRERELEASE_FLAG
+            gh release upload "$VERSION" release-out/* --clobber
+          else
+            gh release create "$VERSION" release-out/* \
+              --title "DSH Neigong ${VERSION}" \
+              --notes-file release-notes.md \
+              $PRERELEASE_FLAG
+          fi
 
   docker:
     name: Build & push multi-arch Docker image (GHCR)
@@ -176,99 +255,3 @@ jobs:
             VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-  release:
-    name: Publish GitHub Release
-    needs: [binaries, docker]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download release artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: release-assets
-          path: release-out
-
-      - name: Create or update GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.binaries.outputs.version }}
-        run: |
-          set -euo pipefail
-          cat > release-notes.md <<EOF
-          # 内功台 DSH Neigong ${VERSION}
-
-          企业私有化 AI 智能体系统——零改源码接入传统 ERP / 费控 / CRM / OA，单二进制纯离线可部署，数据与密钥不出内网。
-
-          ## 核心更新亮点（${VERSION}）
-
-          - **创造模式（人人可召唤的 AI 开发团队）**：纯对话自动路由看屏勘测、老系统连接装配与微应用新建/升级，附右侧实时交付物画布。
-          - **多维功能权限开关 & 一级权限下放**：黑白名单管控创造模式与发布权限，支持下放部门/项目负责人在客户端内「团队权限管理」自助审批开通（免进重后台，调岗自动收权）。
-          - **内网桌面端分发推送 & 30 天版本看板**：新增 \`dsh-neigong agent push\` 一键推送内网客户端更新（SHA-512 校验）与后台 30 天设备版本分布监控。
-          - **与原版 DSH 完全隔离同机并存**：桌面端独立运行目录 \`~/.dsh-neigong\`、独立应用包标识与 \`dsh-neigong://\` 协议，与原版 \`DeepSeek Harness\`（\`~/.dsh\`）零冲突并存。
-          - **出站防 SSRF 安全护栏**：内置 \`netguard\` 全面拦截高危内网地址探测。
-
-          ## 30 秒快速启动（Docker Compose · 无需克隆源码与本地编译）
-
-          \`\`\`bash
-          curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/download/${VERSION}/dsh-neigong-deploy-compose.tar.gz | tar xz
-          cd dsh-neigong-deploy && ./install.sh pg
-          \`\`\`
-
-          预构建多架构镜像（\`linux/amd64\` + \`linux/arm64\`）：
-          \`\`\`bash
-          docker pull ghcr.io/vibeinging/dsh-neigong:${VERSION}
-          # 或最新版
-          docker pull ghcr.io/vibeinging/dsh-neigong:latest
-          \`\`\`
-
-          ## 单文件 Go 二进制（零运行时依赖 · 适合纯离线内网 / systemd）
-
-          \`\`\`bash
-          # Linux amd64（另有 linux-arm64 / darwin-arm64 / darwin-amd64）
-          curl -fsSL https://github.com/vibeinging/dsh-neigong/releases/download/${VERSION}/dsh-neigong-linux-amd64.tar.gz | tar xz
-          export DSH_NEIGONG_DSN='postgres://dsh_ent:password@127.0.0.1:5432/dsh_ent?sslmode=disable'
-          export DSH_NEIGONG_SECRET_KEY="\$(openssl rand -base64 32)"
-          ./dsh-neigong
-          \`\`\`
-
-          ## 桌面客户端（macOS / Windows · 预置体验版 + 纯净企业标准版）
-
-          提供 **预置体验版**（内置 \`https://neigong.mediaprogram.cn\`，体验口令自动开通独立账号体验 6 大样板间，随时可切回自部署服务端）与 **纯净企业标准版**（零外部预设，专供自部署内网）：
-
-          - **✨ 预置体验版**：\`DSH-Neigong-Demo-mac-arm64.dmg\` / \`DSH-Neigong-Demo-mac-x64.dmg\` / \`DSH-Neigong-Demo-win-x64-setup.exe\`
-          - **🏢 纯净企业标准版**：\`DSH-Neigong-mac-arm64.dmg\` / \`DSH-Neigong-mac-x64.dmg\` / \`DSH-Neigong-win-x64-setup.exe\`
-          - 校验清单：\`SHA256SUMS-desktop.txt\`（由 \`Release Desktop Apps\` 并行构建并自动附加至本 Release）
-          - **独立隔离目录**：运行于 \`~/.dsh-neigong\` 与 \`dsh-neigong://\`，与原版 DSH（\`~/.dsh\`）同机并存零冲突。
-
-          > 开源构建未附带商业代码签名证书：macOS 首次打开请右键应用选择「打开」（或 `xattr -cr /Applications/DSH-Neigong.app`）；Windows 如遇 SmartScreen 提示，点击「更多信息 → 仍要运行」。
-
-          ## 本次发布产物
-
-          - \`dsh-neigong-deploy-compose.tar.gz\` — 独立 Docker Compose 部署套件（含 \`compose.yml\` / \`compose.pg.yml\` / \`install.sh\` / \`systemd/\`）
-          - \`dsh-neigong-linux-amd64.tar.gz\` / \`dsh-neigong-linux-arm64.tar.gz\` — Linux 单文件静态二进制（内嵌管理台前端、企业接入插件与 L3 官方探针）
-          - \`dsh-neigong-darwin-arm64.tar.gz\` / \`dsh-neigong-darwin-amd64.tar.gz\` — macOS 单文件二进制
-          - \`dsh-neigong-legacy-probe-0.1.0.tgz\` — 官方 L3 无文档老系统离线勘测插件包（服务端二进制也已内置，纯离线环境可直接上架）
-          - \`SHA256SUMS.txt\` — 全部产物 SHA-256 校验清单
-
-          ---
-
-          - 🌐 在线交互官网：https://vibeinging.github.io/dsh-neigong/
-          - 📖 部署文档：https://github.com/vibeinging/dsh-neigong/blob/main/platform/deploy/README.md
-          - 💬 开源交流群与讨论区：https://github.com/vibeinging/dsh-neigong#交流群与联系作者
-          EOF
-
-          PRERELEASE_FLAG=""
-          if [[ "$VERSION" == *-* ]]; then
-            PRERELEASE_FLAG="--prerelease"
-          fi
-
-          if gh release view "$VERSION" >/dev/null 2>&1; then
-            gh release edit "$VERSION" --notes-file release-notes.md $PRERELEASE_FLAG
-            gh release upload "$VERSION" release-out/* --clobber
-          else
-            gh release create "$VERSION" release-out/* \
-              --title "DSH Neigong ${VERSION}" \
-              --notes-file release-notes.md \
-              $PRERELEASE_FLAG
-          fi

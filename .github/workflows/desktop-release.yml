@@ -27,8 +27,67 @@ permissions:
   actions: read
 
 jobs:
+  prepare-release:
+    name: Ensure GitHub Release Exists
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.reuse_run_id == '' }}
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="${{ inputs.tag }}"
+          else
+            tag="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure GitHub Release exists before parallel uploads
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          DEMO_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.demo_server_url || 'https://neigong.mediaprogram.cn' }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists."
+            exit 0
+          fi
+          cat > desktop-notes.md <<EOF
+          # 内功台 DSH Neigong 桌面客户端 (${TAG})
+
+          ## 开箱体验 Demo 版（默认自动登录，内置 6 大精品场景应用）
+          预置连接 \`${DEMO_URL}\`，打开即自动登录并直达「我的工作台」，内置 **采购风控与补货决策台（直连 NocoDB + 内嵌原库）**、**研发值班与变更排障台（直连 Gitea 1.22 + 跨系统联动 NocoDB）**、**经营风控与合规驾驶舱（跨 5 系统）**、**出差报销助手**、**IT 服务台**、**客户拜访简报**；仍支持退出并在「设置 → 企业连接」切换为企业自部署服务器。
+
+          - **macOS (Apple Silicon M1–M4)**: \`DSH-Neigong-Demo-mac-arm64.dmg\`
+          - **macOS (Intel)**: \`DSH-Neigong-Demo-mac-x64.dmg\`
+          - **Windows (x64)**: \`DSH-Neigong-Demo-win-x64-setup.exe\`
+
+          ## 标准企业版（纯净开源默认，自填公司服务端地址）
+          - **macOS (Apple Silicon M1–M4)**: \`DSH-Neigong-mac-arm64.dmg\`
+          - **macOS (Intel)**: \`DSH-Neigong-mac-x64.dmg\`
+          - **Windows (x64)**: \`DSH-Neigong-win-x64-setup.exe\`
+
+          - **独立隔离运行**：使用 \`~/.dsh-neigong\` 目录与 \`dsh-neigong://\` 协议，与原版 \`DeepSeek Harness\`（\`~/.dsh\`）同机并存零冲突；支持创造模式 AI 开发团队、端内「团队权限管理」及 \`dsh-neigong agent push\` 内网推送升级。
+          - **SHA-256 校验文件**: \`SHA256SUMS-desktop.txt\`
+
+          > 首次打开提示（社区开源未公证构建）：macOS 如提示「无法验证开发者」，请右键应用图标点击「打开」（或执行 \`xattr -cr /Applications/DSH-Neigong.app\`）；Windows SmartScreen 提示时请点击「更多信息 → 仍要运行」。
+          EOF
+          PRERELEASE_FLAG=""
+          if [[ "$TAG" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          gh release create "$TAG" \
+            --title "DSH Neigong ${TAG}" \
+            --notes-file desktop-notes.md \
+            $PRERELEASE_FLAG || gh release view "$TAG" >/dev/null 2>&1
+
   build:
     name: Build ${{ matrix.label }}
+    needs: prepare-release
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.reuse_run_id == '' }}
     strategy:
       fail-fast: false
@@ -187,79 +246,60 @@ jobs:
             }
           " "$ASAR_PATH" "$VARIANT" "${DSH_DESKTOP_ENT_SERVER_URL:-}"
 
-      - name: Upload ${{ matrix.variant }}-${{ matrix.target }} artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-${{ matrix.variant }}-${{ matrix.target }}
-          path: desktop-release-out/*
-          if-no-files-found: error
-
-  publish:
-    name: Publish Desktop Installers to GitHub Release
-    needs: build
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.reuse_run_id == '' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Resolve release tag
-        id: meta
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            tag="${{ inputs.tag }}"
-          else
-            tag="${GITHUB_REF_NAME}"
-          fi
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-
-      - name: Download all 6 desktop artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: desktop-*
-          merge-multiple: true
-          path: desktop-assets
-
-      - name: Generate SHA-256 checksums
-        working-directory: desktop-assets
-        run: |
-          set -euo pipefail
-          sha256sum DSH-Neigong-* > SHA256SUMS-desktop.txt
-          ls -lh
-          cat SHA256SUMS-desktop.txt
-
-      - name: Upload desktop installers to GitHub Release
+      - name: Upload ${{ matrix.asset_name }} to GitHub Release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          DEMO_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.demo_server_url || 'https://neigong.mediaprogram.cn' }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+          ASSET_NAME: ${{ matrix.asset_name }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" desktop-assets/* --clobber
-          else
-            cat > desktop-notes.md <<EOF
-          # 内功台 DSH Neigong 桌面客户端 (${TAG})
+          FILE="$PWD/desktop-release-out/$ASSET_NAME"
+          for attempt in 1 2 3; do
+            if gh release upload "$TAG" "$FILE" --clobber; then
+              exit 0
+            fi
+            echo "Upload attempt ${attempt} failed; retrying in 5s..."
+            sleep 5
+          done
+          exit 1
 
-          ## 开箱体验 Demo 版（默认自动登录，内置 6 大精品场景应用）
-          预置连接 \`${DEMO_URL}\`，打开即自动登录并直达「我的工作台」，内置 **采购风控与补货决策台（直连 NocoDB + 内嵌原库）**、**研发值班与变更排障台（直连 Gitea 1.22 + 跨系统联动 NocoDB）**、**经营风控与合规驾驶舱（跨 5 系统）**、**出差报销助手**、**IT 服务台**、**客户拜访简报**；仍支持退出并在「设置 → 企业连接」切换为企业自部署服务器。
-
-          - **macOS (Apple Silicon M1–M4)**: \`DSH-Neigong-Demo-mac-arm64.dmg\`
-          - **macOS (Intel)**: \`DSH-Neigong-Demo-mac-x64.dmg\`
-          - **Windows (x64)**: \`DSH-Neigong-Demo-win-x64-setup.exe\`
-
-          ## 标准企业版（纯净开源默认，自填公司服务端地址）
-          - **macOS (Apple Silicon M1–M4)**: \`DSH-Neigong-mac-arm64.dmg\`
-          - **macOS (Intel)**: \`DSH-Neigong-mac-x64.dmg\`
-          - **Windows (x64)**: \`DSH-Neigong-win-x64-setup.exe\`
-
-          - **独立隔离运行**：使用 \`~/.dsh-neigong\` 目录与 \`dsh-neigong://\` 协议，与原版 \`DeepSeek Harness\`（\`~/.dsh\`）同机并存零冲突；支持创造模式 AI 开发团队、端内「团队权限管理」及 \`dsh-neigong agent push\` 内网推送升级。
-          - **SHA-256 校验文件**: \`SHA256SUMS-desktop.txt\`
-
-          > 首次打开提示（社区开源未公证构建）：macOS 如提示「无法验证开发者」，请右键应用图标点击「打开」（或执行 \`xattr -cr /Applications/DSH-Neigong.app\`）；Windows SmartScreen 提示时请点击「更多信息 → 仍要运行」。
-          EOF
-            gh release create "$TAG" desktop-assets/* \
-              --title "DSH Neigong ${TAG}" \
-              --notes-file desktop-notes.md
-          fi
+  publish:
+    name: Generate & Upload Desktop SHA-256 Checksums
+    needs: [prepare-release, build]
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.reuse_run_id == '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download 6 installers from Release, compute & upload SHA-256 checksums
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p desktop-assets
+          gh release download "$TAG" \
+            --pattern 'DSH-Neigong-*.dmg' \
+            --pattern 'DSH-Neigong-*.exe' \
+            -D desktop-assets --clobber
+          cd desktop-assets
+          for f in \
+            DSH-Neigong-mac-arm64.dmg \
+            DSH-Neigong-mac-x64.dmg \
+            DSH-Neigong-win-x64-setup.exe \
+            DSH-Neigong-Demo-mac-arm64.dmg \
+            DSH-Neigong-Demo-mac-x64.dmg \
+            DSH-Neigong-Demo-win-x64-setup.exe; do
+            if [ ! -f "$f" ]; then
+              echo "ERROR: Missing expected installer $f on release $TAG" >&2
+              exit 1
+            fi
+          done
+          sha256sum DSH-Neigong-* > SHA256SUMS-desktop.txt
+          ls -lh
+          cat SHA256SUMS-desktop.txt
+          gh release upload "$TAG" SHA256SUMS-desktop.txt --clobber
 
   publish-reuse:
     name: Publish Verified Artifacts from Run & Recompute Checksums

@@ -46,10 +46,11 @@ deploy/out
 *.tsbuildinfo
 **/*.tsbuildinfo
 
-# Archives (keep embedded official L3 probe tarball required by go:embed)
+# Archives (keep embedded official L3 tarballs required by go:embed)
 *.tgz
 **/*.tgz
 !server/internal/registry/official_legacy_probe.tgz
+!server/internal/registry/official_remote_ssh.tgz
 *.tar
 *.tar.gz
 *.zip
