@@ -61,6 +61,7 @@
   }
   .proof-row {
     flex: 1;
+    min-height: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 36px;
@@ -72,10 +73,13 @@
     background: #101513;
     display: flex;
     flex-direction: column;
+    min-height: 0;
   }
   .proof-box.is-jade { border: 2px solid var(--jade); }
+  .proof-box.is-light { background: #FFFFFF; }
   .proof-img {
     flex: 1;
+    min-height: 0;
     overflow: hidden;
   }
   .proof-img img {
@@ -84,6 +88,11 @@
     object-fit: cover;
     object-position: top left;
     display: block;
+  }
+  .proof-box.is-light .proof-img img {
+    object-fit: contain;
+    object-position: center;
+    background: #FFFFFF;
   }
 </style>
 </head>
@@ -108,7 +117,7 @@
         <div class="gate-card">
           <div class="g-step">GATE 02</div>
           <div class="g-title">功能下放 + 审核上架</div>
-          <div class="g-desc">黑白名单管控创造/发布，端内一级下放、调岗秒收权</div>
+          <div class="g-desc">黑白名单管控创造/发布，端内一级下放、实时待审提醒、调岗秒收权</div>
         </div>
         <div class="g-arr">→</div>
         <div class="gate-card">
@@ -135,10 +144,10 @@
           </div>
         </div>
 
-        <div class="proof-box">
+        <div class="proof-box is-light">
           <div class="shot-chrome">
-            <span>桌面端内 / 团队权限管理（免进重后台一级下放）</span>
-            <span class="shot-tag">调岗自动收权</span>
+            <span>桌面端内 / 团队权限管理（一级下放 · 实时待审提醒）</span>
+            <span class="shot-tag">实时推送 · 调岗收权</span>
           </div>
           <div class="proof-img">
             <img src="../../website/assets/agent-team-permissions.png" alt="桌面端内团队权限管理与一级权限下放" />

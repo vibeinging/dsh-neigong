@@ -240,6 +240,8 @@ var agentExcluded = map[string]string{
 	"GET /api/me/feature-requests":                        "员工查看自己的功能申请进度由客户端界面直接请求",
 	"POST /api/me/feature-requests":                       "员工在客户端申请功能权限由用户主动发起",
 	"DELETE /api/me/feature-requests/{id}":                "撤回功能权限申请由员工本人操作",
+	"GET /api/me/notifications":                           "员工站内实时提醒列表由客户端浮层与工作台直接加载",
+	"POST /api/me/notifications/read":                     "员工标记站内提醒已读由本人在客户端界面点击确认",
 	"GET /api/scoped/my-scopes":                           "应用内团队权限管理台入口信息，仅供界面加载",
 	"GET /api/scoped/members":                             "应用内团队成员功能权限列表，仅供团队管理界面展示",
 	"POST /api/scoped/grants":                             "团队功能授权必须由受托人在界面点击确认，严禁模型代理",
