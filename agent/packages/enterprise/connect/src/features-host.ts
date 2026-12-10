@@ -129,3 +129,17 @@ export function decideScopedRequest(
     body: JSON.stringify(body),
   })
 }
+
+export function readMyNotifications(http: Pick<HttpClient, 'fetch' | 'scope'>): Promise<JsonValue> {
+  return fetchJson(http, '/api/me/notifications?unread_only=1&limit=20')
+}
+
+export function markMyNotificationsRead(
+  http: Pick<HttpClient, 'fetch' | 'scope'>,
+  body: { ids?: number[]; all?: boolean },
+): Promise<JsonValue> {
+  return fetchJson(http, '/api/me/notifications/read', {
+    method: 'POST',
+    body: JSON.stringify(body ?? {}),
+  })
+}

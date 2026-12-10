@@ -21,11 +21,13 @@ import { AdminAssistantPanel, OPEN_ASSISTANT_EVENT } from "./admin-assistant";
 
 /** 个别页面在侧边栏上的附加状态（计数、已关闭、按设置隐藏），按 page_key 挂接。 */
 function useNavExtras() {
-  const { pendingCount: pending, settings } = useStore();
+  const { pendingCount: pending, pendingFeatureRequestsCount, settings } = useStore();
   return (pageKey: string): { count?: number; off?: boolean; hidden?: boolean } => {
     switch (pageKey) {
       case "admin-review":
         return { count: pending };
+      case "admin-roles":
+        return { count: pendingFeatureRequestsCount };
       case "admin-distribution":
         return { off: !settings.distribution.enabled };
       default:

@@ -250,7 +250,9 @@ func (s *Server) routes() []route {
 		prm("DELETE /api/admin/scoped-admins/{id}", s.handleAdminRevokeScopedAdmin, rbac.RolesManage),
 		prm("GET /api/admin/feature-requests", s.handleAdminListFeatureRequests, rbac.RolesManage),
 		prm("POST /api/admin/feature-requests/{id}", s.handleAdminDecideFeatureRequest, rbac.RolesManage),
-		// 员工功能权限自助申请与应用内团队下放管理台
+		// 员工功能权限自助申请、站内提醒与应用内团队下放管理台
+		{pattern: "GET /api/me/notifications", h: s.handleMyNotifications, auth: authEmployeeSelf},
+		{pattern: "POST /api/me/notifications/read", h: s.handleMarkMyNotificationsRead, auth: authEmployeeSelf},
 		{pattern: "GET /api/me/feature-requests", h: s.handleMyFeatureRequests, auth: authEmployeeSelf},
 		{pattern: "POST /api/me/feature-requests", h: s.handleCreateMyFeatureRequest, auth: authEmployeeSelf},
 		{pattern: "DELETE /api/me/feature-requests/{id}", h: s.handleCancelMyFeatureRequest, auth: authEmployeeSelf},

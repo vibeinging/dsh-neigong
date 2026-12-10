@@ -2687,6 +2687,10 @@ var McpBridge = class {
 		tools: 0,
 		error: ""
 	};
+	/** 每次收到服务端 SSE list_changed 推送递增，供渲染层零开销感知远端变更（权限/提醒/目录）。 */
+	pushSeq = 0;
+	/** 收到服务端 SSE 推送并完成工具同步后触发。 */
+	onPush;
 	/** 有写操作完成时调用；index.ts 接到 WriteLog 上 */
 	onWrite;
 	constructor(ctx, config, http) {
@@ -2914,6 +2918,7 @@ var McpBridge = class {
 		await this.sync().catch(() => void 0);
 		(async () => {
 			let delay = 1e3;
+			let connectedOnce = false;
 			while (!signal.aborted) {
 				try {
 					const response = await this.http.fetch("/mcp", {
@@ -2924,12 +2929,22 @@ var McpBridge = class {
 					const reader = response.ok ? response.body?.getReader() : void 0;
 					if (reader) {
 						delay = 1e3;
+						const reconnected = connectedOnce;
+						connectedOnce = true;
 						await this.sync().catch(() => void 0);
+						if (reconnected) {
+							this.pushSeq++;
+							this.onPush?.();
+						}
 						const events = listChangedCounter();
 						while (true) {
 							const { done, value } = await reader.read();
 							if (done) break;
-							if (events.push(value) > 0) await this.sync().catch(() => void 0);
+							if (events.push(value) > 0) {
+								this.pushSeq++;
+								await this.sync().catch(() => void 0);
+								this.onPush?.();
+							}
 						}
 					}
 				} catch {}
@@ -5633,6 +5648,9 @@ let DshEntClientService = (() => {
 	let _scopedRevokeGrant_decorators;
 	let _scopedRequests_decorators;
 	let _scopedDecideRequest_decorators;
+	let _myNotifications_decorators;
+	let _markNotificationsRead_decorators;
+	let _pushPulse_decorators;
 	let _desktopUpdate_decorators;
 	let _downloadDesktopUpdate_decorators;
 	let _openDesktopUpdate_decorators;
@@ -5700,6 +5718,9 @@ let DshEntClientService = (() => {
 			_scopedRevokeGrant_decorators = [Remote];
 			_scopedRequests_decorators = [Remote];
 			_scopedDecideRequest_decorators = [Remote];
+			_myNotifications_decorators = [Remote];
+			_markNotificationsRead_decorators = [Remote];
+			_pushPulse_decorators = [Remote];
 			_desktopUpdate_decorators = [Remote];
 			_downloadDesktopUpdate_decorators = [Remote];
 			_openDesktopUpdate_decorators = [Remote];
@@ -6374,6 +6395,39 @@ let DshEntClientService = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _myNotifications_decorators, {
+				kind: "method",
+				name: "myNotifications",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "myNotifications" in obj,
+					get: (obj) => obj.myNotifications
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _markNotificationsRead_decorators, {
+				kind: "method",
+				name: "markNotificationsRead",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "markNotificationsRead" in obj,
+					get: (obj) => obj.markNotificationsRead
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _pushPulse_decorators, {
+				kind: "method",
+				name: "pushPulse",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "pushPulse" in obj,
+					get: (obj) => obj.pushPulse
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
 			__esDecorate(this, null, _desktopUpdate_decorators, {
 				kind: "method",
 				name: "desktopUpdate",
@@ -6605,8 +6659,17 @@ let DshEntClientService = (() => {
 		async scopedDecideRequest(request) {
 			return this.actions.scopedDecideRequest(request);
 		}
-		async desktopUpdate() {
-			return this.actions.desktopUpdate();
+		async myNotifications() {
+			return this.actions.myNotifications();
+		}
+		async markNotificationsRead(request) {
+			return this.actions.markNotificationsRead(request ?? {});
+		}
+		async pushPulse() {
+			return this.actions.pushPulse();
+		}
+		async desktopUpdate(request) {
+			return this.actions.desktopUpdate(request);
 		}
 		async downloadDesktopUpdate() {
 			return this.actions.downloadDesktopUpdate();
@@ -10628,6 +10691,15 @@ function decideScopedRequest(http, id, body) {
 		body: JSON.stringify(body)
 	});
 }
+function readMyNotifications(http) {
+	return fetchJson(http, "/api/me/notifications?unread_only=1&limit=20");
+}
+function markMyNotificationsRead(http, body) {
+	return fetchJson(http, "/api/me/notifications/read", {
+		method: "POST",
+		body: JSON.stringify(body ?? {})
+	});
+}
 //#endregion
 //#region lib/types/index.js
 const name = "dsh-enterprise-connect";
@@ -10699,6 +10771,10 @@ function apply(ctx, input) {
 		const builder = registerBuilderSessions(ctx, config, http, bridge);
 		builderGuard = builder.preExecuteGuard;
 		invalidateBuilderCache = builder.invalidateWhoamiCache;
+		bridge.onPush = () => {
+			invalidateBuilderCache?.();
+			skills?.refreshNow(true).catch(() => void 0);
+		};
 		const documentConnection = registerDocumentConnectors(ctx, http, meetings, experts.binding, sessions.binding, async () => (await skillsReady).documentSources(), (sessionId, record) => writes.record(sessionId, record));
 		const bindings = async () => sessions.bindings((await directory()).owner);
 		const checkedIdentity = async (read) => {
@@ -10767,6 +10843,9 @@ function apply(ctx, input) {
 				builder.invalidateWhoamiCache();
 				return res;
 			},
+			myNotifications: () => readMyNotifications(http),
+			markNotificationsRead: (request) => markMyNotificationsRead(http, request),
+			pushPulse: async () => ({ seq: bridge.pushSeq }),
 			readCapabilities: () => readCapabilityCatalog(http, config),
 			meetingConnection: (request) => experts.meetingConnection(request),
 			documentConnection: (request) => documentConnection(request),
@@ -10850,8 +10929,9 @@ function apply(ctx, input) {
 			testServer: (request) => server.test(request?.base),
 			saveServer: (request) => server.save(request?.base),
 			updatePlugin: () => updateConnect(ctx, config, http),
-			desktopUpdate: async () => {
-				if (desktopUpdate.status().mode === "off" && !desktopUpdate.status().available) await skillsReady.then((loaded) => loaded.refreshNow()).catch(() => void 0);
+			desktopUpdate: async (request) => {
+				const forceRefresh = Boolean(request?.refresh);
+				if (forceRefresh || desktopUpdate.status().mode === "off" && !desktopUpdate.status().available) await skillsReady.then((loaded) => loaded.refreshNow(forceRefresh)).catch(() => void 0);
 				return desktopUpdate.status();
 			},
 			downloadDesktopUpdate: () => desktopUpdate.download(),

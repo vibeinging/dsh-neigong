@@ -118,6 +118,7 @@ func (s *Server) handleAdminCreateFeatureGrant(w http.ResponseWriter, r *http.Re
 		"expires_at":   item.ExpiresAt,
 	})
 	s.notifyAffectedGrantUsers(r, item.TargetType, item.TargetID, item.IncludeDescendants)
+	s.notifyDirectFeatureGrant(r.Context(), item, actor)
 	writeJSON(w, http.StatusCreated, item)
 }
 
@@ -166,9 +167,18 @@ func (s *Server) handleAdminListScopedAdmins(w http.ResponseWriter, r *http.Requ
 
 // POST /api/admin/scoped-admins
 func (s *Server) handleAdminCreateScopedAdmin(w http.ResponseWriter, r *http.Request) {
-	var req store.ScopedAdminGrant
-	if !readJSON(w, r, &req) {
+	var payload struct {
+		store.ScopedAdminGrant
+		CanApproveRequests *bool `json:"can_approve_requests"`
+	}
+	if !readJSON(w, r, &payload) {
 		return
+	}
+	req := payload.ScopedAdminGrant
+	if payload.CanApproveRequests == nil {
+		req.CanApproveRequests = true
+	} else {
+		req.CanApproveRequests = *payload.CanApproveRequests
 	}
 	actor := currentUser(r)
 	if req.UserID == actor.ID && s.adminPolicy(r.Context()).NoSelfGrant {
@@ -265,6 +275,7 @@ func (s *Server) handleAdminDecideFeatureRequest(w http.ResponseWriter, r *http.
 	if fr.Status == "approved" {
 		s.hub.notifyUsers(fr.UserID)
 	}
+	s.notifyFeatureRequestDecided(r.Context(), fr, currentUser(r))
 	writeJSON(w, http.StatusOK, fr)
 }
 
@@ -303,6 +314,7 @@ func (s *Server) handleCreateMyFeatureRequest(w http.ResponseWriter, r *http.Req
 		"scope_type": item.ScopeType,
 		"scope_id":   item.ScopeID,
 	})
+	s.notifyFeatureRequestSubmitted(r.Context(), item)
 	writeJSON(w, http.StatusCreated, item)
 }
 
@@ -312,8 +324,15 @@ func (s *Server) handleCancelMyFeatureRequest(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
+	existing, _ := s.store.GetFeatureRequest(r.Context(), id)
 	if err := s.store.CancelFeatureRequest(r.Context(), id, currentUser(r).ID); s.writeFeatureErr(w, r, err) {
 		return
+	}
+	_ = s.store.MarkNotificationsReadByRef(r.Context(), "feature_request", id, store.NotifyKindFeatureRequestPending)
+	if existing != nil {
+		if approverIDs, err := s.store.ApproverUserIDsForFeatureRequest(r.Context(), existing); err == nil && len(approverIDs) > 0 {
+			s.hub.notifyUsers(approverIDs...)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -364,22 +383,26 @@ func (s *Server) handleScopedMyScopes(w http.ResponseWriter, r *http.Request) {
 		pendingReqs, _ := s.store.ListFeatureRequests(ctx, 0, "pending", "", 0, false, nil)
 		scopes := make([]scopedScopeSummary, 0, len(depts)+len(projects))
 		for _, d := range depts {
+			deptReqs, _ := s.store.ListFeatureRequests(ctx, 0, "pending", "department", d.ID, true, nil)
 			scopes = append(scopes, scopedScopeSummary{
 				ScopeType: "department", ScopeID: d.ID, ScopeName: d.Name,
 				IncludeDescendants: true, DelegatedFeatures: allFeats, CanApproveRequests: true,
+				PendingRequests: len(deptReqs),
 			})
 		}
 		for _, p := range projects {
+			projReqs, _ := s.store.ListFeatureRequests(ctx, 0, "pending", "project", p.ID, false, nil)
 			scopes = append(scopes, scopedScopeSummary{
 				ScopeType: "project", ScopeID: p.ID, ScopeName: p.Name,
 				DelegatedFeatures: allFeats, CanApproveRequests: true,
+				PendingRequests: len(projReqs),
 			})
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"is_hq":           true,
-			"scopes":          scopes,
-			"policies":        policies,
-			"pending_total":   len(pendingReqs),
+			"is_hq":         true,
+			"scopes":        scopes,
+			"policies":      policies,
+			"pending_total": len(pendingReqs),
 		})
 		return
 	}
@@ -395,10 +418,16 @@ func (s *Server) handleScopedMyScopes(w http.ResponseWriter, r *http.Request) {
 	}
 	scopes := make([]scopedScopeSummary, 0, len(grants))
 	allowedSet := map[string]bool{}
-	pendingTotal := 0
+	seenPending := map[int64]bool{}
 	for _, sg := range grants {
-		reqs, _ := s.store.ListFeatureRequests(ctx, 0, "pending", sg.ScopeType, sg.ScopeID, sg.IncludeDescendants, sg.DelegatedFeatures)
-		pendingTotal += len(reqs)
+		pendingCount := 0
+		if sg.CanApproveRequests {
+			reqs, _ := s.store.ListFeatureRequests(ctx, 0, "pending", sg.ScopeType, sg.ScopeID, sg.IncludeDescendants, sg.DelegatedFeatures)
+			pendingCount = len(reqs)
+			for _, req := range reqs {
+				seenPending[req.ID] = true
+			}
+		}
 		for _, f := range sg.DelegatedFeatures {
 			allowedSet[f] = true
 		}
@@ -409,9 +438,10 @@ func (s *Server) handleScopedMyScopes(w http.ResponseWriter, r *http.Request) {
 			IncludeDescendants: sg.IncludeDescendants,
 			DelegatedFeatures:  sg.DelegatedFeatures,
 			CanApproveRequests: sg.CanApproveRequests,
-			PendingRequests:    len(reqs),
+			PendingRequests:    pendingCount,
 		})
 	}
+	pendingTotal := len(seenPending)
 	filteredPols := make([]store.FeaturePolicy, 0, len(allowedSet))
 	for _, pol := range policies {
 		if allowedSet[pol.Feature] {
@@ -542,6 +572,7 @@ func (s *Server) handleScopedCreateGrant(w http.ResponseWriter, r *http.Request)
 		"bound_id":    item.BoundScopeID,
 	})
 	s.notifyAffectedGrantUsers(r, item.TargetType, item.TargetID, item.IncludeDescendants)
+	s.notifyDirectFeatureGrant(r.Context(), item, u)
 	writeJSON(w, http.StatusCreated, item)
 }
 
@@ -584,14 +615,20 @@ func (s *Server) handleScopedRevokeGrant(w http.ResponseWriter, r *http.Request)
 func (s *Server) handleScopedListRequests(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	status := strings.TrimSpace(q.Get("status"))
+	scopeType := strings.TrimSpace(q.Get("scope_type"))
+	rawScopeID := strings.TrimSpace(q.Get("scope_id"))
+	var scopeID int64
+	if scopeType != "" || rawScopeID != "" {
+		id, err := strconv.ParseInt(rawScopeID, 10, 64)
+		if (scopeType != "department" && scopeType != "project") || err != nil || id <= 0 {
+			writeErr(w, http.StatusBadRequest, "请提供有效的 scope_type 与 scope_id")
+			return
+		}
+		scopeID = id
+	}
 	acc := currentAccess(r)
 	u := currentUser(r)
 	if acc.Super || acc.Has(rbac.RolesManage) {
-		scopeType := strings.TrimSpace(q.Get("scope_type"))
-		var scopeID int64
-		if raw := strings.TrimSpace(q.Get("scope_id")); raw != "" {
-			scopeID, _ = strconv.ParseInt(raw, 10, 64)
-		}
 		items, err := s.store.ListFeatureRequests(r.Context(), 0, status, scopeType, scopeID, scopeType == "department", nil)
 		if err != nil {
 			s.internalErr(w, r, err)
@@ -612,20 +649,60 @@ func (s *Server) handleScopedListRequests(w http.ResponseWriter, r *http.Request
 	}
 	seen := map[int64]bool{}
 	merged := []store.FeatureRequest{}
-	for _, sg := range grants {
-		if !sg.CanApproveRequests {
-			continue
-		}
-		items, err := s.store.ListFeatureRequests(r.Context(), 0, status, sg.ScopeType, sg.ScopeID, sg.IncludeDescendants, sg.DelegatedFeatures)
-		if err != nil {
-			s.internalErr(w, r, err)
-			return
-		}
+	appendUnique := func(items []store.FeatureRequest) {
 		for _, item := range items {
 			if !seen[item.ID] {
 				seen[item.ID] = true
 				merged = append(merged, item)
 			}
+		}
+	}
+	if scopeType != "" && scopeID > 0 {
+		matchedDirect := false
+		for _, sg := range grants {
+			if !sg.CanApproveRequests || sg.ScopeType != scopeType || sg.ScopeID != scopeID {
+				continue
+			}
+			matchedDirect = true
+			items, err := s.store.ListFeatureRequests(r.Context(), 0, status, sg.ScopeType, sg.ScopeID, sg.IncludeDescendants, sg.DelegatedFeatures)
+			if err != nil {
+				s.internalErr(w, r, err)
+				return
+			}
+			appendUnique(items)
+		}
+		if !matchedDirect && scopeType == "department" {
+			allowedFeats := []string{}
+			for _, f := range allControllableFeatureCodes() {
+				sg, err := s.store.MatchScopedAdminGrant(r.Context(), u.ID, scopeType, scopeID, f, true)
+				if err != nil {
+					s.internalErr(w, r, err)
+					return
+				}
+				if sg != nil {
+					allowedFeats = append(allowedFeats, f)
+				}
+			}
+			if len(allowedFeats) > 0 {
+				items, err := s.store.ListFeatureRequests(r.Context(), 0, status, scopeType, scopeID, true, allowedFeats)
+				if err != nil {
+					s.internalErr(w, r, err)
+					return
+				}
+				appendUnique(items)
+			}
+		}
+	} else {
+		for _, sg := range grants {
+			if !sg.CanApproveRequests {
+				continue
+			}
+			items, err := s.store.ListFeatureRequests(r.Context(), 0, status, sg.ScopeType, sg.ScopeID, sg.IncludeDescendants, sg.DelegatedFeatures)
+			if err != nil {
+				s.internalErr(w, r, err)
+				return
+			}
+			appendUnique(items)
 		}
 	}
 	slices.SortFunc(merged, func(a, b store.FeatureRequest) int {
@@ -698,5 +775,6 @@ func (s *Server) handleScopedDecideRequest(w http.ResponseWriter, r *http.Reques
 	if updated.Status == "approved" {
 		s.hub.notifyUsers(updated.UserID)
 	}
+	s.notifyFeatureRequestDecided(r.Context(), updated, u)
 	writeJSON(w, http.StatusOK, updated)
 }

@@ -10,6 +10,7 @@ import {
   IconSlidersTwoOutlineRegular, IconSparkleRegular, IconUserOutlineRegular,
   IconUsersOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { UserNotificationView } from '../overview.js'
 import type { WorkbenchAction } from '../workbench.js'
 import type { WidgetData, WidgetRequest } from '../workbench-host.js'
 import { entryAction, type StoreApp } from './app-store.js'
@@ -66,7 +67,10 @@ interface Props {
   openSessionById?: (sessionId: string) => Promise<void>
   runAppAction?: (entry: StoreApp, action: WorkbenchAction) => Promise<string>
   runStarter?: (entry: StoreApp, prompt: string) => Promise<string>
-  onOpenTeamPermissions?: () => void
+  onOpenTeamPermissions?: (tab?: 'members' | 'requests') => void
+  pendingApprovals?: number
+  notifications?: readonly UserNotificationView[]
+  onDismissNotification?: (ids: number[]) => Promise<void> | void
   onOpenFeatureRequest?: () => void
   onLogout?: () => Promise<void>
   children?: ReactNode
@@ -337,6 +341,9 @@ export function EmployeeWorkbench({
   runAppAction,
   runStarter,
   onOpenTeamPermissions,
+  pendingApprovals = 0,
+  notifications = [],
+  onDismissNotification,
   onOpenFeatureRequest,
   onLogout,
   children,
@@ -1450,9 +1457,9 @@ export function EmployeeWorkbench({
             variant="outline"
             size="sm"
             icon={<IconUsersOutlineRegular size={14} aria-hidden="true" />}
-            onClick={onOpenTeamPermissions}
+            onClick={() => onOpenTeamPermissions(pendingApprovals > 0 ? 'requests' : 'members')}
           >
-            团队权限管理
+            {pendingApprovals > 0 ? `团队权限管理 (${pendingApprovals} 待审)` : '团队权限管理'}
           </Button>}
           {onOpenFeatureRequest && <Button
             variant="outline"
@@ -1510,6 +1517,37 @@ export function EmployeeWorkbench({
           <Button variant="primary" size="sm" onClick={() => { setEditing(false) }}>完成</Button>
         </div>
       </div>}
+
+      {onOpenTeamPermissions && pendingApprovals > 0 && (
+        <div className={css.reminderBanner} role="status" data-ent-workbench-approval-reminder>
+          <div className={css.reminderCopy}>
+            <strong>待您审批：当前有 {pendingApprovals} 条团队成员的功能权限申请待处理</strong>
+            <span className={css.reminderSub}>点击右侧按钮可直接进入权限申请审批队列。</span>
+          </div>
+          <Button variant="primary" size="sm" onClick={() => onOpenTeamPermissions('requests')}>
+            前往审批
+          </Button>
+        </div>
+      )}
+
+      {notifications.filter(n => n.kind !== 'feature_request.pending').slice(0, 2).map(n => (
+        <div
+          key={n.id}
+          className={`${css.reminderBanner} ${n.kind === 'feature_request.approved' || n.kind === 'feature_grant.assigned' ? css.reminderBannerSuccess : ''}`}
+          role="status"
+          data-ent-workbench-notification={n.kind}
+        >
+          <div className={css.reminderCopy}>
+            <strong>{n.title}</strong>
+            {n.body && <span className={css.reminderSub}>{n.body}</span>}
+          </div>
+          {onDismissNotification && (
+            <Button variant="outline" size="sm" onClick={() => { void onDismissNotification([n.id]) }}>
+              知道了
+            </Button>
+          )}
+        </div>
+      ))}
 
       {notice && <p className={css.noticeBanner} role="status">{notice}</p>}
 

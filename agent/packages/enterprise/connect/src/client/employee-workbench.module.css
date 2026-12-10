@@ -116,6 +116,50 @@
   gap: 6px;
 }
 
+.reminderBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 11px 15px;
+  border-radius: 12px;
+  border: 1px solid rgba(217, 119, 6, 0.28);
+  background: rgba(245, 158, 11, 0.1);
+  color: #92400e;
+  font-size: 13px;
+}
+
+.reminderBannerSuccess {
+  border-color: rgba(16, 163, 127, 0.28);
+  background: rgba(16, 163, 127, 0.09);
+  color: #065f46;
+}
+
+:global(body[data-ds-dark-theme]) .reminderBanner {
+  border-color: rgba(251, 191, 36, 0.3);
+  background: rgba(251, 191, 36, 0.12);
+  color: #fde68a;
+}
+
+:global(body[data-ds-dark-theme]) .reminderBannerSuccess {
+  border-color: rgba(52, 211, 153, 0.3);
+  background: rgba(52, 211, 153, 0.12);
+  color: #a7f3d0;
+}
+
+.reminderCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.reminderSub {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
 /* 12-column iOS-style Bento Grid */
 .bento {
   position: relative;

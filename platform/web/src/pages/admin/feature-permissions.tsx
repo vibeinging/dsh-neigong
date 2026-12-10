@@ -697,7 +697,7 @@ function FeatureRequestsInbox({
 } = {}) {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const { notify } = useStore();
+  const { notify, reloadPending } = useStore();
   const { busy, run } = useAction();
 
   const [showHistory, setShowHistory] = useState(false);
@@ -729,6 +729,7 @@ function FeatureRequestsInbox({
     if (!r.ok) return setError(r.error);
     notify(action === "approve" ? t("featurePerms.requestApproved") : t("featurePerms.requestRejected"));
     reqs.reload();
+    reloadPending();
     if (action === "approve") onApproved?.();
   };
 

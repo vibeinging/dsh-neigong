@@ -85,6 +85,10 @@ export class McpBridge {
   /** 服务端在 tools/list 里标了 readOnlyHint 的工具（服务端工具名）；工作台取数只能用它们 */
   private readOnly = new Set<string>()
   readonly status = { lastSyncAt: 0, tools: 0, error: '' }
+  /** 每次收到服务端 SSE list_changed 推送递增，供渲染层零开销感知远端变更（权限/提醒/目录）。 */
+  pushSeq = 0
+  /** 收到服务端 SSE 推送并完成工具同步后触发。 */
+  onPush?: () => void
   /** 有写操作完成时调用；index.ts 接到 WriteLog 上 */
   onWrite?: WriteListener
 
@@ -286,6 +290,7 @@ export class McpBridge {
     // 见到数据就同步的话，每个在线的 Agent 终端都会一直每 25 秒全量拉一次工具清单。
     void (async () => {
       let delay = 1000
+      let connectedOnce = false
       while (!signal.aborted) {
         try {
           const response = await this.http.fetch('/mcp', { headers: { accept: 'text/event-stream' }, signal }, 0)
@@ -294,12 +299,22 @@ export class McpBridge {
           const reader = response.ok ? response.body?.getReader() : undefined
           if (reader) {
             delay = 1000
+            const reconnected = connectedOnce
+            connectedOnce = true
             await this.sync().catch(() => undefined)
+            if (reconnected) {
+              this.pushSeq++
+              this.onPush?.()
+            }
             const events = listChangedCounter()
             while (true) {
               const { done, value } = await reader.read()
               if (done) break
-              if (events.push(value) > 0) await this.sync().catch(() => undefined)
+              if (events.push(value) > 0) {
+                this.pushSeq++
+                await this.sync().catch(() => undefined)
+                this.onPush?.()
+              }
             }
           }
         } catch {

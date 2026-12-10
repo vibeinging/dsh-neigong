@@ -31,6 +31,8 @@ import {
   createScopedGrant,
   decideScopedRequest,
   listMyFeatureRequests,
+  markMyNotificationsRead,
+  readMyNotifications,
   readScopedMembers,
   readScopedMyScopes,
   readScopedRequests,
@@ -119,6 +121,10 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
     const builder = registerBuilderSessions(ctx, config, http, bridge)
     builderGuard = builder.preExecuteGuard
     invalidateBuilderCache = builder.invalidateWhoamiCache
+    bridge.onPush = () => {
+      invalidateBuilderCache?.()
+      void skills?.refreshNow(true).catch(() => undefined)
+    }
     const documentConnection = registerDocumentConnectors(ctx, http, meetings, experts.binding, sessions.binding,
       async () => (await skillsReady).documentSources(),
       (sessionId, record) => writes.record(sessionId, record))
@@ -180,6 +186,9 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
         builder.invalidateWhoamiCache()
         return res
       },
+      myNotifications: () => readMyNotifications(http),
+      markNotificationsRead: request => markMyNotificationsRead(http, request),
+      pushPulse: async () => ({ seq: bridge.pushSeq }),
       readCapabilities: () => readCapabilityCatalog(http, config),
       meetingConnection: request => experts.meetingConnection(request),
       documentConnection: request => documentConnection(request) as unknown as Promise<JsonValue>,
@@ -262,9 +271,10 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
       testServer: request => server.test(request?.base),
       saveServer: request => server.save(request?.base),
       updatePlugin: () => updateConnect(ctx, config, http),
-      desktopUpdate: async () => {
-        if (desktopUpdate.status().mode === 'off' && !desktopUpdate.status().available) {
-          await skillsReady.then(loaded => loaded.refreshNow()).catch(() => undefined)
+      desktopUpdate: async (request?: { refresh?: boolean }) => {
+        const forceRefresh = Boolean(request?.refresh)
+        if (forceRefresh || (desktopUpdate.status().mode === 'off' && !desktopUpdate.status().available)) {
+          await skillsReady.then(loaded => loaded.refreshNow(forceRefresh)).catch(() => undefined)
         }
         return desktopUpdate.status()
       },

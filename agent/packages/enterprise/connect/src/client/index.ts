@@ -18,6 +18,7 @@ import { registerTurnWrites } from '../turn-writes-client.js'
 import { createWebOpener } from '../web-link.js'
 import { EnterpriseIdentity } from './account-identity.js'
 import { EnterpriseModelsSettings } from './model-settings.js'
+import { NotificationsOverlay } from './notifications-overlay.js'
 
 export const inject = ['slots', 'remote', 'layout', 'sidebarRightTabs', 'sidebarRight', 'sessions', 'conversation', 'workspaces']
 
@@ -68,7 +69,7 @@ const clientRemote = createTypertRemoteInfo({
     'dshEnt/testServer': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/saveServer': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/updatePlugin': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
-    'dshEnt/desktopUpdate': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/desktopUpdate': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/downloadDesktopUpdate': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/openDesktopUpdate': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/webLink': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
@@ -93,6 +94,9 @@ const clientRemote = createTypertRemoteInfo({
     'dshEnt/scopedRevokeGrant': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/scopedRequests': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
     'dshEnt/scopedDecideRequest': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/myNotifications': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/markNotificationsRead': { service: 'dshEnt', parameters: [jsonParameter('request')], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
+    'dshEnt/pushPulse': { service: 'dshEnt', parameters: [], result: { mode: 'strict', typeSymbol: 'unknown', create: () => z.any() }, invocation: { kind: 'direct' } },
   },
 }, z)
 
@@ -357,9 +361,61 @@ export async function apply(ctx: any): Promise<void> {
         refreshOverview: () => overview.refresh(),
       },
     )
-    // 登录状态轮询、Demo 模式首屏直达工作台/体验码门禁、以及对话轮次结束后立即刷新余额
+    // 全局站内提醒浮层（审批待办与审批结果，跨任意页面可见）
+    function NotificationsOverlayHost() {
+      const state = useOverview()
+      const notifications = Array.isArray(state.data?.me?.notifications) ? state.data.me.notifications : []
+      if (!state.data?.me || notifications.length === 0) return null
+      const markRead = async (ids: number[]) => {
+        if (!ids.length || typeof remote.markNotificationsRead !== 'function') return
+        await Promise.resolve(remote.markNotificationsRead({ ids })).catch(() => undefined)
+        void overview.refresh()
+      }
+      return createElement(NotificationsOverlay, {
+        notifications,
+        onDismiss: markRead,
+        onOpenAction: async (item) => {
+          await markRead([item.id])
+          if (item.action_target === 'team_permissions:requests') {
+            apps.openTeamPermissions('requests')
+            return
+          }
+          if (item.action_target === 'creative') {
+            try { ctx.layout?.selectPanel?.('sessions') } catch { /* ignore */ }
+            return
+          }
+          try { ctx.layout?.selectPanel?.('ent-workbench') } catch { /* ignore */ }
+        },
+      })
+    }
+    try {
+      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay', id: 'ent-notifications-overlay',
+      }, NotificationsOverlayHost))
+    } catch {
+      // 宿主不支持 shell.overlay 时静默降级，仍保留侧栏角标与工作台横幅
+    }
+
+    // 登录状态轮询、本机 SSE 脉冲实时刷新（零远端空轮询）、Demo 模式首屏直达工作台以及对话轮次结束后立即刷新余额
     ctx.effect(() => {
       const timer = setInterval(() => { void overview.pollLogin() }, LOGIN_POLL_MS)
+      let lastPushSeq = 0
+      const checkPushPulse = () => {
+        if (!overview.snapshot().data?.me || typeof remote.pushPulse !== 'function') return
+        void Promise.resolve(remote.pushPulse()).then((raw) => {
+          const seq = Number(unwrapRemote(raw)?.seq ?? -1)
+          if (seq < 0) return
+          if (seq !== lastPushSeq) {
+            lastPushSeq = seq
+            void overview.refresh()
+          }
+        }).catch(() => undefined)
+      }
+      const pulseTimer = setInterval(checkPushPulse, 2_000)
+      const onVisibility = () => {
+        if (typeof document !== 'undefined' && !document.hidden) checkPushPulse()
+      }
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)
       let turnRefreshTimer: ReturnType<typeof setTimeout> | undefined
       const scheduleBalanceRefresh = () => {
         if (!overview.snapshot().data?.me) return
@@ -400,6 +456,8 @@ export async function apply(ctx: any): Promise<void> {
       })
       return () => {
         clearInterval(timer)
+        clearInterval(pulseTimer)
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility)
         clearTimeout(turnRefreshTimer)
         if (typeof offSessionStatus === 'function') offSessionStatus()
         off()

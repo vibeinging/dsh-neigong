@@ -28,6 +28,19 @@ export interface ScopedAdminGrantView {
   reason?: string
 }
 
+export interface UserNotificationView {
+  id: number
+  user_id: number
+  kind: 'feature_request.pending' | 'feature_request.approved' | 'feature_request.rejected' | 'feature_grant.assigned' | string
+  title: string
+  body: string
+  action_target?: string
+  ref_type?: string
+  ref_id?: number
+  read_at?: string | null
+  created_at: string
+}
+
 export interface WhoamiViewData {
   user_id?: number
   owner?: string
@@ -42,6 +55,9 @@ export interface WhoamiViewData {
   can_publish_apps?: boolean
   can_creative?: boolean
   can_manage_scoped_permissions?: boolean
+  pending_scoped_approvals?: number
+  unread_notifications?: number
+  notifications?: UserNotificationView[]
   features?: Record<string, FeatureTraceView>
   scoped_admin_grants?: ScopedAdminGrantView[]
 }

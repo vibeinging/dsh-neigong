@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { FeatureRequestDialog } from '../src/client/feature-request-dialog.js'
 import { TeamPermissionsPage } from '../src/client/team-permissions-page.js'
+import { NotificationsOverlay } from '../src/client/notifications-overlay.js'
 import { isCreativePermitted } from '../src/builder-studio-client.js'
 import { hasTeamPermissionConsole } from '../src/apps-client.js'
+import { registerServerSettings } from '../src/settings-view.js'
 
 afterEach(() => cleanup())
 
@@ -182,5 +184,187 @@ describe('Feature Permissions & In-App Team Permission Console UI', () => {
         days: 30,
       }))
     })
+  })
+
+  it('shows explicit explanation when selected scope has can_approve_requests=false', async () => {
+    render(
+      <TeamPermissionsPage
+        currentUserId={20}
+        loadScopes={async () => ({
+          is_hq: false,
+          pending_total: 0,
+          scopes: [
+            {
+              scope_type: 'department',
+              scope_id: 10,
+              scope_name: '财务共享中心',
+              include_descendants: true,
+              delegated_features: ['creative.use'],
+              can_approve_requests: false,
+              pending_requests: 0,
+            },
+          ],
+        })}
+        loadMembers={async () => ({ features: ['creative.use'], members: [], grants: [] })}
+        createGrant={vi.fn(async () => ({}))}
+        revokeGrant={vi.fn(async () => ({}))}
+        loadRequests={async () => ({ requests: [] })}
+        decideRequest={vi.fn(async () => ({}))}
+      />,
+    )
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '权限申请审批' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: '权限申请审批' }))
+    await waitFor(() => {
+      expect(screen.getByText(/当前管理范围未委派权限申请审批资格/)).toBeTruthy()
+    })
+  })
+
+  it('triggers desktopUpdate({ refresh: true }) on mount and manual 检查更新 click in Settings', async () => {
+    let Section!: () => JSX.Element
+    const ctx = {
+      slots: {
+        inject: (_slot: string, fn: () => void) => fn(),
+        register: (meta: { name: string }, comp: any) => {
+          if (meta.name === 'settings.section') Section = comp
+        },
+      },
+    }
+    const desktopUpdate = vi.fn()
+      .mockResolvedValueOnce({
+        mode: 'notify',
+        note: '',
+        hostKind: 'neigong_desktop',
+        managedHost: true,
+        currentVersion: '0.2.2-rc.3',
+        target: 'mac-arm64',
+        updateAvailable: false,
+        download: { state: 'idle' },
+      })
+      .mockResolvedValueOnce({
+        mode: 'notify',
+        note: 'QA 验证版本 9.9.0：请点击下载更新',
+        hostKind: 'neigong_desktop',
+        managedHost: true,
+        currentVersion: '0.2.2-rc.3',
+        target: 'mac-arm64',
+        updateAvailable: true,
+        available: {
+          id: 1,
+          target: 'mac-arm64',
+          kind: 'zip',
+          version: '9.9.0',
+          file: 'dsh-neigong-9.9.0-arm64-mac.zip',
+          size: 1024,
+          sha512: 'abc',
+          verified: true,
+          released_at: '2026-12-10T00:00:00Z',
+          download_url: '/dl/mac-arm64/dsh-neigong-9.9.0-arm64-mac.zip',
+        },
+        download: { state: 'idle' },
+      })
+
+    registerServerSettings(ctx, {
+      remote: {
+        serverSettings: vi.fn(async () => ({
+          base: 'http://127.0.0.1:8080',
+          defaultBase: 'http://127.0.0.1:8080',
+          overridden: false,
+          version: '0.2.0',
+        })),
+        desktopUpdate,
+        downloadDesktopUpdate: vi.fn(async () => ({})),
+        openDesktopUpdate: vi.fn(async () => ({ ok: true })),
+      },
+      unwrapRemote: (v: any) => v,
+      onSaved: vi.fn(),
+    })
+
+    render(<Section />)
+    await waitFor(() => expect(screen.getByRole('button', { name: '检查更新' })).toBeTruthy())
+    expect(desktopUpdate).toHaveBeenCalledWith({ refresh: true })
+
+    fireEvent.click(screen.getByRole('button', { name: '检查更新' }))
+    await waitFor(() => {
+      expect(screen.getByText(/推荐 9\.9\.0/)).toBeTruthy()
+      expect(screen.getByRole('button', { name: '下载安装包' })).toBeTruthy()
+    })
+    expect(desktopUpdate).toHaveBeenCalledTimes(2)
+    expect(desktopUpdate).toHaveBeenLastCalledWith({ refresh: true })
+  })
+
+  it('renders NotificationsOverlay pending reminder and invokes action/dismiss callbacks', async () => {
+    const onDismiss = vi.fn()
+    const onOpenAction = vi.fn()
+    render(
+      <NotificationsOverlay
+        notifications={[
+          {
+            id: 77,
+            user_id: 20,
+            kind: 'feature_request.pending',
+            title: '小张 申请开通「使用创造模式」',
+            body: '财务共享中心 · 理由：开发看板（申请时长：30 天）',
+            action_target: 'team_permissions:requests',
+            created_at: '2026-12-10T02:00:00Z',
+          },
+        ]}
+        onDismiss={onDismiss}
+        onOpenAction={onOpenAction}
+      />,
+    )
+
+    expect(screen.getByText('待审批提醒')).toBeTruthy()
+    expect(screen.getByText('小张 申请开通「使用创造模式」')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '前往审批' }))
+    await waitFor(() => {
+      expect(onOpenAction).toHaveBeenCalledWith(expect.objectContaining({ id: 77, action_target: 'team_permissions:requests' }))
+    })
+  })
+
+  it('shows in-page pending approval banner on members tab and jumps to requests tab when clicked', async () => {
+    render(
+      <TeamPermissionsPage
+        currentUserId={20}
+        loadScopes={async () => ({
+          is_hq: false,
+          pending_total: 1,
+          scopes: [
+            {
+              scope_type: 'department',
+              scope_id: 10,
+              scope_name: '财务共享中心',
+              include_descendants: true,
+              delegated_features: ['creative.use'],
+              can_approve_requests: true,
+              pending_requests: 1,
+            },
+          ],
+        })}
+        loadMembers={async () => ({ features: ['creative.use'], members: [], grants: [] })}
+        createGrant={vi.fn(async () => ({}))}
+        revokeGrant={vi.fn(async () => ({}))}
+        loadRequests={async () => ({
+          requests: [
+            {
+              id: 88,
+              user_id: 21,
+              display_name: '小张',
+              feature: 'creative.use',
+              scope_name: '财务共享中心',
+              reason: '测试横幅跳转',
+              requested_days: 30,
+              status: 'pending',
+              created_at: '2026-12-10T02:00:00Z',
+            },
+          ],
+        })}
+        decideRequest={vi.fn(async () => ({}))}
+      />,
+    )
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '去审批 →' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: '去审批 →' }))
+    await waitFor(() => expect(screen.getByText(/测试横幅跳转/)).toBeTruthy())
   })
 })

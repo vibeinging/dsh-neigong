@@ -310,3 +310,75 @@ func TestCompareReleaseVersionSemVer(t *testing.T) {
 		t.Fatalf("SemVer 预发布号比较结果不符: %+v body=%s", fleet.Summary, body)
 	}
 }
+
+func TestAgentReleaseImportWithRecommendAndPushEnabled(t *testing.T) {
+	f := newPrincipalFixture(t)
+
+	// 先关闭分发开关，验证 PUT /api/admin/agent-releases/push 的 enabled=true 可一并恢复
+	code, body := f.admin.do("PUT", "/api/admin/settings", map[string]any{
+		"distribution": map[string]any{"enabled": false},
+	}, nil)
+	expect(t, "先关闭分发开关", code, 200, body)
+
+	payload := []byte("one-step-recommended-release-9.9.0")
+	sum := sha512.Sum512(payload)
+	sumB64 := base64.StdEncoding.EncodeToString(sum[:])
+
+	req, err := http.NewRequest(
+		http.MethodPost,
+		f.ts.URL+"/api/admin/agent-releases/import?target=mac-arm64&version=9.9.0&file=DSH-Neigong-9.9.0-arm64-mac.zip&recommend=1&sha512="+url.QueryEscape(sumB64),
+		bytes.NewReader(payload),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	resp, err := f.admin.hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("带 recommend=1 导入应返回 201，实际 %d", resp.StatusCode)
+	}
+	var imp struct {
+		OK          bool   `json:"ok"`
+		ID          int64  `json:"id"`
+		Version     string `json:"version"`
+		Recommended bool   `json:"recommended"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&imp); err != nil || !imp.OK || !imp.Recommended || imp.Version != "9.9.0" {
+		t.Fatalf("recommend=1 导入结果异常: %+v err=%v", imp, err)
+	}
+
+	code, body = f.admin.do("PUT", "/api/admin/agent-releases/push", map[string]any{
+		"enabled":   true,
+		"push_mode": "notify",
+		"push_note": "9.9.0 推送测试",
+	}, nil)
+	expect(t, "开启并配置推送策略", code, 200, body)
+
+	emp := f.user(t, "rel-rec-emp", nil)
+	f.token(t, emp.ID, "ent_at_rel_rec", agentScopes, nil, nil)
+	cli := entClient{t: t, base: f.ts.URL, token: "ent_at_rel_rec"}
+	c, raw, _ := cli.do("GET", "/api/agent/catalog", nil, map[string]string{
+		"X-Ent-Client": "dsh-enterprise-connect/1.2.0",
+		"X-Ent-Host":   "neigong-desktop/0.2.2-rc.3/mac-arm64",
+	})
+	expect(t, "拉取目录检查 desktop_update", c, 200, raw)
+	var cat struct {
+		DesktopUpdate struct {
+			Mode     string `json:"mode"`
+			Note     string `json:"note"`
+			Releases map[string]struct {
+				Version string `json:"version"`
+			} `json:"releases"`
+		} `json:"desktop_update"`
+	}
+	if err := json.Unmarshal(raw, &cat); err != nil {
+		t.Fatal(err)
+	}
+	if cat.DesktopUpdate.Mode != "notify" || cat.DesktopUpdate.Note != "9.9.0 推送测试" || cat.DesktopUpdate.Releases["mac-arm64"].Version != "9.9.0" {
+		t.Fatalf("desktop_update 应立即包含推荐 9.9.0: %+v", cat.DesktopUpdate)
+	}
+}

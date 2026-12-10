@@ -273,6 +273,7 @@ func (s *Server) desktopUpdateCatalog(ctx context.Context, set *store.AppSetting
 
 func (s *Server) handleUpdateAgentReleasePush(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		Enabled  *bool  `json:"enabled"`
 		PushMode string `json:"push_mode"`
 		PushNote string `json:"push_note"`
 	}
@@ -296,6 +297,9 @@ func (s *Server) handleUpdateAgentReleasePush(w http.ResponseWriter, r *http.Req
 		return
 	}
 	next := cur.Clone()
+	if body.Enabled != nil {
+		next.Distribution.Enabled = *body.Enabled
+	}
 	next.Distribution.PushMode = mode
 	next.Distribution.PushNote = note
 	if err := s.store.SaveSettings(r.Context(), next, currentUser(r).ID); err != nil {
@@ -306,8 +310,8 @@ func (s *Server) handleUpdateAgentReleasePush(w http.ResponseWriter, r *http.Req
 	s.settings.v = nil
 	s.settings.mu.Unlock()
 	s.hub.notify()
-	s.audit(r, auditAgentReleasePush, mode, map[string]any{"push_mode": mode, "push_note": note})
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "push_mode": mode, "push_note": note})
+	s.audit(r, auditAgentReleasePush, mode, map[string]any{"enabled": next.Distribution.Enabled, "push_mode": mode, "push_note": note})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": next.Distribution.Enabled, "push_mode": mode, "push_note": note})
 }
 
 func parseAgentHost(raw string) (kind, version, target string) {
@@ -722,12 +726,20 @@ func (s *Server) handleImportAgentRelease(w http.ResponseWriter, r *http.Request
 		}
 	}
 	finished = true
+	recommended := false
+	if rec := strings.TrimSpace(q.Get("recommend")); rec == "1" || strings.EqualFold(rec, "true") {
+		if err = s.store.SetAgentReleaseRecommended(ctx, item.ID); err != nil {
+			s.internalErr(w, r, err)
+			return
+		}
+		recommended = true
+	}
 	if err = s.cleanupAgentReleases(ctx, item.Target, set.Distribution.KeepVersions); err != nil {
 		s.log.Warn("离线导入后清理旧版本失败", "target", item.Target, "err", err)
 	}
 	s.hub.notify()
-	s.audit(r, auditAgentReleaseImport, item.Target+"/"+item.File, map[string]any{"version": item.Version})
-	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "id": item.ID, "target": item.Target, "version": item.Version})
+	s.audit(r, auditAgentReleaseImport, item.Target+"/"+item.File, map[string]any{"version": item.Version, "recommended": recommended})
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "id": item.ID, "target": item.Target, "version": item.Version, "recommended": recommended})
 }
 
 func (s *Server) handleDeleteAgentRelease(w http.ResponseWriter, r *http.Request) {

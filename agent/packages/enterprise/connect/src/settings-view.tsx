@@ -14,7 +14,7 @@ export const settingsSectionId = 'dsh-ent'
 interface ServerSettingsState {
   settings?: ServerSettings
   draft: string
-  busy?: 'test' | 'save' | 'reset' | 'update' | 'logout' | 'desktop_download' | 'desktop_open'
+  busy?: 'test' | 'save' | 'reset' | 'update' | 'logout' | 'desktop_check' | 'desktop_download' | 'desktop_open'
   test?: ServerTest
   update?: ConnectUpdate
   desktopUpdate?: DesktopUpdateStatus
@@ -71,7 +71,7 @@ export function registerServerSettings(ctx: any, deps: {
           const [settings, desktopUpdate] = await Promise.all([
             remote.serverSettings().then(unwrapRemote) as Promise<ServerSettings>,
             typeof remote.desktopUpdate === 'function'
-              ? remote.desktopUpdate().then(unwrapRemote).catch(() => undefined) as Promise<DesktopUpdateStatus | undefined>
+              ? remote.desktopUpdate({ refresh: true }).then(unwrapRemote).catch(() => undefined) as Promise<DesktopUpdateStatus | undefined>
               : Promise.resolve(undefined),
           ])
           if (active) patch({ settings, draft: settings.base, desktopUpdate })
@@ -119,6 +119,23 @@ export function registerServerSettings(ctx: any, deps: {
         patch({ busy: undefined })
       }
     }
+    const checkDesktop = async () => {
+      if (busy || typeof remote.desktopUpdate !== 'function') return
+      patch({ busy: 'desktop_check', desktopNotice: undefined })
+      try {
+        const next = unwrapRemote(await remote.desktopUpdate({ refresh: true })) as DesktopUpdateStatus
+        const noticeText = next?.updateAvailable && next.available
+          ? `已检测到新版本 ${next.available.version}，可点击「下载安装包」进行升级。`
+          : next?.mode === 'off'
+            ? '当前企业管理员已关闭桌面端版本推送。'
+            : `当前已是最新企业版本（${next?.currentVersion || '最新'}）。`
+        patch({ desktopUpdate: next, desktopNotice: noticeText })
+      } catch (error) {
+        patch({ desktopNotice: `检查更新失败：${message(error)}` })
+      } finally {
+        patch({ busy: undefined })
+      }
+    }
     const downloadDesktop = async () => {
       if (busy || typeof remote.downloadDesktopUpdate !== 'function') return
       patch({ busy: 'desktop_download', desktopNotice: undefined })
@@ -154,7 +171,7 @@ export function registerServerSettings(ctx: any, deps: {
       if (!desktopDownloading || typeof remote.desktopUpdate !== 'function') return
       let active = true
       const timer = setInterval(() => {
-        void Promise.resolve(remote.desktopUpdate())
+        void Promise.resolve(remote.desktopUpdate({}))
           .then(unwrapRemote)
           .then((next) => { if (active && next) patch({ desktopUpdate: next as DesktopUpdateStatus }) })
           .catch(() => undefined)
@@ -270,16 +287,23 @@ export function registerServerSettings(ctx: any, deps: {
                   </p>
                 </div>
               </div>
-              {desktopStatus.managedHost && desktopStatus.updateAvailable && desktopStatus.available && (
-                desktopStatus.download.state === 'ready'
-                  ? <Button variant="primary" onClick={() => void openDesktop()} disabled={Boolean(busy)}>
-                      {busy === 'desktop_open' ? '正在打开…' : '打开安装包'}
-                    </Button>
-                  : <Button variant="outline" icon={<IconDownloadOutlineRegular size={14} aria-hidden="true" />}
-                      onClick={() => void downloadDesktop()}
-                      disabled={Boolean(busy) || desktopStatus.download.state === 'downloading'}>
-                      {busy === 'desktop_download' || desktopStatus.download.state === 'downloading' ? '正在下载…' : '下载安装包'}
-                    </Button>
+              {desktopStatus.managedHost && (
+                <div className={css.actions}>
+                  <Button variant="outline" size="sm" onClick={() => void checkDesktop()} disabled={Boolean(busy)}>
+                    {busy === 'desktop_check' ? '检查中…' : '检查更新'}
+                  </Button>
+                  {desktopStatus.updateAvailable && desktopStatus.available && (
+                    desktopStatus.download.state === 'ready'
+                      ? <Button variant="primary" size="sm" onClick={() => void openDesktop()} disabled={Boolean(busy)}>
+                          {busy === 'desktop_open' ? '正在打开…' : '打开安装包'}
+                        </Button>
+                      : <Button variant="outline" size="sm" icon={<IconDownloadOutlineRegular size={14} aria-hidden="true" />}
+                          onClick={() => void downloadDesktop()}
+                          disabled={Boolean(busy) || desktopStatus.download.state === 'downloading'}>
+                          {busy === 'desktop_download' || desktopStatus.download.state === 'downloading' ? '正在下载…' : '下载安装包'}
+                        </Button>
+                  )}
+                </div>
               )}
             </div>
             {desktopStatus.download.state === 'ready' && desktopStatus.download.filePath && (

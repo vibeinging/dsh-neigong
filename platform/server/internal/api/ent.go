@@ -514,6 +514,12 @@ func (s *Server) handleAgentWhoami(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(scopes)
 	scopedGrants, _ := s.store.LoadScopedAdminGrants(r.Context(), p.User.ID)
+	isHQ := p.Account != nil && (p.Account.Super || p.Account.Has(rbac.RolesManage))
+	pendingScopedApprovals := 0
+	if isHQ || len(scopedGrants) > 0 {
+		pendingScopedApprovals, _ = s.store.CountPendingScopedApprovals(r.Context(), p.User.ID, isHQ)
+	}
+	unreadNotifs, unreadCount, _ := s.store.ListUserNotifications(r.Context(), p.User.ID, true, 8)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user_id": p.User.ID, "username": p.User.Username, "department": p.User.Department, "scopes": scopes,
 		"token_prefix": p.Prefix, "expires_at": p.ExpiresAt, "client_name": p.Client, "legacy": p.Legacy,
@@ -522,9 +528,12 @@ func (s *Server) handleAgentWhoami(w http.ResponseWriter, r *http.Request) {
 		"can_connect":                   p.Access.Has(rbac.ConnectionsManage, rbac.CreativeUse),
 		"can_publish_apps":              p.Access.Has(rbac.RegistryPublish),
 		"can_creative":                  p.Access.Has(rbac.CreativeUse),
-		"can_manage_scoped_permissions": (p.Account != nil && (p.Account.Super || p.Account.Has(rbac.RolesManage))) || len(scopedGrants) > 0,
-		"features":                    p.Access.FeatureTraces,
-		"scoped_admin_grants":         scopedGrants,
+		"can_manage_scoped_permissions": isHQ || len(scopedGrants) > 0,
+		"pending_scoped_approvals":      pendingScopedApprovals,
+		"unread_notifications":          unreadCount,
+		"notifications":                 unreadNotifs,
+		"features":                      p.Access.FeatureTraces,
+		"scoped_admin_grants":           scopedGrants,
 	})
 }
 

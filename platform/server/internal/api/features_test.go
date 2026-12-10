@@ -439,16 +439,34 @@ func TestFeatureRequestWorkflow(t *testing.T) {
 	mgrCli := entClient{t: t, base: f.ts.URL, token: "ent_at_rq_mgr"}
 	empCli := entClient{t: t, base: f.ts.URL, token: "ent_at_rq_emp"}
 
+	// 1. 委派时不传 can_approve_requests 默认开启审批资格；且 my-scopes 计数与 requests 列表严格一致
+	dept2 := createDept(t, f.admin, "数据平台部", nil)
+	mgrNoApprove := f.user(t, "req-mgr-no-approve", nil)
+	setUserDept(t, f.admin, mgrNoApprove.ID, dept, nil)
+	f.token(t, mgrNoApprove.ID, "ent_at_rq_mgr_noap", agentScopes, nil, nil)
+	mgrNoApproveCli := entClient{t: t, base: f.ts.URL, token: "ent_at_rq_mgr_noap"}
+
 	code, body := f.admin.do("POST", "/api/admin/scoped-admins", map[string]any{
-		"user_id":              mgr.ID,
+		"user_id":              mgrNoApprove.ID,
 		"scope_type":           "department",
 		"scope_id":             dept,
 		"delegated_features":   []string{rbac.CreativeUse},
-		"can_approve_requests": true,
+		"can_approve_requests": false,
 	}, nil)
-	expect(t, "委派部门审批人", code, 201, body)
+	expect(t, "委派仅授权不可审批的部门管理员", code, 201, body)
 
-	// 1. 员工申请使用创造模式
+	code, body = f.admin.do("POST", "/api/admin/scoped-admins", map[string]any{
+		"user_id":            mgr.ID,
+		"scope_type":         "department",
+		"scope_id":           dept,
+		"delegated_features": []string{rbac.CreativeUse},
+	}, nil)
+	expect(t, "省略 can_approve_requests 默认开启审批", code, 201, body)
+	if sg := decode[store.ScopedAdminGrant](t, body); !sg.CanApproveRequests {
+		t.Fatalf("省略 can_approve_requests 时应默认 true，实际 %+v", sg)
+	}
+
+	// 员工申请使用创造模式
 	c, raw, _ := empCli.do("POST", "/api/me/feature-requests", map[string]any{
 		"feature":        rbac.CreativeUse,
 		"reason":         "需要为客服团队升级工单工作台",
@@ -456,6 +474,53 @@ func TestFeatureRequestWorkflow(t *testing.T) {
 	}, nil)
 	expect(t, "提交功能申请", c, 201, raw)
 	fr := decode[store.FeatureRequest](t, raw)
+
+	// 验证 mgr 的 my-scopes 与 scoped/requests 按 scope 筛选结果完全一致
+	c, scRaw, _ := mgrCli.do("GET", "/api/scoped/my-scopes", nil, nil)
+	expect(t, "查 mgr 范围摘要", c, 200, scRaw)
+	scSummary := decode[struct {
+		PendingTotal int `json:"pending_total"`
+		Scopes       []struct {
+			ScopeID            int64 `json:"scope_id"`
+			CanApproveRequests bool  `json:"can_approve_requests"`
+			PendingRequests    int   `json:"pending_requests"`
+		} `json:"scopes"`
+	}](t, scRaw)
+	if scSummary.PendingTotal != 1 || len(scSummary.Scopes) != 1 || scSummary.Scopes[0].PendingRequests != 1 {
+		t.Fatalf("mgr 范围待审计数应为 1，实际 %+v", scSummary)
+	}
+	c, rqRaw, _ := mgrCli.do("GET", fmt.Sprintf("/api/scoped/requests?status=pending&scope_type=department&scope_id=%d", dept), nil, nil)
+	expect(t, "按部门过滤待审申请", c, 200, rqRaw)
+	rqList := decode[struct{ Requests []store.FeatureRequest `json:"requests"` }](t, rqRaw)
+	if len(rqList.Requests) != 1 || rqList.Requests[0].ID != fr.ID {
+		t.Fatalf("按部门过滤应返回 emp 的申请，实际 %+v", rqList.Requests)
+	}
+	// 非管辖部门筛选应返回空列表，而非泄漏其他部门申请
+	c, otherRqRaw, _ := mgrCli.do("GET", fmt.Sprintf("/api/scoped/requests?status=pending&scope_type=department&scope_id=%d", dept2), nil, nil)
+	expect(t, "按未管辖部门过滤申请", c, 200, otherRqRaw)
+	otherRqList := decode[struct{ Requests []store.FeatureRequest `json:"requests"` }](t, otherRqRaw)
+	if len(otherRqList.Requests) != 0 {
+		t.Fatalf("未管辖部门筛选应返回空数组，实际 %+v", otherRqList.Requests)
+	}
+
+	// 验证 can_approve_requests=false 时角标计数为 0，与空申请列表一致
+	c, noApScRaw, _ := mgrNoApproveCli.do("GET", "/api/scoped/my-scopes", nil, nil)
+	expect(t, "查无审批权管理员范围摘要", c, 200, noApScRaw)
+	noApSummary := decode[struct {
+		PendingTotal int `json:"pending_total"`
+		Scopes       []struct {
+			CanApproveRequests bool `json:"can_approve_requests"`
+			PendingRequests    int  `json:"pending_requests"`
+		} `json:"scopes"`
+	}](t, noApScRaw)
+	if noApSummary.PendingTotal != 0 || len(noApSummary.Scopes) != 1 || noApSummary.Scopes[0].PendingRequests != 0 || noApSummary.Scopes[0].CanApproveRequests {
+		t.Fatalf("无审批权委派的待审角标必须为 0，实际 %+v", noApSummary)
+	}
+	c, noApRqRaw, _ := mgrNoApproveCli.do("GET", fmt.Sprintf("/api/scoped/requests?status=pending&scope_type=department&scope_id=%d", dept), nil, nil)
+	expect(t, "查无审批权管理员申请列表", c, 200, noApRqRaw)
+	if got := decode[struct{ Requests []store.FeatureRequest `json:"requests"` }](t, noApRqRaw); len(got.Requests) != 0 {
+		t.Fatalf("无审批权委派不应看到待审申请，实际 %+v", got.Requests)
+	}
 
 	c, myRaw, _ := empCli.do("GET", "/api/me/feature-requests", nil, nil)
 	expect(t, "查我的申请", c, 200, myRaw)
@@ -482,6 +547,87 @@ func TestFeatureRequestWorkflow(t *testing.T) {
 	}
 	if sc, _, _ := mgrCli.do("POST", fmt.Sprintf("/api/scoped/requests/%d", fr.ID), map[string]any{"action": "approve"}, nil); sc != 409 {
 		t.Fatalf("重复审批同一申请应返回 409，实际 %d", sc)
+	}
+}
+
+func TestFeatureRequestInAppNotifications(t *testing.T) {
+	f := newPrincipalFixture(t)
+
+	dept := createDept(t, f.admin, "提醒测试部", nil)
+	mgr := f.user(t, "notif-mgr", nil)
+	emp := f.user(t, "notif-emp", nil)
+	setUserDept(t, f.admin, mgr.ID, dept, nil)
+	setUserDept(t, f.admin, emp.ID, dept, nil)
+
+	f.token(t, mgr.ID, "ent_at_nf_mgr", agentScopes, nil, nil)
+	f.token(t, emp.ID, "ent_at_nf_emp", agentScopes, nil, nil)
+	mgrCli := entClient{t: t, base: f.ts.URL, token: "ent_at_nf_mgr"}
+	empCli := entClient{t: t, base: f.ts.URL, token: "ent_at_nf_emp"}
+
+	code, body := f.admin.do("POST", "/api/admin/scoped-admins", map[string]any{
+		"user_id":              mgr.ID,
+		"scope_type":           "department",
+		"scope_id":             dept,
+		"delegated_features":   []string{rbac.CreativeUse},
+		"can_approve_requests": true,
+	}, nil)
+	expect(t, "委派审批人", code, 201, body)
+
+	// 1. 员工提交申请 -> 审批人 whoami 与 /api/me/notifications 立即出现未读待审提醒
+	c, raw, _ := empCli.do("POST", "/api/me/feature-requests", map[string]any{
+		"feature":        rbac.CreativeUse,
+		"reason":         "开发团队效率看板",
+		"requested_days": 30,
+	}, nil)
+	expect(t, "员工提交功能申请", c, 201, raw)
+	fr := decode[store.FeatureRequest](t, raw)
+
+	mgrWho := getWhoami(t, mgrCli)
+	if int(mgrWho["pending_scoped_approvals"].(float64)) != 1 || int(mgrWho["unread_notifications"].(float64)) < 1 {
+		t.Fatalf("审批人 whoami 应包含待审数与未读提醒: %+v", mgrWho)
+	}
+	c, nRaw, _ := mgrCli.do("GET", "/api/me/notifications?unread_only=1", nil, nil)
+	expect(t, "查审批人未读提醒", c, 200, nRaw)
+	mgrNotifs := decode[struct {
+		UnreadCount      int                      `json:"unread_count"`
+		PendingApprovals int                      `json:"pending_approvals"`
+		Notifications    []store.UserNotification `json:"notifications"`
+	}](t, nRaw)
+	if mgrNotifs.PendingApprovals != 1 || mgrNotifs.UnreadCount < 1 || len(mgrNotifs.Notifications) == 0 ||
+		mgrNotifs.Notifications[0].Kind != store.NotifyKindFeatureRequestPending {
+		t.Fatalf("审批人应收到 feature_request.pending 未读提醒: %+v", mgrNotifs)
+	}
+
+	// 2. 审批通过 -> 审批人关联待审提醒自动标已读，员工收到 approved 未读提醒
+	c, decRaw, _ := mgrCli.do("POST", fmt.Sprintf("/api/scoped/requests/%d", fr.ID), map[string]any{
+		"action": "approve",
+		"note":   "已同意",
+	}, nil)
+	expect(t, "审批通过", c, 200, decRaw)
+
+	mgrWhoAfter := getWhoami(t, mgrCli)
+	if int(mgrWhoAfter["pending_scoped_approvals"].(float64)) != 0 || int(mgrWhoAfter["unread_notifications"].(float64)) != 0 {
+		t.Fatalf("审批通过后审批人待审提醒应自动清零: %+v", mgrWhoAfter)
+	}
+
+	c, empNRaw, _ := empCli.do("GET", "/api/me/notifications?unread_only=1", nil, nil)
+	expect(t, "查员工未读审批结果提醒", c, 200, empNRaw)
+	empNotifs := decode[struct {
+		UnreadCount   int                      `json:"unread_count"`
+		Notifications []store.UserNotification `json:"notifications"`
+	}](t, empNRaw)
+	if empNotifs.UnreadCount != 1 || len(empNotifs.Notifications) != 1 ||
+		empNotifs.Notifications[0].Kind != store.NotifyKindFeatureRequestApproved {
+		t.Fatalf("员工应收到 feature_request.approved 提醒: %+v", empNotifs)
+	}
+
+	// 3. 员工点击「知道了」标记已读 -> 未读数归零
+	c, readRaw, _ := empCli.do("POST", "/api/me/notifications/read", map[string]any{
+		"ids": []int64{empNotifs.Notifications[0].ID},
+	}, nil)
+	expect(t, "标记提醒已读", c, 200, readRaw)
+	if int(getWhoami(t, empCli)["unread_notifications"].(float64)) != 0 {
+		t.Fatal("标记已读后 unread_notifications 应为 0")
 	}
 }
 

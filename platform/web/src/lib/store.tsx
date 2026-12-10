@@ -76,6 +76,8 @@ interface Store {
   reloadPlugins: () => void;
   /** 审核队列里的版本数（有审核权限时）。 */
   pendingCount: number;
+  /** 待审批的功能权限申请数（有角色与权限管理权限时）。 */
+  pendingFeatureRequestsCount: number;
   reloadPending: () => void;
   /** 员工访问 dsh-neigong 的地址：设置里填了就用它，否则用当前页面地址。 */
   baseUrl: string;
@@ -90,6 +92,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [plugins, setPlugins] = useState<Plugin[]>([]);
   const [pluginsLoading, setPluginsLoading] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
+  const [pendingFeatureRequestsCount, setPendingFeatureRequestsCount] = useState(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSettings = useRef<Partial<Settings>>({});
   const latest = useRef(settings);
@@ -99,6 +102,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const canPortal = can("portal.view");
   const canReview = can("plugins.manage");
   const canDepartmentReview = !!user && !user.auth_only && !!user.can_review_department_apps;
+  const canRoles = can("roles.manage");
   const pendingSequence=useRef(0);
 
   useEffect(() => {
@@ -122,19 +126,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const reloadPending = useCallback(() => {
     const sequence=++pendingSequence.current;
-    if (!userId || !(canReview || canDepartmentReview)) {
+    if (!userId || !(canReview || canDepartmentReview || canRoles)) {
       setPendingCount(0);
+      setPendingFeatureRequestsCount(0);
       return;
     }
     Promise.all([
-      canReview ? api.reviewQueue() : [],
-      canReview ? api.hubReview() : {items:[],scopes:[]},
-      canDepartmentReview ? org.queue() : {items:[]}
+      canReview ? api.reviewQueue().catch(() => []) : [],
+      canReview ? api.hubReview().catch(() => ({items:[],scopes:[]})) : {items:[],scopes:[]},
+      canDepartmentReview ? org.queue().catch(() => ({items:[]})) : {items:[]},
+      canRoles ? api.adminFeatureRequests("pending").catch(() => []) : [],
     ]).then(
-      ([q,h,d]) => { if(sequence===pendingSequence.current)setPendingCount(q.length+h.items.length+h.scopes.length+d.items.length); },
+      ([q,h,d,fr]) => {
+        if(sequence!==pendingSequence.current) return;
+        setPendingCount(q.length+h.items.length+h.scopes.length+d.items.length);
+        setPendingFeatureRequestsCount(fr.length);
+      },
       () => {},
     );
-  }, [userId, canReview, canDepartmentReview]);
+  }, [userId, canReview, canDepartmentReview, canRoles]);
 
   useEffect(reloadPlugins, [reloadPlugins]);
   useEffect(reloadPending, [reloadPending]);
@@ -201,6 +211,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     pluginsLoading,
     reloadPlugins,
     pendingCount,
+    pendingFeatureRequestsCount,
     reloadPending,
     baseUrl: (settings.baseUrl || window.location.origin).replace(/\/$/, ""),
     notify: (msg) => void toast(msg),

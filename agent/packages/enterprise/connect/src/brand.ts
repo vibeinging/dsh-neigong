@@ -28,6 +28,9 @@ export interface ClientServiceActions {
   scopedRevokeGrant: (request: { id: number }) => Promise<JsonValue>
   scopedRequests: (request?: { status?: string; scope_type?: string; scope_id?: number }) => Promise<JsonValue>
   scopedDecideRequest: (request: { id: number; action: 'approve' | 'reject'; note?: string; days?: number }) => Promise<JsonValue>
+  myNotifications: () => Promise<JsonValue>
+  markNotificationsRead: (request: { ids?: number[]; all?: boolean }) => Promise<JsonValue>
+  pushPulse: () => Promise<JsonValue>
   readCapabilities: () => Promise<any>
   meetingConnection: (request: { name: string; owner: string; source: 'feishu' | 'tencent'; connect: boolean }) => Promise<JsonValue>
   documentConnection: (request: DocumentConnectionRequest) => Promise<JsonValue>
@@ -62,7 +65,7 @@ export interface ClientServiceActions {
   testServer: (request: { base?: string }) => Promise<any>
   saveServer: (request: { base?: string | null }) => Promise<any>
   updatePlugin: () => Promise<any>
-  desktopUpdate: () => Promise<any>
+  desktopUpdate: (request?: { refresh?: boolean }) => Promise<any>
   downloadDesktopUpdate: () => Promise<any>
   openDesktopUpdate: () => Promise<any>
   webLink: (request: { url?: string }) => Promise<string>
@@ -379,8 +382,23 @@ export class DshEntClientService extends TypertRemoteService {
   }
 
   @Remote
-  async desktopUpdate(): Promise<JsonValue> {
-    return this.actions.desktopUpdate()
+  async myNotifications(): Promise<JsonValue> {
+    return this.actions.myNotifications()
+  }
+
+  @Remote
+  async markNotificationsRead(request: { ids?: number[]; all?: boolean }): Promise<JsonValue> {
+    return this.actions.markNotificationsRead(request ?? {})
+  }
+
+  @Remote
+  async pushPulse(): Promise<JsonValue> {
+    return this.actions.pushPulse()
+  }
+
+  @Remote
+  async desktopUpdate(request?: { refresh?: boolean }): Promise<JsonValue> {
+    return this.actions.desktopUpdate(request)
   }
 
   @Remote

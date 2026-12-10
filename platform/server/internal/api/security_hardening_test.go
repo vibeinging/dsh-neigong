@@ -175,12 +175,26 @@ func TestSecurityRBACDualApprovalAndExclusiveBypassBlocked(t *testing.T) {
 		t.Fatalf("建账号带互斥角色应返回 403，实际 %d %s", code, body)
 	}
 
-	// 2. 建账号时带管理角色（双人批准开启）被拒
+	// 2. 建账号时带管理角色（双人批准开启）必须进入待审批队列（202），绝不能直接生效管理权限
 	code, body = f.admin.do("POST", "/api/admin/users", map[string]any{
 		"username": "dual-new-user", "password": "Password1234!", "role_ids": []int64{roleA.ID},
 	}, nil)
-	if code != 403 {
-		t.Fatalf("双人批准下建账号直接给管理角色应返回 403，实际 %d %s", code, body)
+	if code != http.StatusAccepted {
+		t.Fatalf("双人批准下建账号直接给管理角色应返回 202 进入双人审批，实际 %d %s", code, body)
+	}
+	dualRes := decode[struct {
+		User   store.User          `json:"user"`
+		Change store.ChangeRequest `json:"change_request"`
+	}](t, body)
+	if dualRes.Change.Status != "pending" || dualRes.User.ID <= 0 {
+		t.Fatalf("双人批准下应生成 pending 审批单，实际 %+v", dualRes)
+	}
+	dualAcc, err := f.st.UserAccess(context.Background(), dualRes.User.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dualAcc.Has(rbac.AuditView) {
+		t.Fatalf("双人批准通过前新账号绝不能持有管理权限: %+v", dualAcc)
 	}
 
 	// 3. 给已有人持有的普通角色直接新增管理权限点被拒（409）

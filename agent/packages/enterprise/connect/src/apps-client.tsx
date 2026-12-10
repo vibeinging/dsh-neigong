@@ -11,6 +11,7 @@ import { CapabilityEntry, CapabilityTab, StatusPill } from './client/capability-
 import { personalSources } from './document-source.js'
 import { capabilityActions, useExpertLabel } from './capability-actions.js'
 import { EmployeeWorkbench, type RecentSessionItem, type WorkbenchData } from './client/employee-workbench.js'
+import type { UserNotificationView } from './overview.js'
 import { EnterpriseAppsPage } from './client/enterprise-apps-page.js'
 import { FeatureRequestDialog, type MyFeatureRequestRecord } from './client/feature-request-dialog.js'
 import { TeamPermissionsPage, type ScopedGrantItem, type ScopedMemberItem, type ScopedRequestItem, type ScopedScopeSummary } from './client/team-permissions-page.js'
@@ -45,6 +46,9 @@ interface Overview {
       can_publish_apps?: boolean
       can_creative?: boolean
       can_manage_scoped_permissions?: boolean
+      pending_scoped_approvals?: number
+      unread_notifications?: number
+      notifications?: UserNotificationView[]
       scoped_admin_grants?: unknown[]
     }
     usage?: {
@@ -380,11 +384,27 @@ export function registerApps(
     return items
   }
 
+  let teamTabIntent: { tab: 'members' | 'requests'; seq: number } | undefined
+  const teamTabListeners = new Set<() => void>()
+  const openTeamPermissions = (tab: 'members' | 'requests' = 'members') => {
+    teamTabIntent = { tab, seq: (teamTabIntent?.seq ?? 0) + 1 }
+    teamTabListeners.forEach(fn => fn())
+    try { ctx.layout.selectPanel(TEAM_PERMS_PANEL) } catch { /* ignore */ }
+  }
+
+  const dismissNotifications = async (ids: number[]) => {
+    if (!ids.length || typeof remote.markNotificationsRead !== 'function') return
+    await Promise.resolve(remote.markNotificationsRead({ ids })).catch(() => undefined)
+    void opts?.refreshOverview?.()
+  }
+
   function WorkbenchPage() {
     const { entries, launch, dialog, state, data, failed, runAppPrompt, runAppAction } = useAppEntries()
     const recentSessions = useRecentSessions()
     const owner = data?.me?.owner
     const canManageTeam = hasTeamPermissionConsole(data?.me)
+    const pendingApprovals = Number(data?.me?.pending_scoped_approvals ?? 0)
+    const notifications = Array.isArray(data?.me?.notifications) ? data.me.notifications : []
     const hasLockedFeature = data?.me?.can_creative === false || data?.me?.can_publish_apps === false
     const [requestOpen, setRequestOpen] = useState(false)
     const enabledApps = useMemo(() => entries.filter(entry => entry.enabled), [entries])
@@ -429,7 +449,10 @@ export function registerApps(
       openSessionById={(sessionId) => openSession(ctx, sessionId)}
       runAppAction={runAppAction}
       runStarter={runAppPrompt}
-      onOpenTeamPermissions={canManageTeam ? () => { try { ctx.layout.selectPanel(TEAM_PERMS_PANEL) } catch { /* ignore */ } } : undefined}
+      onOpenTeamPermissions={canManageTeam ? openTeamPermissions : undefined}
+      pendingApprovals={pendingApprovals}
+      notifications={notifications}
+      onDismissNotification={dismissNotifications}
       onOpenFeatureRequest={hasLockedFeature && typeof remote.createMyFeatureRequest === 'function' ? () => setRequestOpen(true) : undefined}
       onLogout={onLogout}
       browse={() => {
@@ -458,6 +481,13 @@ export function registerApps(
   function TeamPermissionsHost() {
     const { data, failed } = useOverview()
     const owner = data?.me?.owner
+    const [tabIntent, setTabIntent] = useState(teamTabIntent)
+    useEffect(() => {
+      const sync = () => setTabIntent(teamTabIntent)
+      teamTabListeners.add(sync)
+      sync()
+      return () => { teamTabListeners.delete(sync) }
+    }, [])
     const loadScopes = useCallback(
       async () => unwrapRemote(await remote.scopedMyScopes()) as { is_hq: boolean; scopes: ScopedScopeSummary[]; pending_total: number },
       [],
@@ -501,6 +531,7 @@ export function registerApps(
       <TeamPermissionsPage
         key={owner}
         currentUserId={data?.me?.user_id}
+        {...(tabIntent ? { requestedTab: tabIntent } : {})}
         loadScopes={loadScopes}
         loadMembers={loadMembers}
         createGrant={createGrant}
@@ -599,19 +630,44 @@ export function registerApps(
   }, ({ size }: { size: number }) => <IconAppsAddOutlineRegular size={size} aria-hidden="true" />))
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: TEAM_PERMS_PANEL }, TeamPermissionsHost))
 
-  // 仅当用户拥有一级团队权限下放或总部 roles.manage 时动态挂载侧栏「团队权限」入口，普通员工零干扰
+  // 仅当用户拥有一级团队权限下放或总部 roles.manage 时动态挂载侧栏「团队权限」入口，并随待审数更新角标与红点
   if (typeof opts?.onOverview === 'function') {
     ctx.effect(() => {
       let disposeSidebar: (() => void) | undefined
+      let renderedAllowed = false
+      let renderedPending = -1
       const syncSidebar = (snap: Overview) => {
         const allowed = hasTeamPermissionConsole(snap?.data?.me)
-        if (allowed && !disposeSidebar) {
+        const pending = allowed ? Math.max(0, Number(snap?.data?.me?.pending_scoped_approvals ?? 0)) : 0
+        if (allowed === renderedAllowed && (!allowed || pending === renderedPending)) return
+        disposeSidebar?.()
+        disposeSidebar = undefined
+        renderedAllowed = allowed
+        renderedPending = pending
+        if (allowed) {
+          const label = pending > 0 ? `团队权限 (${pending})` : '团队权限'
           disposeSidebar = ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-            name: 'sidebar.panellist', id: TEAM_PERMS_PANEL, order: 25, label: '团队权限',
-          }, ({ size }: { size: number }) => <IconUsersOutlineRegular size={size} aria-hidden="true" />))
-        } else if (!allowed && disposeSidebar) {
-          disposeSidebar()
-          disposeSidebar = undefined
+            name: 'sidebar.panellist', id: TEAM_PERMS_PANEL, order: 25, label,
+          }, ({ size }: { size: number }) => (
+            <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <IconUsersOutlineRegular size={size} aria-hidden="true" />
+              {pending > 0 && (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    top: -2,
+                    right: -2,
+                    width: 7,
+                    height: 7,
+                    borderRadius: '999px',
+                    background: '#ef4444',
+                    boxShadow: '0 0 0 1.5px var(--dsw-specific-sidebar-fill, #f5f5f5)',
+                  }}
+                />
+              )}
+            </span>
+          )))
         }
       }
       if (typeof opts.snapshotOverview === 'function') {
@@ -632,6 +688,7 @@ export function registerApps(
     appsLoaded: () => loaded,
     loadApps,
     subscribeApps,
+    openTeamPermissions,
     setWorkbenchOpener: (opener: typeof workbenchOpener) => { workbenchOpener = opener },
   }
 }

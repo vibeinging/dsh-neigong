@@ -65,6 +65,7 @@ export interface ScopedRequestItem {
 
 interface TeamPermissionsPageProps {
   currentUserId?: number
+  requestedTab?: { tab: 'members' | 'requests'; seq: number }
   loadScopes: () => Promise<{ is_hq: boolean; scopes: ScopedScopeSummary[]; pending_total: number }>
   loadMembers: (params: { scope_type: string; scope_id: number; include_descendants?: boolean }) => Promise<{
     features: string[]
@@ -105,6 +106,7 @@ function isoAfterDays(days: number): string | null {
 
 export function TeamPermissionsPage({
   currentUserId,
+  requestedTab,
   loadScopes,
   loadMembers,
   createGrant,
@@ -117,7 +119,11 @@ export function TeamPermissionsPage({
   const [isHQ, setIsHQ] = useState(false)
   const [pendingTotal, setPendingTotal] = useState(0)
   const [selectedKey, setSelectedKey] = useState('')
-  const [tab, setTab] = useState<'members' | 'requests'>('members')
+  const [tab, setTab] = useState<'members' | 'requests'>(requestedTab?.tab ?? 'members')
+
+  useEffect(() => {
+    if (requestedTab) setTab(requestedTab.tab)
+  }, [requestedTab?.seq, requestedTab?.tab])
 
   const [features, setFeatures] = useState<string[]>([])
   const [members, setMembers] = useState<ScopedMemberItem[]>([])
@@ -305,6 +311,9 @@ export function TeamPermissionsPage({
     }
   }
 
+  const selectedPending = selectedScope ? selectedScope.pending_requests : pendingTotal
+  const canApproveSelected = isHQ || Boolean(selectedScope?.can_approve_requests)
+
   return (
     <section className={css.page} aria-label="团队权限管理台">
       <div className={css.inner}>
@@ -371,12 +380,22 @@ export function TeamPermissionsPage({
                 onClick={() => setTab('requests')}
               >
                 权限申请审批
-                {pendingTotal > 0 && <span className={`${css.badge} ${css.badgeWarn}`}>{pendingTotal}</span>}
+                {selectedPending > 0 && <span className={`${css.badge} ${css.badgeWarn}`}>{selectedPending}</span>}
               </button>
             </div>
 
             {tab === 'members' && selectedScope && (
               <>
+                {canApproveSelected && selectedPending > 0 && (
+                  <div className={css.pendingBanner} role="status" data-ent-team-pending-banner>
+                    <span>
+                      当前范围有 <strong>{selectedPending} 条</strong>待审批的功能权限申请等待处理。
+                    </span>
+                    <Button variant="primary" size="sm" onClick={() => setTab('requests')}>
+                      去审批 →
+                    </Button>
+                  </div>
+                )}
                 <div className={css.card}>
                   <div className={css.cardHeader}>
                     <h2 className={css.cardTitle}>整{selectedScope.scope_type === 'department' ? '部门' : '项目组'}批量设置</h2>
@@ -550,12 +569,16 @@ export function TeamPermissionsPage({
               <div className={css.card}>
                 <div className={css.cardHeader}>
                   <h2 className={css.cardTitle}>功能权限申请队列</h2>
-                  <select className={css.select} style={{ width: 'auto' }} value={reqFilter} onChange={e => setReqFilter(e.target.value as 'pending' | '')}>
-                    <option value="pending">仅看待审批</option>
-                    <option value="">查看全部记录</option>
-                  </select>
+                  {canApproveSelected && (
+                    <select className={css.select} style={{ width: 'auto' }} value={reqFilter} onChange={e => setReqFilter(e.target.value as 'pending' | '')}>
+                      <option value="pending">仅看待审批</option>
+                      <option value="">查看全部记录</option>
+                    </select>
+                  )}
                 </div>
-                {requests.length === 0 ? (
+                {!canApproveSelected ? (
+                  <p className={css.empty}>当前管理范围未委派权限申请审批资格（仅支持成员直接授权，功能申请由总部统一审批）。</p>
+                ) : requests.length === 0 ? (
                   <p className={css.empty}>当前没有符合条件的权限申请。</p>
                 ) : (
                   <ul className={css.list}>
